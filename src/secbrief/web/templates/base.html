@@ -12,9 +12,13 @@
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header><a class="brand" href="/">SecBrief</a><nav aria-label="Main"><a href="/">Look up</a><a href="/news">News</a><a href="/search">Search</a><a href="/watchlist">Watchlist</a><a href="/exploited">Exploited now</a></nav></header>
+  {% macro nav_link(href, label, also=()) -%}
+  <a href="{{ href }}"{% if request.url.path == href or request.url.path in also or (href != "/" and request.url.path.startswith(href ~ "/")) %} aria-current="page"{% endif %}>{{ label }}</a>
+  {%- endmacro %}
+  <header><a class="brand" href="/">SecBrief</a><nav aria-label="Main">{{ nav_link("/", "Look up", ("/lookup",)) }}{{ nav_link("/news", "News") }}{{ nav_link("/search", "Search") }}{{ nav_link("/watchlist", "Watchlist") }}{{ nav_link("/exploited", "Exploited now") }}</nav></header>
   <main id="main">{% block content %}{% endblock %}</main>
   <footer>
+    <p class="eyebrow">SecBrief</p>
     <p>Data from CVE.org, NVD, Microsoft MSRC, CISA KEV, FIRST EPSS, endoflife.date and Linux distribution security trackers. See <a href="/about">About</a> for sources and terms.</p>
     <p><a href="/sources">Sources status</a> · <a href="/about">About</a></p>
   </footer>

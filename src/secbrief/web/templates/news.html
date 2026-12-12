@@ -2,9 +2,13 @@
 {% from "_macros.html" import news_item with context %}
 {% block title %}News · SecBrief{% endblock %}
 {% block content %}
-<h1>Security news</h1>
-<p>Headlines and short descriptions from trusted security feeds, with Australian sources and PKI/certificate coverage. Each story links to the original article.</p>
+<div class="page-head">
+  <div><p class="eyebrow">Feeds</p><h1>Security <span class="accent">news</span></h1></div>
+  <p class="lede">Headlines and short descriptions from trusted security feeds, with Australian sources and PKI/certificate coverage. Each story links to the original article.</p>
+</div>
 
+<section aria-labelledby="filter-h">
+<h2 id="filter-h">Find a story</h2>
 <form action="/news" method="get" role="search" class="filters">
   <div class="row">
     <label for="q">Search</label>
@@ -28,8 +32,9 @@
     {% if filters.q or filters.region or filters.category or filters.source %}<a href="/news">Clear filters</a>{% endif %}
   </div>
 </form>
+</section>
 
-{% if stale %}<p class="notice">News may be out of date{% if not synced %}: it has not been fetched yet{% else %}: last checked {{ synced|local_time }}{% endif %}.</p>{% endif %}
+{% if stale %}<p class="notice warn">News may be out of date{% if not synced %}: it has not been fetched yet{% else %}: last checked {{ synced|local_time }}{% endif %}.</p>{% endif %}
 
 <section aria-labelledby="results-h">
   <h2 id="results-h" class="count">{{ result.total }} {{ "story" if result.total == 1 else "stories" }}{% if result.pages > 1 %} · page {{ result.page }} of {{ result.pages }}{% endif %}</h2>

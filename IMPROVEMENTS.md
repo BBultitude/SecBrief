@@ -17,8 +17,8 @@
 
 ## 2. Summary of Current State
 
-- **Codebase:** TASK-001 to TASK-019, TASK-022, TASK-024, TASK-025 and TASK-026 built (13 upstream sources, 16 seed feeds all enabled, migrations `0001` to `0008`, 11 scheduled jobs). 765 tests plus 34 live contract tests; ruff, mypy strict and Bandit clean. Details: section 7 (snapshot as at the start of the Design-v2 work).
-- **Open work from v1:** TASK-003 and TASK-004 await an arm64 build, a Pi memory check and first live GitHub Actions results; TASK-020 (release gate) and TASK-021 (visual pass) not started.
+- **Codebase:** TASK-001 to TASK-019 and TASK-021, TASK-022, TASK-024, TASK-025 and TASK-026 built (13 upstream sources, 16 seed feeds all enabled, migrations `0001` to `0008`, 11 scheduled jobs). 776 tests plus 34 live contract tests; ruff, mypy strict and Bandit clean. Details: section 7 (snapshot as at the start of the Design-v2 work).
+- **Open work from v1:** TASK-003 and TASK-004 await an arm64 build, a Pi memory check and first live GitHub Actions results; TASK-020 (release gate) not started. TASK-021 (visual pass) complete.
 - **Architecture:** Design-v2.md (approved and locked 2026-12-12) ratifies every as-built deviation recorded in `Docs/Pending-Design-Changes.md` and adds four tasks: TASK-022 (product/keyword search and keyword watching), TASK-024 (dashboard KEV panel), TASK-025 (platform section presentation), TASK-026 (replacement feeds). TASK-023 (admin page) is declined.
 - **Design placeholders:** P-01, P-02, P-03 and P-05 (NVD keyword result ordering, resolved live in TASK-022) resolved. Open: P-04 (Pi measurements, TASK-020).
 - **Release scope:** `v1.0.0` implements Design-v2 (user decision D13, 2026-12-12).
@@ -802,7 +802,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** One coherent visual design for the whole site, done after the functional tasks are complete: design tokens (colour, type scale, spacing) in `app.css`, light and dark themes (`prefers-color-scheme`), consistent page layout, navigation, tables, severity/KEV indicators that do not rely on colour alone, refined error and empty states, and a polished dashboard. No functional behaviour changes.
@@ -818,14 +818,25 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Regressions in behaviour or accessibility. Mitigation: all tests must still pass, re-run the real-browser checks on every page, and keep the CSP (no inline styles or scripts, no external assets or fonts).
 
 **Acceptance Criteria:**
-- [ ] A single stylesheet defines design tokens and is used by every page; no inline styles or scripts; no external assets.
-- [ ] Light and dark themes both meet WCAG 2.1 AA contrast.
-- [ ] Every page is reviewed in a real browser at desktop and 375 px widths with no horizontal page overflow.
-- [ ] Severity, KEV and stale/busy states are distinguishable without relying on colour.
-- [ ] Keyboard focus is clearly visible; layout works with browser zoom at 200%.
-- [ ] The full automated test suite passes unchanged apart from intentional markup changes.
+- [x] A single stylesheet defines design tokens and is used by every page; no inline styles or scripts; no external assets.
+- [x] Light and dark themes both meet WCAG 2.1 AA contrast.
+- [x] Every page is reviewed in a real browser at desktop and 375 px widths with no horizontal page overflow.
+- [x] Severity, KEV and stale/busy states are distinguishable without relying on colour.
+- [x] Keyboard focus is clearly visible; layout works with browser zoom at 200%.
+- [x] The full automated test suite passes unchanged apart from intentional markup changes.
 
 **Implementation Notes:**
+
+*Complete 2026-12-12. Style only was taken from the user's reference mock; no third-party name, logo, copy or imagery, no external fonts or assets.*
+
+- **Stylesheet:** `app.css` rewritten around tokens (colour, surfaces, borders, accents red/blue/purple/orange plus green used only for "ok" status, radius, system font and mono stacks). Dark is the default; the same tokens are redefined in a `prefers-color-scheme: light` block. No toggle (it would need JavaScript and storage). Page glow is on `html` so there is no seam at the body edge.
+- **Look:** near-black page with soft red and blue glows; very large bold headings with one accent word; small uppercase mono eyebrows with a glowing dot; rounded bordered cards (every top-level `section`); accent-coloured cards on the dashboard (Severity red, Exploitation orange, Remediation blue, Lifecycle purple); mono uppercase table headers on dark tables; pill chips and pill buttons (primary red, outlined secondary); two-column "heading left, intro right" page heads at 56 rem and wider; a simple footer.
+- **Not by colour alone:** severity chips always carry the word plus a distinct glyph (◆ critical, ▲ high, ● medium, ○ low); status chips carry a glyph and word (✓ ok, ! degraded or stale, ✕ failing); notices carry an icon by type (i info, ! warning, ▲ KEV or end of life); changed rows carry a left bar plus the existing "Changed" tag and text.
+- **Markup changes (intentional):** page-head wrapper, eyebrow and accent span in each `h1` (text unchanged); `warn` and `kev` notice classes; `sev sev-<level>` chips in the CVSS table; `tag tag-<status>` on `/sources`; `aria-current="page"` on the current navigation link; the dashboard card row; watchlist, search, news and error pages wrapped in section cards. No behaviour, routes or JavaScript changed. The two existing tests that matched the old markup were updated (`tests/test_sources.py`, `tests/test_web_exploited.py`).
+- **Tests:** new `tests/test_css_contrast.py` (11 tests) reads the tokens from the CSS and checks WCAG AA in both themes: body, muted and link text on every surface including the tinted notices, rows and panels; every accent as text on the surfaces it is used on; button text; 3:1 for the focus ring and form-control borders; the stylesheet has no `@import`, `@font-face` or external or data URLs; no template or script uses inline styles. Suite: 776 passed, 34 live contract tests deselected; ruff, mypy strict, Bandit clean.
+- **Real browser (Playwright, live data):** an automated sweep of 9 pages (dashboard, CVE, search, news, exploited, watchlist, sources, about, a 404) x 4 widths (1280, 640 as a 200% zoom stand-in, 375, 320) x both themes = 72 checks: expected status, no horizontal page overflow, no inline styles, the accent heading and the current-page link present, console clean apart from the intended 404. Keyboard focus shows a solid 3 px ring. Screenshots of the dashboard (dark and light), the CVE page (full page, severity and exploitation close-ups), the watchlist with changed rows and the sources page at 375 px were looked at. Wide tables scroll inside their own region (minimum width 34 rem on small screens) rather than squashing.
+- **Not verified:** news and exploited pages were swept for layout but not looked at with real rows (the instance used had no news fetched and no KEV sync); real browser zoom at 200% (a 640 px viewport was used as the stand-in); Firefox and Safari (Chromium only); any assistive technology; print. The look is subjective, so the user should review the screenshots or the running site and ask for adjustments.
+- **Operational note:** static files are served with an ETag and no `Cache-Control`, so a browser may show the old stylesheet for a short time after an upgrade (seen during testing; a reload fixes it). Not changed (out of scope).
 
 ---
 

@@ -5,10 +5,12 @@
 {% block content %}
 {% set cna_metrics = v.metrics|selectattr("source", "equalto", "cna")|list %}
 {% set cna_cwes = v.cwes|selectattr("source", "equalto", "cna")|list %}
-<h1>{{ v.cve_id }}</h1>
+<div class="page-head">
+  <div><p class="eyebrow">CVE record</p><h1><span class="accent">{{ v.cve_id }}</span></h1></div>
+</div>
 <p class="watch"><button id="watch-toggle" type="button" data-cve="{{ v.cve_id }}" aria-pressed="false" hidden>☆ Watch this CVE</button> <span id="watch-status" class="source" role="status" aria-live="polite"></span></p>
-{% if v.state == "rejected" %}<p class="notice"><strong>Rejected.</strong> This CVE ID was rejected and should not be used.</p>{% endif %}
-{% if v.stale %}<p class="notice">Some sections show cached data because a source could not be refreshed.</p>{% endif %}
+{% if v.state == "rejected" %}<p class="notice warn"><strong>Rejected.</strong> This CVE ID was rejected and should not be used.</p>{% endif %}
+{% if v.stale %}<p class="notice warn">Some sections show cached data because a source could not be refreshed.</p>{% endif %}
 
 <section aria-labelledby="overview-h">
   <h2 id="overview-h">Overview</h2>
@@ -40,7 +42,7 @@
   <h2 id="exploit-h">Exploitation</h2>
   <h3>CISA Known Exploited Vulnerabilities</h3>
   {% if v.kev %}
-  <p class="notice"><strong>Listed in the CISA KEV catalogue:</strong> exploitation in the wild has been confirmed.</p>
+  <p class="notice kev"><strong>Listed in the CISA KEV catalogue:</strong> exploitation in the wild has been confirmed.</p>
   <dl>
     <dt>Vendor / product</dt><dd>{{ v.kev.vendor }} {{ v.kev.product }}</dd>
     <dt>Date added</dt><dd>{{ v.kev.date_added }}</dd>

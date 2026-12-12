@@ -314,7 +314,10 @@ def test_sources_page_lists_every_source_dataset_and_feed_with_status_text(
     ):
         assert label in page
     assert "kev: HTTP 500" in page and "dead: HTTP 404" in page
-    assert re.search(r"\d+ sources? need attention", page) and 'class="tag">Failing<' in r.text
+    assert (
+        re.search(r"\d+ sources? need attention", page)
+        and 'class="tag tag-failing">Failing<' in r.text
+    )
     assert 'href="/api/v1/sources/status"' in r.text and "Checked 2026-" in page
     assert 'rel="noopener noreferrer"' in r.text  # external provider links
 

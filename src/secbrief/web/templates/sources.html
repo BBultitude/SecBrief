@@ -8,7 +8,7 @@
   {% for r in rows %}
     <tr{% if r.needs_attention %} class="changed"{% endif %}>
       <th scope="row">{% if r.url and r.url.startswith(("https://", "/")) %}<a href="{{ r.url }}"{% if r.url.startswith("https://") %} rel="noopener noreferrer"{% endif %}>{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}</th>
-      <td><span class="tag">{{ r.status|capitalize }}</span></td>
+      <td><span class="tag tag-{{ r.status }}">{{ r.status|capitalize }}</span></td>
       <td class="nw">{{ r.last_success_at|local_time or "never" }}</td>
       <td class="nw">{% if show_attempt %}{{ r.last_attempt_at|local_time or "n/a" }}{% else %}{{ r.detail }}{% endif %}</td>
       <td>{{ r.last_error or "none" }}</td>
@@ -19,9 +19,11 @@
 </div>
 {% endmacro %}
 {% block content %}
-<h1>Sources</h1>
-<p>Where the data on this site comes from, and whether each source is working. Checked {{ now|local_time }}.</p>
-{% if attention %}<p class="notice"><strong>{{ attention }} source{{ "s" if attention != 1 else "" }} need attention.</strong> The site keeps showing the last good data and marks it stale.</p>{% else %}<p class="notice">No source currently needs attention.</p>{% endif %}
+<div class="page-head">
+  <div><p class="eyebrow">Health</p><h1><span class="accent">Sources</span></h1></div>
+  <p class="lede">Where the data on this site comes from, and whether each source is working. Checked {{ now|local_time }}.</p>
+</div>
+{% if attention %}<p class="notice warn"><strong>{{ attention }} source{{ "s" if attention != 1 else "" }} need attention.</strong> The site keeps showing the last good data and marks it stale.</p>{% else %}<p class="notice">No source currently needs attention.</p>{% endif %}
 <p class="source"><strong>Status:</strong> <em>Ok</em> the latest attempt worked. <em>Degraded</em> the latest attempt failed but the source worked in the last 24 hours (or two intervals for scheduled work). <em>Failing</em> no recent success. <em>Stale</em> the last run worked but is overdue. <em>Never</em> not tried yet. <em>Disabled</em> switched off in the feed list.</p>
 
 <section aria-labelledby="cve-h">

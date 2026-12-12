@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% block title %}{{ status }} {{ title }} · SecBrief{% endblock %}
 {% block content %}
-<h1>{{ status }} {{ title }}</h1>
+<div class="page-head"><div><p class="eyebrow">Something went wrong</p><h1><span class="accent">{{ status }}</span> {{ title }}</h1></div></div>
+<section aria-labelledby="err-h"><h2 id="err-h">What happened</h2>
 {% if detail %}<p>{{ detail }}</p>{% endif %}
 {% if retry_after %}<p>Please try again in {{ retry_after }} second{{ "s" if retry_after != 1 }}.</p>{% endif %}
 <p><a href="/">Back to the start page</a></p>
+</section>
 {% endblock %}

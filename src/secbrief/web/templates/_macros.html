@@ -17,7 +17,7 @@
   <thead><tr><th scope="col">CVSS</th><th scope="col">Score</th><th scope="col">Severity</th><th scope="col">Vector</th></tr></thead>
   <tbody>
   {% for m in metrics %}
-    <tr><td>v{{ m.version }}</td><td>{{ m.base_score if m.base_score is not none else "n/a" }}</td><td>{{ m.severity|capitalize if m.severity else "n/a" }}</td><td><code>{{ m.vector or "n/a" }}</code></td></tr>
+    <tr><td>v{{ m.version }}</td><td>{{ m.base_score if m.base_score is not none else "n/a" }}</td><td>{% if m.severity %}<span class="sev sev-{{ m.severity|lower }}">{{ m.severity|capitalize }}</span>{% else %}n/a{% endif %}</td><td><code>{{ m.vector or "n/a" }}</code></td></tr>
   {% endfor %}
   </tbody>
 </table>

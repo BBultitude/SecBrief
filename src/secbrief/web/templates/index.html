@@ -1,8 +1,12 @@
 {% extends "base.html" %}
 {% from "_macros.html" import news_item with context %}
 {% block content %}
-<h1>CVE remediation lookup</h1>
-<p>Enter a CVE ID to see its severity, exploitation status and vendor-published remediation, with every fact linked to its source.</p>
+<div class="page-head">
+  <div><p class="eyebrow">Vulnerability briefing</p><h1>CVE remediation <span class="accent">lookup</span></h1></div>
+  <p class="lede">Enter a CVE ID to see its severity, exploitation status and vendor-published remediation, with every fact linked to its source.</p>
+</div>
+<section aria-labelledby="lookup-h">
+<h2 id="lookup-h">Look up a CVE</h2>
 <form action="/lookup" method="get" role="search">
   <label for="cve">CVE ID</label>
   <div class="row">
@@ -12,10 +16,18 @@
     <button type="submit">Look up</button>
   </div>
 </form>
+</section>
+
+<div class="cards">
+  <div class="card c-red"><p class="eyebrow">Severity</p><h3>CVSS scores</h3><p>From the CNA and from NVD, side by side.</p></div>
+  <div class="card c-orange"><p class="eyebrow">Exploitation</p><h3>KEV and EPSS</h3><p>Confirmed exploitation and the chance of it.</p></div>
+  <div class="card c-blue"><p class="eyebrow">Remediation</p><h3>Vendor fixes</h3><p>Patches, KBs and package versions, linked to the vendor.</p></div>
+  <div class="card c-purple"><p class="eyebrow">Lifecycle</p><h3>End of life</h3><p>Whether the affected platform is still supported.</p></div>
+</div>
 
 <section aria-labelledby="kev-h">
   <h2 id="kev-h">Latest KEV additions</h2>
-  {% if kev.stale %}<p class="notice">KEV data may be out of date{% if not kev.synced %}: it has not been synced yet{% endif %}.</p>{% endif %}
+  {% if kev.stale %}<p class="notice warn">KEV data may be out of date{% if not kev.synced %}: it has not been synced yet{% endif %}.</p>{% endif %}
   {% if kev.rows %}
   <div class="table-wrap" tabindex="0" role="region" aria-label="Latest KEV additions">
   <table>
