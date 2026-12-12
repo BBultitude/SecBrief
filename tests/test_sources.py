@@ -321,11 +321,9 @@ def test_sources_page_lists_every_source_dataset_and_feed_with_status_text(
 
 def test_sources_page_with_nothing_recorded_is_honest(client: TestClient) -> None:
     page = text_of(client.get("/sources").text)
-    assert (
-        "No source currently needs attention" in page
-        and "Never" in page
-        and "No feeds have been polled yet" in page
-    )
+    assert "No source currently needs attention" in page and "Never" in page
+    # the feed list is registered at start-up, so the feeds are listed as never polled
+    assert "ACSC Alerts" in page and "No feeds have been polled yet" not in page
 
 
 def test_sources_api(client: TestClient) -> None:

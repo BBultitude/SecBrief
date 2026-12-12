@@ -1,5 +1,6 @@
 """FastAPI application factory."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
@@ -123,6 +124,9 @@ def create_app(
         app.state.news = news = NewsIngester(
             news_store, clients["news"], feeds, settings.news_group_similarity
         )
+        # Apply feeds.yaml now so /sources and /news filters match it straight after a restart,
+        # not only after the next poll.
+        await asyncio.to_thread(news_store.sync_sources, feeds)
         scheduler = Scheduler(app.state.engine)
         if run_scheduler:
             register_jobs(

@@ -733,7 +733,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Write the full README: quick start, the environment variable reference (Design-v1.md §13.2), API key guidance (§13.3), the Cloudflare Tunnel reference deployment and alternative reverse proxies (documentation only, §13.1.1), backup and restore, the SSD recommendation for Raspberry Pi, and how to customise `feeds.yaml` and `lifecycle-overrides.yaml`.
@@ -747,12 +747,22 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Documentation drifting from the code. Mitigation: the variable reference is checked against the code's configuration schema in CI.
 
 **Acceptance Criteria:**
-- [ ] All the sections in the description are present.
-- [ ] Every environment variable in the code is documented, and vice versa (CI check).
-- [ ] The README warns against publishing port 8080 directly.
-- [ ] No reverse proxy or tunnel configuration code is shipped.
+- [x] All the sections in the description are present.
+- [x] Every environment variable in the code is documented, and vice versa (CI check).
+- [x] The README warns against publishing port 8080 directly.
+- [x] No reverse proxy or tunnel configuration code is shipped.
 
 **Implementation Notes:**
+- **README (rewritten):** what it is and what it contains, quick start (clone, `docker compose up -d --build`, health checks, what the first five minutes look like), a dedicated **"Never publish port 8080"** section, the full configuration table, API keys, putting it on the internet (Cloudflare Tunnel reference, any other reverse proxy, how client IPs are decided, the security headers), customising `feeds.yaml` and `lifecycle-overrides.yaml` (format, rules, how to place and remove a file in the volume), backup and restore, Raspberry Pi notes (64-bit OS and **SSD, not SD card**), operating notes and a troubleshooting table, the pages and API, development and licence. No claim was written that I had not checked: **every procedure was run in the real container and corrected where it failed** (below), links were fetched (all 200 except one Raspberry Pi page that blocks bots, which is not linked), and statements about measured memory and timings use the numbers recorded in earlier tasks. Where something is unverified the README says so (the arm64 image has not been run on real hardware; that remains a v1.0.0 release check in TASK-020).
+- **Configuration:** the 16 variables in the code are all documented (the design table lists 15; `SECBRIEF_HOST`, added in TASK-006, was missing). `docker-compose.yml` now passes **every operator-facing setting through** as `${VAR:-}` (an empty value means "use the default", so the defaults live only in the code); `SECBRIEF_DATA_DIR`, `SECBRIEF_HOST` and `SECBRIEF_PORT` are fixed by the image and documented as such. Verified live: defaults boot healthy with all-empty values, an override (`SECBRIEF_NEWS_POLL_MINUTES=45`, `SECBRIEF_DISPLAY_TZ`) takes effect, and an invalid value (`SECBRIEF_RATE_LIMIT_PER_MIN=abc`) stops start-up with `ValueError: ... must be an integer` in the logs.
+- **Verified procedures (and what testing them found):**
+  - *feeds.yaml:* copying a file into the volume and restarting applies it; an invalid file refuses to start with every problem listed; removing it (via a one-off container, since the root file system is read-only) restores the shipped list. **Testing found a gap:** the Sources page kept showing the old feed list until the next poll, so start-up now applies the feed list to the database (`sync_sources`) straight away (test added).
+  - *lifecycle-overrides.yaml:* a valid file is stored at the next lifecycle sync (confirmed by clearing the job's last run and restarting); an invalid file (unquoted release, http source URL, missing fields) refuses to start with each problem named.
+  - *backup:* the online backup, copying it out with `docker compose cp` and removing it from the volume all work (about 160 MB after a full sync).
+  - *restore:* **the obvious approach fails**: `docker compose cp` into the volume leaves the file owned by the host user, which the app's non-root user cannot write ("attempt to write a readonly database"), and `chown` is refused because the container drops all capabilities. The documented procedure instead copies the backup in as the app's own user through a one-off container with the backup bind-mounted read-only (it also removes stale `-wal`/`-shm` files). Verified: data written after the backup was gone, `integrity_check` returned `ok`, the container became healthy and a cached CVE was served.
+- **CI guard (`tests/test_docs.py`, runs in the normal test job):** every `SECBRIEF_*` variable in the code is in the README table and vice versa; documented defaults equal the code's actual defaults (including `SECBRIEF_PORT` and `SECBRIEF_HOST` read in `__main__.py`); Compose passes exactly the documented settings minus the image-fixed three; empty values validate as "use the default"; the port-8080 warning and the loopback-only binding exist; all required README sections exist; relative links resolve; every `docker compose exec|run|cp` command in a code block names the real `secbrief` service; the documented backup command imports real functions; and **no proxy, tunnel or TLS configuration is shipped** (no Caddyfile, nginx/traefik/haproxy configs, cloudflared or certificate files; Compose has the single service and mentions none of them). I checked that the guard really fails: changing a documented default and deleting a table row each made it fail, and restoring the README made it pass.
+- **Tests:** 10 new tests in `tests/test_docs.py` and 1 in `tests/test_news.py` (feed list applied at start-up), one existing Sources page test updated for the new fresh-install behaviour. Verified: 659 tests passing (+ 31 live contract tests); ruff, mypy strict, Bandit, pip-audit clean.
+- **Not done / limits:** a published `ghcr.io` image is not mentioned as a way to install because the first live CI run (TASK-004) has not happened; the README says to build from source. The overrides file takes effect at the next daily sync rather than instantly. A `.env.example` was not added because `.gitignore` deliberately ignores `.env.*`.
 
 ---
 

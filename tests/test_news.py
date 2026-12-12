@@ -737,3 +737,28 @@ async def test_news_poll_job_records_a_sync_run(engine: Engine) -> None:
     )  # fmt: skip
     await sched.run("news_poll")
     assert r.q("SELECT status, records_changed FROM sync_run WHERE job='news_poll'") == [("ok", 1)]
+
+
+def test_start_up_applies_the_feed_list_to_the_database(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from secbrief.web.app import create_app
+
+    (tmp_path / "feeds.yaml").write_text(
+        "feeds:\n"
+        "  - {id: one, name: One, url: 'https://one.example.com/rss', region: AU, category: News}\n"
+        "  - {id: two, name: Two, url: 'https://two.example.com/rss', region: Global, category: News, enabled: false}\n"
+    )
+    with TestClient(create_app(Settings(data_dir=tmp_path))) as client:
+        engine: Engine = client.app.state.engine  # type: ignore[attr-defined]
+        with engine.connect() as c:
+            rows = c.execute(
+                text("SELECT source_id, enabled FROM news_source ORDER BY source_id")
+            ).all()
+        assert rows == [("one", 1), ("two", 0)]  # present before any poll has run
+        statuses = {
+            s["id"]: s["status"]
+            for s in client.get("/api/v1/sources/status").json()["sources"]
+            if s["kind"] == "feed"
+        }
+        assert statuses == {"one": "never", "two": "disabled"}
