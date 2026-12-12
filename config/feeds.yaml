@@ -6,9 +6,11 @@
 # (every problem listed) and the app refuses to start. Redirects are followed only within the
 # hosts of the enabled feeds listed here, so use each feed's final https URL.
 #
-# URLs were verified from the build environment on 2026-12-12 (P-02). Two differ from the design:
-# the Google blog feed now lives on feeds.feedburner.com (its old URL redirects to plain http,
-# which is refused) and the iTnews Security feed is category ID 32 on the iTnews RSS endpoint.
+# URLs were verified from the build environment on 2026-12-12 (P-02, TASK-026). Two differ from the
+# v1 design: the Google blog feed now lives on feeds.feedburner.com (its old URL redirects to plain
+# http, which is refused) and the iTnews Security feed is category ID 32 on the iTnews RSS endpoint.
+# MSRC Security Update Guide is a per-CVE feed (~6,000 items, ~3 MB): only the newest 300 entries are
+# read per poll (the ingester cap). Set `enabled: false` on it if it is too noisy for you.
 feeds:
   - {id: acsc-alerts, name: ACSC Alerts, url: "https://www.cyber.gov.au/rss/alerts", region: AU, category: Government advisory}
   - {id: acsc-advisories, name: ACSC Advisories, url: "https://www.cyber.gov.au/rss/advisories", region: AU, category: Government advisory}
@@ -24,12 +26,5 @@ feeds:
   - {id: feistyduck, name: Feisty Duck Cryptography & Security Newsletter, url: "https://www.feistyduck.com/newsletter/feed", region: Global, category: PKI/Certificates}
   - {id: mozilla-security, name: Mozilla Security Blog, url: "https://blog.mozilla.org/security/feed/", region: Global, category: PKI/Certificates}
   - {id: google-security, name: Google Online Security Blog, url: "https://feeds.feedburner.com/GoogleOnlineSecurityBlog", region: Global, category: PKI/Certificates}
-
-  # Shipped disabled: no working feed was found (P-02). Replacement candidates are listed for you.
-  # MSRC Blog: msrc.microsoft.com/blog/feed now redirects to an HTML page; no RSS/Atom feed exists
-  #   for the blog. Candidate: https://api.msrc.microsoft.com/update-guide/rss (the Security
-  #   Update Guide release feed; a different, ~3 MB feed, not the blog).
-  - {id: msrc-blog, name: MSRC Blog, url: "https://msrc.microsoft.com/blog/feed", region: Global, category: Vendor, enabled: false}
-  # CSO Online Australia: cso.com.au no longer resolves. Candidate: CSO Online (global edition)
-  #   https://www.csoonline.com/feed/ (works, but it is Global, not AU).
-  - {id: cso-australia, name: CSO Online Australia, url: "https://www.cso.com.au/rss", region: AU, category: News, enabled: false}
+  - {id: msrc-update-guide, name: MSRC Security Update Guide, url: "https://api.msrc.microsoft.com/update-guide/rss", region: Global, category: Vendor}
+  - {id: csoonline, name: CSO Online, url: "https://www.csoonline.com/feed/", region: Global, category: News}

@@ -86,8 +86,9 @@ def test_cve_extraction_and_similarity() -> None:
 def test_shipped_feed_list_is_valid_and_matches_the_p02_outcome() -> None:
     feeds = load_feeds(DEFAULT_FEEDS)
     enabled = [f for f in feeds if f.enabled]
-    assert len(feeds) == 16 and len(enabled) == 14
-    assert {f.id for f in feeds if not f.enabled} == {"msrc-blog", "cso-australia"}
+    assert len(feeds) == 16 and len(enabled) == 16  # TASK-026: both retired seeds replaced
+    assert {"msrc-update-guide", "csoonline"} <= {f.id for f in enabled}
+    assert not {"msrc-blog", "cso-australia"} & {f.id for f in feeds}
     assert all(f.url.startswith("https://") for f in feeds)
     assert {"AU", "Global"} == {f.region for f in feeds}
     assert {"PKI/Certificates"} <= {f.category for f in feeds}
@@ -194,6 +195,12 @@ def test_feed_without_guids_and_with_tracking_params() -> None:
     assert len(cso) == 5 and all(i.guid is None for i in cso)  # identity falls back to the URL
     itn = parse_feed(fx("itnews.xml"), NOW)
     assert itn and not any("utm_" in i.url for i in itn)
+
+
+def test_msrc_update_guide_feed_parses_one_cve_per_item() -> None:
+    items = parse_feed(fx("msrc-update-guide.xml"), NOW)
+    assert len(items) == 8 and all(i.guid and i.guid.startswith("CVE-") for i in items)
+    assert all(cve_ids(i.title) for i in items)
 
 
 @pytest.mark.parametrize("body", [b"<html><body>Not a feed</body></html>", b"", b"{}", b"<rss"])

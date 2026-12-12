@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss
+  version="2.0">
+  <channel>
+    <title>MSRC Security Update Guide</title>
+    <link>https://msrc.microsoft.com/update-guide/</link>
+    <description />
+    <lastBuildDate>Fri, 11 Dec 2026 20:48:23 Z</lastBuildDate>
+        <item
+      Revision="2.0000000000">
+      <guid
+        isPermaLink="false">CVE-2026-105519</guid>
+      <link>https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519</link>
+      <category>CVE</category>
+      <title>CVE-2026-105519 Microsoft Internet Information Services Remote Code Execution Vulnerability</title>
+      <description>In the Security Updates table, added Microsoft Visual Studio 2017 version 15.9, Microsoft Visual Studio 2019 version 16.11, Microsoft Visual Studio 2022 version 17.14, and Microsoft Visual Studio 2026 versions 18.11 and 18.13 because these products are also affected by this vulnerability. Microsoft strongly recommends that customers using these products install the updates to be fully protected from the vulnerability.</description>
+      <pubDate>Fri, 11 Dec 2026 08:00:00 -0800</pubDate>
+    </item>
+    <item
+      Revision="1.1000000000">
+      <guid
+        isPermaLink="false">CVE-2026-122187</guid>
+      <link>https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-122187</link>
+      <category>CVE</category>
+      <title>CVE-2026-122187 Microsoft QUIC Spoofing Vulnerability</title>
+      <description>Affected software updated with new package information.</description>
+      <pubDate>Fri, 11 Dec 2026 08:00:00 -0800</pubDate>
+    </item>
+    <item
+      Revision="1.1000000000">
+      <guid
+        isPermaLink="false">CVE-2026-125590</guid>
+      <link>https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-125590</link>
+      <category>CVE</category>
+      <title>CVE-2026-125590 Azure CLI Remote Code Execution Vulnerability</title>
+      <description>Corrected security updates table.  This is an informational change only.</description>
+      <pubDate>Fri, 11 Dec 2026 08:00:00 -0800</pubDate>
+    </item>
+    <item
+      Revision="1.1000000000">
+      <guid
+        isPermaLink="false">CVE-2026-126522</guid>
+      <link>https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-126522</link>
+      <category>CVE</category>
+      <title>CVE-2026-126522 Azure CLI Remote Code Execution Vulnerability</title>
+      <description>Corrected security updates table.  This is an informational change only.</description>
+      <pubDate>Fri, 11 Dec 2026 08:00:00 -0800</pubDate>
+    </item>
+    <item
+      Revision="4.0000000000">
+      <guid
+        isPermaLink="false">CVE-2023-50387</guid>
+      <link>https://msrc.microsoft.com/update-guide/vulnerability/CVE-2023-50387</link>
+      <category>CVE</category>
+      <title>CVE-2023-50387 MITRE: CVE-2023-50387 DNSSEC verification complexity can be exploited to exhaust CPU resources and stall DNS resolvers</title>
+      <description>Information published.</description>
+      <pubDate>Fri, 11 Dec 2026 01:06:13 -0800</pubDate>
+    </item>
+    <item
+      Revision="1.0000000000">
+      <guid
+        isPermaLink="false">CVE-2026-145713</guid>
+      <link>https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-145713</link>
+      <category>CVE</category>
+      <title>CVE-2026-145713 Microsoft AutoUpdate (MAU) Elevation of Privilege Vulnerability</title>
+      <description>&lt;p&gt;Relative path traversal in Microsoft AutoUpdate (MAU) allows an authorized attacker to elevate privileges locally.&lt;/p&gt;</description>
+      <pubDate>Thu, 10 Dec 2026 08:00:00 -0800</pubDate>
+    </item>
+    <item
+      Revision="1.0000000000">
+      <guid
+        isPermaLink="false">CVE-2026-145712</guid>
+      <link>https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-145712</link>
+      <category>CVE</category>
+      <title>CVE-2026-145712 Windows Distributed File System (DFS) Elevation of Privilege Vulnerability</title>
+      <description>&lt;p&gt;Out-of-bounds read in Windows Distributed File System (DFS) allows an authorized attacker to elevate privileges locally.&lt;/p&gt;</description>
+      <pubDate>Thu, 10 Dec 2026 08:00:00 -0800</pubDate>
+    </item>
+    <item
+      Revision="1.0000000000">
+      <guid
+        isPermaLink="false">CVE-2026-145711</guid>
+      <link>https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-145711</link>
+      <category>CVE</category>
+      <title>CVE-2026-145711 Windows Admin Center Elevation of Privilege Vulnerability</title>
+      <description>&lt;p&gt;Relative path traversal in Windows Admin Center allows an authorized attacker to elevate privileges over a network.&lt;/p&gt;</description>
+      <pubDate>Thu, 10 Dec 2026 08:00:00 -0800</pubDate>
+    </item>
+  </channel>
+</rss>

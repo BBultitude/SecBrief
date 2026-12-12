@@ -6,22 +6,22 @@
 |---|---|
 | Project | SecBrief |
 | Repository | https://github.com/BBultitude/SecBrief (default branch `master`) |
-| Document path | `/docs/Improvements.md` |
-| Date updated | 2026-12-12 |
+| Document path | `Docs/Improvements.md` |
+| Date updated | 2026-12-12 (Design-v2 tasks added) |
 | Author | Claude (Strategist role) |
 | Reviewed by | Bryan Bultitude |
-| Approval status | Pending user approval |
-| Active architecture | Aligned with `/docs/Design-v1.md` (Approved — Locked 2026-12-12) |
+| Approval status | TASK-001 to TASK-021: approved and in use as the live tracking document. TASK-022, TASK-024, TASK-025, TASK-026 and the revised sequencing: approved by the user 2026-12-12 (added from Design-v2). |
+| Active architecture | `Docs/Design-v2.md` (Approved — Locked 2026-12-12; supersedes `Docs/Design-v1.md`, retained as a historical reference). |
 
 ---
 
 ## 2. Summary of Current State
 
-- **Codebase:** Empty repository containing only `LICENSE` (MIT). No application code, CI or container artefacts exist.
-- **Architecture:** Design-v1.md approved and locked. It defines a single-container Python/FastAPI/HTMX/SQLite application, deployed behind an operator-managed edge (reference: Cloudflare Tunnel).
-- **Key issues:** None (greenfield).
-- **Open design placeholders:** P-01 (connector endpoint contracts), P-02 (unverified feed URLs), P-03 (Photon OS lifecycle source). Each is resolved within the task named in Section 6.
-- **Architectural alignment:** All tasks below implement Design-v1.md. No task introduces scope beyond it.
+- **Codebase:** TASK-001 to TASK-019 built (13 upstream sources, 16 seed feeds with 14 enabled, migrations `0001` to `0007`, 10 scheduled jobs). 659 tests plus 31 live contract tests pass; ruff, mypy strict, Bandit and pip-audit clean. Details: section 7.
+- **Open work from v1:** TASK-003 and TASK-004 await an arm64 build, a Pi memory check and first live GitHub Actions results; TASK-020 (release gate) and TASK-021 (visual pass) not started.
+- **Architecture:** Design-v2.md (approved and locked 2026-12-12) ratifies every as-built deviation recorded in `Docs/Pending-Design-Changes.md` and adds four tasks: TASK-022 (product/keyword search and keyword watching), TASK-024 (dashboard KEV panel), TASK-025 (platform section presentation), TASK-026 (replacement feeds). TASK-023 (admin page) is declined.
+- **Design placeholders:** P-01, P-02 and P-03 resolved. Open: P-04 (Pi measurements, TASK-020) and P-05 (NVD keyword result ordering, TASK-022).
+- **Release scope:** `v1.0.0` implements Design-v2 (user decision D13, 2026-12-12).
 
 ---
 
@@ -138,8 +138,9 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - Verified (amd64): `docker compose build`/`up`: container healthy via the Dockerfile HEALTHCHECK (`/healthz`); runs as uid 10001; `touch /app/x` fails (read-only root), `/data` writable; Compose inspect shows `ReadonlyRootfs=true`, `CapDrop=[ALL]`, `no-new-privileges:true`; port bound `127.0.0.1:8080`.
 - **Not verified here:** (1) arm64 image build: this host has no QEMU/binfmt for arm64 and installing it needs a privileged host change, which I did not make. Mitigation evidence: `uv pip compile --python-platform aarch64-manylinux_2_28 --only-binary :all:` resolves all 28 runtime packages to wheels, so no source builds are needed on arm64. The Dockerfile is architecture-agnostic; the multi-arch build is exercised in CI by TASK-004 (QEMU + Buildx). (2) Memory <= 512 MB: deferred to TASK-020 as specified.
 - No memory limit is set in Compose: bulk syncs are designed to stream and the budget is verified in TASK-020 rather than enforced by OOM-kill.
-- `docker compose` passes only `SECBRIEF_NVD_API_KEY` and `SECBRIEF_DISPLAY_TZ` for now; further variables are added as the tasks that introduce them land (documented in TASK-019).
+- `docker compose` passes only `SECBRIEF_NVD_API_KEY` and `SECBRIEF_DISPLAY_TZ` for now; further variables are added as the tasks that introduce them land (documented in TASK-019). **Update (TASK-019):** Compose now passes every operator setting through (an empty value means the code default); only `SECBRIEF_DATA_DIR`, `SECBRIEF_HOST` and `SECBRIEF_PORT` are fixed by the image. Guarded by `tests/test_docs.py`.
 - Base image is pinned by tag (`python:3.12-slim`), not digest; Dependabot (TASK-004) tracks the base image.
+- **Status update 2026-12-12:** the image is now `python:3.13-slim` (Dependabot PR #1, verified in TASK-004's update note). Still open, and all of them need hardware or a live run rather than code: (1) the **arm64 build** (not verifiable on this x86-64 host; CI builds it with QEMU/Buildx once the workflow has run); (2) the **memory budget on a Raspberry Pi** (measured on x86-64: idle about 70-100 MiB, peak 197.5 MiB during the largest sync, well inside 512 MB; the Pi run is TASK-020).
 
 ---
 
@@ -175,6 +176,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - Trivy runs as the `aquasec/trivy:0.77.0` container pinned by digest rather than `aquasecurity/trivy-action` (one fewer third-party action in the release gate; the action's `action.yml` was also not retrievable at the tag I looked up). `--ignore-unfixed` is used so only fixable CRITICAL findings fail the build; unfixed base-image CVEs would otherwise block releases with no possible remedy. This is my interpretation of "fail on critical" in Design-v1 §13.4: tell me if you want unfixed findings to fail too. Only the amd64 image is scanned (the arm64 image is built from the same Dockerfile, requirements and Debian packages).
 - Contract tests: marker `contract` registered in `pyproject.toml`; default `addopts` deselects them. The weekly job tolerates pytest exit code 5 (no tests collected) until the connector tasks add contract tests; any real failure still fails the job.
 - Verified locally: `actionlint` clean on all workflows; each CI command run locally (ruff, mypy, pytest, Bandit, pip-audit, export-drift diff, the exact Trivy command against the local image, exit 0). Bandit flagged the `0.0.0.0` bind in `__main__.py` (B104); kept deliberately (container-internal, Compose publishes to 127.0.0.1) with a justified `nosec`.
+- **Status update 2026-12-12:** the repository has since been pushed, so the three open criteria below depend on the **results of the GitHub Actions runs, which Claude Code cannot read from this environment** (no GitHub CLI or network access to the Actions API was available). Action for the user: report the outcome of the latest runs of `ci.yml` (pull request and push), `image.yml` (multi-arch build, Trivy, GHCR `:edge` push; the GHCR package may need its visibility and write access set after the first push) and the first `contract.yml` run, then these criteria can be ticked or the failures fixed. Since this task was written CI also runs `tests/test_docs.py` and the Node-based watchlist tests (GitHub's Ubuntu runners include Node; a missing Node fails the test when `CI` is set).
 - Maintenance note: Dependabot (`uv` ecosystem) updates `uv.lock`; the CI drift check then fails until `requirements.txt` / `requirements-dev.txt` are re-exported with the `uv export` commands in their headers.
 - **Open (needs a live run):** the three unchecked criteria cannot be confirmed until the repo is pushed to GitHub and the workflows run. Package `secbrief` on GHCR must also allow the repo's `GITHUB_TOKEN` to push (first push creates it; set package visibility to public if desired).
 - **Update after Dependabot PR #1 (base image bumped to Python 3.13):** CI now runs the checks on a 3.12 + 3.13 matrix (3.12 = supported minimum, 3.13 = shipped in the image). The 3.13 image was verified locally (builds, healthy, serves a live CVE page) and the full suite passes on 3.13.
@@ -574,7 +576,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 
 **Implementation Notes:**
 - **P-02 resolved** (live from the build environment, 2026-12-12): of the 16 seed feeds, **14 verified and enabled** and **2 ship `enabled: false`** with reasons and replacement candidates in `config/feeds.yaml`. Differences from the design table: (1) *Google Online Security Blog*: the design URL `security.googleblog.com/feeds/posts/default` redirects to plain `http://feeds.feedburner.com/...`, which the https-only client refuses, so the same feed is used at `https://feeds.feedburner.com/GoogleOnlineSecurityBlog`; (2) *iTnews Security*: the exact feed is category ID 32 on the iTnews RSS endpoint (`.../RSS/rss.ashx?type=Category&ID=32`), whose links carry `utm_*` tracking that is stripped. **Reported for a replacement decision:** *MSRC Blog* (`msrc.microsoft.com/blog/feed` now redirects to an HTML page; no RSS/Atom feed exists for the blog; candidate: the Security Update Guide release feed `https://api.msrc.microsoft.com/update-guide/rss`, which is a different, ~3 MB feed) and *CSO Online Australia* (`cso.com.au` no longer resolves; candidate: CSO Online global edition `https://www.csoonline.com/feed/`, which works but is Global). Live contract tests for all 14 enabled feeds are in `tests/contract/test_news_live.py` (weekly job).
-- **Components (`src/secbrief/news/`):** `feeds.py` (`load_feeds`: whole-file validation with every problem listed, https only, unique ids, region AU/Global; `/data/feeds.yaml` replaces the shipped file; an invalid file stops start-up like the lifecycle overrides), `text.py` (plain-text conversion with `nh3` so script/style content is dropped and entities decoded, word-boundary truncation to at most 300 characters, URL canonicalisation, CVE extraction, Jaccard similarity), `store.py` (`NewsStore`: identity, update detection, grouping, retention, feed health), `ingester.py` (`NewsIngester`, `parse_feed`, `build_client`). Settings added: `SECBRIEF_NEWS_RETENTION_DAYS` (360), `SECBRIEF_NEWS_POLL_MINUTES` (30), `SECBRIEF_NEWS_GROUP_SIMILARITY` (0.6). Jobs: `news_poll` every `NEWS_POLL_MINUTES` and `news_purge` daily, one dataset so they never overlap. No migration: the §8 news tables from migration 0001 were sufficient. `docker-compose.yml` still passes only the NVD key and time zone; the new variables are documented in TASK-019.
+- **Components (`src/secbrief/news/`):** `feeds.py` (`load_feeds`: whole-file validation with every problem listed, https only, unique ids, region AU/Global; `/data/feeds.yaml` replaces the shipped file; an invalid file stops start-up like the lifecycle overrides), `text.py` (plain-text conversion with `nh3` so script/style content is dropped and entities decoded, word-boundary truncation to at most 300 characters, URL canonicalisation, CVE extraction, Jaccard similarity), `store.py` (`NewsStore`: identity, update detection, grouping, retention, feed health), `ingester.py` (`NewsIngester`, `parse_feed`, `build_client`). Settings added: `SECBRIEF_NEWS_RETENTION_DAYS` (360), `SECBRIEF_NEWS_POLL_MINUTES` (30), `SECBRIEF_NEWS_GROUP_SIMILARITY` (0.6). Jobs: `news_poll` every `NEWS_POLL_MINUTES` and `news_purge` daily, one dataset so they never overlap. No migration: the §8 news tables from migration 0001 were sufficient. `docker-compose.yml` now passes these through as well (changed in TASK-019, which also documents them).
 - **Security:** feedparser output is reduced to plain text (templates escape it); only absolute http(s) links without credentials are kept (a `javascript:` or `data:` link drops the item); the outbound allow-list is the set of hosts of the enabled feeds, http is refused and a redirect to an unlisted host is refused (tested); each feed is capped at 5 MB and 300 entries; a future publish date is clamped to now; a response that is not a feed (HTML sign-in page, empty body) is a failure, not an empty success.
 - **Identity and updates (§6.5):** `(source, guid)`, falling back to `(source, canonical URL)` (lower-case scheme/host, `utm_*`, `fbclid`, `gclid` and similar removed, fragment dropped). A changed title/description hash, or a later feed `updated` time, updates the row in place, keeps the original published date, sets `is_updated` and `updated_at` (re-extracting CVEs and re-grouping). `updated_at` holds the feed's own updated time (or the poll time when the feed gives none) so an unchanged re-poll never flags an item. A feed's own `updated` is only used when the feed really carries one: feedparser silently maps a missing `updated` to the publish date, which is avoided. Conditional requests send the stored `ETag`/`Last-Modified`; a 304 counts as a success and keeps the validators. Verified live: 388 items from 14 feeds in about 5 s.
 - **Grouping:** items from different sources are grouped when they share a CVE id or their title similarity (Jaccard on words of 3+ characters) is at least the threshold, within 72 hours of each other; the earliest item is the primary; a bridging item merges groups. **Refinement of the design (found in live data):** items citing more than three CVEs are treated as roundups and do not group by CVE (they can still group by title). Without it, CISA's "Adds Six Known Exploited Vulnerabilities" chained twelve unrelated stories into one group in the first live run; after the change the largest live group is six items about one ASP.NET flaw. Logged in `Docs/Pending-Design-Changes.md`.
@@ -780,14 +782,15 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 
 **Impact:** Release quality.
 
-**Dependencies:** All prior tasks.
+**Dependencies:** All prior tasks, including TASK-022 to TASK-026 (Design-v2 scope).
 
 **Risks:** Budgets not met on Pi 4. Mitigation: profile, tune, and report shortfalls to the user before tagging.
 
 **Acceptance Criteria:**
 - [ ] On a Pi with 64-bit OS: memory ≤ 512 MB at steady state, idle CPU < 5%, cached CVE page ≤ 500 ms server time, uncached ≤ 15 s.
-- [ ] ZAP baseline scan, Trivy, Bandit and pip-audit show no unresolved high or critical findings.
+- [ ] ZAP baseline scan (including `/search`, `/search/section/nvd` and the `/api/v1/keyword` endpoints), Trivy, Bandit and pip-audit show no unresolved high or critical findings.
 - [ ] All P-01, P-02 and P-03 outcomes are recorded.
+- [ ] P-04 (Design-v2) resolved: Pi measurements recorded against Design-v2 §5.2; any shortfall reported to the user before tagging.
 - [ ] `v1.0.0` is tagged and the images are published to GHCR.
 
 **Implementation Notes:**
@@ -810,7 +813,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 
 **Impact:** User experience; perceived quality.
 
-**Dependencies:** TASK-001 to TASK-019 (all pages exist).
+**Dependencies:** TASK-001 to TASK-019, TASK-022, TASK-024, TASK-025, TASK-026 (all pages and platform grouping exist).
 
 **Risks:** Regressions in behaviour or accessibility. Mitigation: all tests must still pass, re-run the real-browser checks on every page, and keep the CSP (no inline styles or scripts, no external assets or fonts).
 
@@ -821,6 +824,148 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - [ ] Severity, KEV and stale/busy states are distinguishable without relying on colour.
 - [ ] Keyboard focus is clearly visible; layout works with browser zoom at 200%.
 - [ ] The full automated test suite passes unchanged apart from intentional markup changes.
+
+**Implementation Notes:**
+
+---
+
+### TASK-022 — Product and keyword search, and keyword watching
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Implement Design-v2 FR-15, §7.9, §7.10, §8.5, §9 (migration `0008`) and §13: a keyword search service using NVD `keywordSearch` with a cache (`keyword_query`, `keyword_hit`), a progressive "Matching CVEs (NVD keyword search)" section on `/search` (`/search/section/nvd`, `?wait=1`), JSON endpoints `/api/v1/keyword` and `/api/v1/keyword/summary`, the `keyword_prune` job, two new settings (`SECBRIEF_KEYWORD_CACHE_TTL_HOURS`, `SECBRIEF_KEYWORD_QUERIES_PER_HOUR`), and keyword watching in the watchlist with the `secbrief.watchlist.v2` key and the v1→v2 migration.
+
+**Motivation:** Search finds nothing for products such as Meraki, Nutanix or AHV because no stored record mentions them (PDC-33).
+
+**Impact:** Coverage of vendor products with no stored record; watchlist value for infrastructure teams.
+
+**Dependencies:** TASK-007 (NVD connector, budgets), TASK-016 (search), TASK-017 (watchlist).
+
+**Risks:**
+- NVD quota exhaustion from a public endpoint. Mitigation: cache, coalescing, per-IP uncached limit, keyword sub-budget; CVE lookups keep priority.
+- Slow cold queries (up to 20 s seen). Mitigation: 15 s deadline, progressive section, stale results.
+- Noisy matches. Mitigation: labelled as keyword matches with the §7.10 disclosure.
+- Watchlist migration losing data. Mitigation: non-destructive migration (v1 removed only after a verified v2 write).
+- P-05 (NVD ordering/page size) differs from the interim assumption. Mitigation: confirm before recording fixtures; report any difference to the user before proceeding.
+
+**Acceptance Criteria:**
+- [ ] P-05 resolved against live NVD and recorded in Implementation Notes.
+- [ ] Keyword eligibility rules (2–64 characters, ≤ 4 words, allowed characters) enforced; ineligible input skips the NVD section with an explanation and returns 400 on the JSON endpoints; hostile input cannot alter the upstream request (tested).
+- [ ] An eligible keyword returns up to the newest 200 CVEs with NVD's total, each linking to `/cve/{id}`, with the disclosure text.
+- [ ] Repeated searches within the TTL make no NVD request; an NVD failure serves stored hits marked stale, or an unavailable message.
+- [ ] NVD budget, keyword sub-budget and per-IP uncached limit apply and are tested; concurrent requests for one keyword share one upstream call.
+- [ ] Migration `0008` creates `keyword_query` and `keyword_hit` only; downgrade drops them only.
+- [ ] `keyword_prune` removes keywords unused for 30 days and enforces the 5,000-keyword bound.
+- [ ] Watchlist: keywords can be added and removed (≤ 20); new matching CVEs are highlighted until marked seen; up to 3 stale keywords refreshed per visit; summary endpoint is read-only (tested).
+- [ ] v1→v2 migration: converts v1 data, verifies the write, removes v1; on write failure keeps v1 and reports it; only one key exists afterwards (tested in the Node suite).
+- [ ] Import accepts v1 and v2 files with validation; export writes v2.
+- [ ] Live contract test for the keyword query added to the weekly job.
+- [ ] README configuration table, Compose pass-through and `tests/test_docs.py` updated.
+
+**Implementation Notes:**
+
+---
+
+### TASK-023 — Admin page for operator configuration (Declined)
+
+| Field | Detail |
+|---|---|
+| Category | Security / Feature |
+| Status | Declined (user decision, 2026-12-12) |
+| Priority | — |
+
+**Description:** Password-protected page to edit `/data/feeds.yaml` and `/data/lifecycle-overrides.yaml` (PDC-8).
+
+**Decision:** Not built. Design-v2 §3.3 and §4.4 keep SecBrief without authentication, cookies or an administrative UI. File editing as documented in the README remains the method. The number is kept so it is not reused.
+
+---
+
+### TASK-024 — Dashboard: latest KEV additions panel
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Low |
+
+**Description:** Add the panel Design-v2 FR-16 / §13.1 specifies for `GET /`: the latest 10 KEV additions (CVE id, vendor and product, date added, link to `/cve/{id}`) from the data `/exploited` already uses, with a link to `/exploited` and the same "may be out of date" notice.
+
+**Motivation:** Delivers what Design-v1 §12.1 promised and no task covered (PDC-20).
+
+**Impact:** Dashboard usefulness.
+
+**Dependencies:** TASK-008, TASK-015.
+
+**Risks:** Minimal. Dashboard query cost. Mitigation: indexed read on `kev(date_added)`, no upstream call.
+
+**Acceptance Criteria:**
+- [ ] The dashboard shows the latest 10 KEV additions with links to their CVE pages.
+- [ ] An empty or unsynced catalogue shows an honest message (not "none listed").
+- [ ] The stale notice appears when KEV is older than twice its interval.
+- [ ] No upstream call is made by the dashboard (tested).
+- [ ] Works without JavaScript; CSP unchanged.
+
+**Implementation Notes:**
+
+---
+
+### TASK-025 — Platform section presentation
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Implement Design-v2 §7.11 and FR-04/FR-05 on the CVE page platforms section: group platforms by family (Windows, Debian family, Red Hat family, SUSE, Photon OS, Alpine, Amazon Linux), each with its own source line and empty state; show the appliance note once per Linux family; show friendly release display names from a tested code mapping table (raw name as fallback; raw vendor product name stays visible); keep the neutral `not_affected` EOL line and the upgrade banner per FR-04. Styling is left to TASK-021.
+
+**Motivation:** A CVE covered by every family produces ~65 rows with a repeated appliance note and raw names such as `2008-r2-sp1` (PDC-4, 16, 28). TASK-021 is limited to visual changes, so this functional work needs its own task.
+
+**Impact:** CVE page readability; accuracy of labels.
+
+**Dependencies:** TASK-009 to TASK-013.
+
+**Risks:** Display-name mapping errors. Mitigation: a test checks every release produced by the connectors and lifecycle data has either a mapping or a deliberate raw fallback; raw vendor names remain on screen.
+
+**Acceptance Criteria:**
+- [ ] Platforms are grouped by family in a fixed order, with per-family source line and empty state.
+- [ ] The appliance note appears once per Linux family, not per row.
+- [ ] Friendly display names are shown for all mapped releases; unmapped releases show the raw name; tests cover Windows, Debian, Ubuntu, RHEL, SUSE, Photon, Alpine and Amazon names.
+- [ ] FR-04 behaviour unchanged: upgrade banner for EOL platforms, neutral line for `not_affected` EOL platforms.
+- [ ] `?wait=1` and HTMX paths render identically; the full test suite passes.
+
+**Implementation Notes:**
+
+---
+
+### TASK-026 — Replacement seed news feeds
+
+| Field | Detail |
+|---|---|
+| Category | Fix |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Replace the two seed feeds that ship disabled (MSRC Blog, CSO Online Australia) with the replacements approved in Design-v2 §7.6: *MSRC Security Update Guide* (`https://api.msrc.microsoft.com/update-guide/rss`, Global, Vendor) and *CSO Online* (`https://www.csoonline.com/feed/`, Global, News). Update `config/feeds.yaml`, the About/sources listing where feeds are named, and the README.
+
+**Motivation:** Restores vendor (Microsoft) and industry news coverage lost when the original feeds disappeared (P-02 outcome).
+
+**Impact:** News coverage.
+
+**Dependencies:** TASK-014, TASK-018, TASK-019.
+
+**Risks:** A replacement fails validation, or the MSRC feed's size (~3 MB) or entry count approaches the 5 MB / 300-entry caps. Mitigation: validate live; a failing feed ships `enabled: false` with a comment and is reported to the user (Design-v2 §7.6 rule); no cap is raised without approval.
+
+**Acceptance Criteria:**
+- [ ] Both feeds validated live from the build environment, or shipped disabled with the reason recorded and reported.
+- [ ] The two retired entries are removed from `config/feeds.yaml` (stored articles from them are unaffected: removed feeds are disabled, never deleted).
+- [ ] Recorded fixtures and live contract tests exist for each enabled replacement.
+- [ ] Outbound allow-list includes the new hosts only through the enabled feed list (no code allow-list change).
+- [ ] README feed list and `tests/test_docs.py` pass.
 
 **Implementation Notes:**
 
@@ -849,12 +994,17 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | 17 | TASK-017 | Needs KEV, EOL and remediation data for change detection | 008, 009, 010 |
 | 18 | TASK-018 | Needs source and feed health data | 005, 014 |
 | 19 | TASK-019 | Documents the finished configuration surface | 003–018 |
-| 20 | TASK-021 | Single visual design pass once all functionality exists | 001–019 |
-| 21 | TASK-020 | Release gate | All |
+| 20 | TASK-026 | Small, independent; restores news coverage | 014, 018, 019 |
+| 21 | TASK-024 | Small; completes the dashboard | 008, 015 |
+| 22 | TASK-025 | Functional platform-section changes before the visual pass | 009–013 |
+| 23 | TASK-022 | Largest new feature; adds a public upstream path, so it lands before the release security checks | 007, 016, 017 |
+| 24 | TASK-021 | Single visual design pass once all functionality exists | 001–019, 022, 024–026 |
+| 25 | TASK-020 | Release gate (`v1.0.0` = Design-v2 scope) | All |
 
 **Parallelisation:**
 - TASK-014 and TASK-015 can run in parallel with TASK-008 to TASK-013 once TASK-006 is complete.
 - TASK-011, TASK-012 and TASK-013 are independent of each other.
+- TASK-026, TASK-024 and TASK-025 are independent of each other and may run in any order or in parallel; TASK-022 may run in parallel with them but must finish before TASK-021.
 
 ---
 
@@ -866,6 +1016,9 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Seed feeds fail validation (P-02) | Fewer news sources | Medium | Ship them disabled and report to the user for a replacement decision |
 | Pi resource budgets exceeded | Unusable on target hardware | Low–Medium | Streaming parsers, bounded retention, profiling in TASK-020 |
 | Scope creep during build | Delays; drift from design | Medium | Claude Code implements approved tasks only; new ideas go back to Improvements.md for approval |
+| NVD quota exhaustion from public keyword search (TASK-022) | Degraded CVE lookups | Medium | Cache, coalescing, per-IP limit, keyword sub-budget (Design-v2 §7.2, §7.10) |
+| Watchlist v1→v2 migration loses visitor data (TASK-022) | Visitor loses watchlist | Low | Non-destructive migration with verified write; Node tests |
+| NVD keyword behaviour differs from P-05 assumption | Rework of result retrieval | Low–Medium | Confirm before recording fixtures; report to the user before proceeding |
 | Architectural gap discovered during build | Rework | Low | Raise with the user; resolve through Design-v2.md, never by editing Design-v1.md |
 | Security regression | Exposure of the public instance | Low | Security tasks first; CI gates; header and sanitisation tests |
 
@@ -874,10 +1027,75 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 ## 6. Operating Notes
 
 - **Approval:** No task may be implemented until this document is approved by the user. Tasks added later require separate approval.
-- **Design authority:** Design-v1.md is locked. Conflicts between this document and Design-v1.md are resolved in favour of Design-v1.md and reported to the user.
+- **Design authority:** Design-v2.md is the active design (approved and locked 2026-12-12); Design-v1.md is a historical reference. Conflicts between this document and the active design are resolved in favour of the design and reported to the user.
 - **Placeholders:**
   - P-01 (endpoint contracts) is resolved within each connector task: 007, 008, 009, 010, 011, 012 and 013.
   - P-02 (feed URLs) is resolved in TASK-014.
   - P-03 (Photon OS lifecycle) is resolved in TASK-009.
+  - P-01 to P-03 are resolved. Design-v2 adds P-04 (Pi measurements, resolved in TASK-020) and P-05 (NVD keyword ordering and page size, resolved in TASK-022).
+- **Pending design changes:** `Docs/Pending-Design-Changes.md` is closed by Design-v2. New gaps found after approval go in a new section of that file for Design-v3; Design-v2 is never edited.
 - **Task closure:** Completed tasks are closed with `/close-task TASK-XXX` ("criteria met" or "override: [reason]") and moved to `Improvements-Archive.md`.
 - **Implementation Notes:** Claude Code records decisions, deviations and placeholder outcomes in each task's Implementation Notes before the task is marked Complete.
+
+---
+
+## 7. Implementation Snapshot (written by Claude Code, 2026-12-12)
+
+> **Strategist note (2026-12-12):** sections 1, 2 and 4 to 6 were refreshed for Design-v2. The open decisions and proposed tasks in 7.4 are now resolved: TASK-022, TASK-024, TASK-025 and TASK-026 are in section 3; TASK-023 is declined; items 18, 23, 37 and 39 are decided in Design-v2 (§7.6, §7.4, §10, Appendix A). The text below is Claude Code's original snapshot, kept unchanged.
+
+> Sections 1 to 6 are owned by Claude Projects and were **not** rewritten. Two statements in them are
+> out of date and should be refreshed when this file is next revised: Section 1 *Approval status*
+> (the user has treated this file as a live tracking document, with no approval gate, since the start of
+> the build) and Section 2 *Summary of Current State* (it still describes an empty repository, and the
+> design placeholders P-01, P-02 and P-03 are all resolved). Everything below reflects the repository as
+> committed on 2026-12-12.
+
+### 7.1 Task status
+
+| Task | Status | Open acceptance criteria |
+|---|---|---|
+| TASK-001 to TASK-002 | Complete | none |
+| TASK-003 Container and Compose | **In progress** | arm64 image build (needs CI or hardware); memory budget on a real Pi (TASK-020) |
+| TASK-004 CI/CD pipeline | **In progress** | first live GitHub Actions results for the PR checks, the `master` multi-arch build + Trivy + `:edge` push, and the `vX.Y.Z` tag release (needs the user to report the run results) |
+| TASK-005 to TASK-019 | Complete | none |
+| TASK-020 v1.0.0 and Pi verification | Not started | all four (Pi measurements, ZAP and security scans, outcomes recorded (already written up in the task notes), tag and GHCR publish) |
+| TASK-021 Visual design pass | Not started | all six; chosen direction is recorded in the task |
+
+### 7.2 What exists
+
+- **Sources (13):** CVE.org, NVD, EPSS (per-CVE fallback), MSRC, Ubuntu, Red Hat, SUSE and Photon OS per CVE; CISA KEV, EPSS bulk, endoflife.date, Debian Security Tracker, Alpine secdb and Amazon Linux ALAS as scheduled datasets; 16 seed news feeds (14 enabled).
+- **Pages:** `/`, `/cve/{id}`, `/search`, `/news`, `/exploited`, `/watchlist`, `/sources`, `/about`. **JSON:** `/api/v1/cve/{id}`, `/api/v1/cve/summary`, `/api/v1/kev`, `/api/v1/news`, `/api/v1/sources/status`, `/healthz`.
+- **Storage:** SQLite (WAL, FTS5), migrations `0001` to `0007`; additive tables beyond Design-v1 §8 are listed in the pending-changes file (section A1).
+- **Quality gates (all green):** 659 tests, 31 live contract tests, ruff, mypy strict, Bandit, pip-audit, actionlint (local). Each user-facing task was also checked in a real browser at desktop and 375 px widths.
+
+### 7.3 Where the build departs from, or goes beyond, Design-v1
+
+All of it, with the reasoning and the suggested wording for Design-v2, is in
+**`Docs/Pending-Design-Changes.md`** (45 items, grouped by theme, with a section map and measured
+facts). In short: seven additive tables and two column or constraint changes (migrations 0002 to 0007), three access patterns
+that differ from §6.4 (Photon per CVE; Debian, Alpine and Amazon as mirror tables), chunked bulk
+commits, self-imposed request budgets and two longer or slower upstream timeouts, scope limits for
+SUSE and Red Hat, and several as-built behaviours the design does not yet describe.
+
+### 7.4 Open decisions and proposed new tasks (not approved, not tracked above)
+
+Drafts in the same format as the tasks above are in `Docs/Pending-Design-Changes.md` section D:
+
+| Proposed | What | Why it is waiting |
+|---|---|---|
+| TASK-022 | Product and keyword search with NVD, plus keyword watching in the watchlist | Search finds nothing for products such as Meraki, Nutanix or AHV today because it only covers stored CVEs and news; adds a new data source behaviour and a cache table |
+| TASK-023 | Password-protected admin page for `feeds.yaml` and `lifecycle-overrides.yaml` | Contradicts Design-v1 §9 and §3.4 (no admin UI, no accounts, no cookies) |
+| TASK-024 | Dashboard "latest KEV additions" panel from Design-v1 §12.1 | No approved task covers it |
+
+Also waiting on the user: replacement feeds for the two disabled seeds (MSRC Blog, CSO Online Australia),
+whether to show Red Hat extended-update streams, `defusedxml` as a runtime dependency, and whether the
+About page should state licences in words (items 18, 23, 37 and 39).
+
+### 7.5 Known limitations carried into the release
+
+- Raspberry Pi behaviour is unverified (TASK-020); all measurements are from an x86-64 container.
+- Ubuntu and SUSE answer slowly when cold (17-50 s and 4-27 s seen), so their sections can show "Source unavailable" on a first visit; a later visit succeeds.
+- Alpine and Amazon Linux list fixes only: a missing row means "no entry", not "not affected".
+- Lifecycle banners do not account for Ubuntu Pro (ESM) or SUSE LTSS support.
+- A CVE covered by every family shows about 65 platform rows on one page until TASK-021 groups them by family.
+- The watchlist and the star need JavaScript and live in one browser only (export and import move them).
