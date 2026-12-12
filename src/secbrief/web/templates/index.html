@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import news_item with context %}
 {% block content %}
 <h1>CVE remediation lookup</h1>
 <p>Enter a CVE ID to see its severity, exploitation status and vendor-published remediation, with every fact linked to its source.</p>
@@ -11,4 +12,14 @@
     <button type="submit">Look up</button>
   </div>
 </form>
+
+<section aria-labelledby="headlines-h">
+  <h2 id="headlines-h">Latest security news</h2>
+  {% if headlines %}
+    {% for it in headlines %}{{ news_item(it, 3) }}{% endfor %}
+    <p><a href="/news">More news</a></p>
+  {% else %}
+    <p>No news has been fetched yet. <a href="/news">News page</a></p>
+  {% endif %}
+</section>
 {% endblock %}

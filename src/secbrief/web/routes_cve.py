@@ -10,6 +10,7 @@ from secbrief.connectors.errors import CveNotFound
 from secbrief.cve_id import normalise_cve_id
 from secbrief.services.lookup import CanonicalUnavailable, CveView, LookupService
 from secbrief.web.ratelimit import enforce_lookup_miss
+from secbrief.web.routes_news import headlines
 
 router = APIRouter()
 BAD_ID = "Invalid CVE ID. Expected format: CVE-YYYY-NNNN (for example CVE-2021-44228)."
@@ -50,8 +51,9 @@ async def _load(request: Request, cve_id: str, *, wait: bool) -> CveView:
 
 
 @router.get("/", response_class=HTMLResponse)
-def index(request: Request) -> Response:
-    return request.app.state.templates.TemplateResponse(request, "index.html", {})  # type: ignore[no-any-return]
+async def index(request: Request) -> Response:
+    ctx = {"headlines": await headlines(request)}
+    return request.app.state.templates.TemplateResponse(request, "index.html", ctx)  # type: ignore[no-any-return]
 
 
 @router.get("/lookup")

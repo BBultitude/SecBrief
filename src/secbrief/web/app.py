@@ -38,6 +38,7 @@ from secbrief.web.errors import register_error_handlers
 from secbrief.web.ratelimit import RateLimiter, RateLimitMiddleware
 from secbrief.web.routes_cve import router as cve_router
 from secbrief.web.routes_exploited import router as exploited_router
+from secbrief.web.routes_news import router as news_router
 from secbrief.web.sanitise import vendor_html
 from secbrief.web.security import SecurityHeadersMiddleware
 
@@ -88,6 +89,7 @@ def create_app(
             ttl=timedelta(hours=settings.cve_cache_ttl_hours),
         )
         news_store = NewsStore(app.state.engine)
+        app.state.news_store = news_store
         app.state.news = news = NewsIngester(
             news_store, clients["news"], feeds, settings.news_group_similarity
         )
@@ -138,6 +140,7 @@ def create_app(
     app.add_middleware(SecurityHeadersMiddleware)
     app.include_router(cve_router)
     app.include_router(exploited_router)
+    app.include_router(news_router)
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
 
     @app.get("/healthz")

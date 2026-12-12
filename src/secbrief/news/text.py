@@ -62,3 +62,11 @@ def title_tokens(title: str) -> frozenset[str]:
 
 def jaccard(a: frozenset[str], b: frozenset[str]) -> float:
     return len(a & b) / len(a | b) if a and b else 0.0
+
+
+def fts_query(q: str) -> str | None:
+    """A safe FTS5 MATCH expression for free text: every word becomes a quoted token, so no FTS
+    operator, column filter, NEAR, prefix or quote from user input can reach the query. None when
+    the text contains no searchable word."""
+    words = re.findall(r"\w+", q.lower())[:10]
+    return " ".join(f'"{w}"' for w in words) or None

@@ -48,3 +48,22 @@
 </table>
 </div>
 {% endmacro %}
+
+{# One news story. `level` is the heading level of the headline (2 on /news, 3 on the dashboard). #}
+{% macro news_item(it, level=2) %}
+{% set h = "h" ~ level %}
+<article class="news-item">
+  <{{ h }}>{% if it.canonical_url.startswith(("https://", "http://")) %}<a href="{{ it.canonical_url }}" rel="noopener noreferrer nofollow">{{ it.title }}</a>{% else %}{{ it.title }}{% endif %}</{{ h }}>
+  <p class="source">{{ it.source_name }} · {{ it.region }} · {{ it.category }} · <time datetime="{{ it.published_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ it.published_at|local_time }}</time>{% if it.is_updated %} <span class="tag">Updated{% if it.updated_at %} {{ it.updated_at|local_time }}{% endif %}</span>{% endif %}</p>
+  {% if it.description %}<p>{{ it.description }}</p>{% endif %}
+  {% if it.cves %}<p class="source">CVEs: {% for c in it.cves %}<a href="/cve/{{ c }}">{{ c }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  {% if it.also_covered_by %}
+  <p class="source">Also covered by:</p>
+  <ul class="also">
+    {% for o in it.also_covered_by %}
+    <li>{{ o.source_name }}: {% if o.canonical_url.startswith(("https://", "http://")) %}<a href="{{ o.canonical_url }}" rel="noopener noreferrer nofollow">{{ o.title }}</a>{% else %}{{ o.title }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</article>
+{% endmacro %}

@@ -567,7 +567,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Build the `/news` page and `/api/v1/news`. Each entry shows the headline, short description, source, date, region, category, Updated tag, "Also covered by" group and linked CVE IDs. Filters cover region, category, source and text, with pagination. Show top news on the dashboard.
@@ -581,11 +581,20 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Low.
 
 **Acceptance Criteria:**
-- [ ] All the elements in the description render, and the page works without JavaScript.
-- [ ] Filters combine correctly and pagination is stable.
-- [ ] Each item links to the original article. Only the headline and description from the feed are displayed.
+- [x] All the elements in the description render, and the page works without JavaScript.
+- [x] Filters combine correctly and pagination is stable.
+- [x] Each item links to the original article. Only the headline and description from the feed are displayed.
 
 **Implementation Notes:**
+- **Pages and API:** `GET /news?region=&category=&source=&q=&page=` (server-rendered; the filters are a plain GET form, so it works without JavaScript), `GET /api/v1/news` (same filters; returns `page`, `per_page`, `total`, `pages`, `synced_at`, `stale`, the filters echoed back and the stories with `also_covered_by`, `cves`, `updated`/`updated_at`), headlines on the dashboard (latest 5, "More news" link) and a "News" link in the navigation. Code: `web/routes_news.py`, `NewsStore.list_items` / `filter_options` in `news/store.py`, `news.html`, a `news_item` macro shared by the page and the dashboard.
+- **What each story shows (FR-08):** linked headline (to the original article only, `rel="noopener noreferrer nofollow"`; non-http(s) links are never rendered even if the database were tampered with), feed description (plain text, 300 characters), source, region, category, published time in `SECBRIEF_DISPLAY_TZ`, an **Updated** tag written as text with its time (not colour alone), linked CVE ids (to `/cve/{id}`) and the "Also covered by" list. Only the feed's headline and short description are displayed, as the design requires.
+- **Grouping in the list:** filters apply to every article, then each cross-source group is shown once, as its earliest matching member (the primary when it matches), with the other members beneath it, so a stored group never appears as duplicate rows and filtering by a source still finds a story that source covered. The count shows stories, not articles. Implemented with one window-function query (`ROW_NUMBER() OVER (PARTITION BY group)`), so counting and pagination are exact.
+- **Pagination:** 20 stories per page, newest first by published time then id (a total order, so pages never overlap or skip, tested with 45 items sharing timestamps); older/newer links keep the filters; a page past the end is a 200 with a friendly message; `page` must be 1 to 10,000 (otherwise 400).
+- **Validation and search safety (§9):** region must be AU/Global; category and source must be values that exist in the data; text is limited to 200 characters; any violation is a 400 in the standard HTML/JSON error formats. Free text becomes FTS5 tokens that are each double-quoted words (`fts_query`, ANDed, at most 10), so no operator, column filter, prefix, NEAR or quote can reach the query (tested with 15 hostile strings including quotes, `OR`, `NEAR(`, `*`, `title:`, `--`, null bytes and full-width letters); text with no word characters matches nothing rather than everything. `fts_query` is reusable for TASK-016.
+- **Freshness:** like the Exploited page, a notice shows when news was never fetched or the last poll is older than two poll intervals ("News may be out of date: last checked ...").
+- **Not done here (outside this task):** the dashboard's "latest KEV additions" from Design-v1 §12.1 is not part of any task in Improvements.md (TASK-008 built `/exploited` instead); I did not add it. The feed source/health status page is TASK-018; visual styling is deliberately minimal pending TASK-021.
+- **Tests:** 47 new tests in `tests/test_web_news.py` (empty state, ordering, every filter and combinations, option values from data, 400 cases, search-syntax safety, group collapsing and filtering of groups, stable pagination, escaping of hostile text and a tampered link, dashboard, API shape). Verified: 482 tests passing (+ 26 live contract tests); ruff, mypy strict, Bandit, pip-audit clean.
+- **UI testing (real browser, container with live feeds; 380 stories in the database):** `/news` rendered 20 stories on page 1 of 19 with working "Older" link, source/region/category/date lines, CVE links and an "Also covered by" list; selecting Region = AU and searching "cyber attack" through the form returned the 2 matching Cyber Daily stories with the form state kept and a "Clear filters" link; at 375 px there was no horizontal overflow (screenshot reviewed: headline, source line, description, CVE link and the also-covered list all wrap correctly); the dashboard listed the five latest headlines with a "More news" link and the lookup form intact; zero console errors or warnings.
 
 ---
 

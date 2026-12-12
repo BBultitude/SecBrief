@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_macros.html" import news_item with context %}
+{% block title %}News · SecBrief{% endblock %}
+{% block content %}
+<h1>Security news</h1>
+<p>Headlines and short descriptions from trusted security feeds, with Australian sources and PKI/certificate coverage. Each story links to the original article.</p>
+
+<form action="/news" method="get" role="search" class="filters">
+  <div class="row">
+    <label for="q">Search</label>
+    <input id="q" name="q" type="text" maxlength="200" value="{{ filters.q }}" autocomplete="off">
+    <label for="region">Region</label>
+    <select id="region" name="region">
+      <option value="">All</option>
+      {% for r in regions %}<option value="{{ r }}"{% if filters.region == r %} selected{% endif %}>{{ r }}</option>{% endfor %}
+    </select>
+    <label for="category">Category</label>
+    <select id="category" name="category">
+      <option value="">All</option>
+      {% for c in options.categories %}<option value="{{ c }}"{% if filters.category == c %} selected{% endif %}>{{ c }}</option>{% endfor %}
+    </select>
+    <label for="source">Source</label>
+    <select id="source" name="source">
+      <option value="">All</option>
+      {% for sid, name in options.sources %}<option value="{{ sid }}"{% if filters.source == sid %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <button type="submit">Filter</button>
+    {% if filters.q or filters.region or filters.category or filters.source %}<a href="/news">Clear filters</a>{% endif %}
+  </div>
+</form>
+
+{% if stale %}<p class="notice">News may be out of date{% if not synced %}: it has not been fetched yet{% else %}: last checked {{ synced|local_time }}{% endif %}.</p>{% endif %}
+
+<section aria-labelledby="results-h">
+  <h2 id="results-h" class="count">{{ result.total }} {{ "story" if result.total == 1 else "stories" }}{% if result.pages > 1 %} · page {{ result.page }} of {{ result.pages }}{% endif %}</h2>
+  {% for it in result.items %}{{ news_item(it, 3) }}
+  {% else %}
+    <p>{% if filters.q or filters.region or filters.category or filters.source %}No stories match these filters. <a href="/news">Clear filters</a>.{% elif result.page > 1 %}There are no stories on this page. <a href="/news">Back to the first page</a>.{% else %}No news has been fetched yet.{% endif %}</p>
+  {% endfor %}
+  {% if prev_url or next_url %}
+  <nav class="pager" aria-label="Pages">
+    {% if prev_url %}<a href="{{ prev_url }}" rel="prev">Newer</a>{% endif %}
+    {% if next_url %}<a href="{{ next_url }}" rel="next">Older</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+<p class="disclaimer">Only each feed's own headline and short description are shown. Always read the original article from its publisher.</p>
+{% endblock %}

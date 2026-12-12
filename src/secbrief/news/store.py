@@ -4,14 +4,15 @@ import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from math import ceil
 from typing import Any
 
-from sqlalchemy import Engine, delete, func, insert, select, update
+from sqlalchemy import Engine, Integer, delete, func, insert, select, text, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 
 from secbrief.news.feeds import Feed
-from secbrief.news.text import jaccard, title_tokens
+from secbrief.news.text import fts_query, jaccard, title_tokens
 from secbrief.storage.db import reflect_tables
 from secbrief.storage.timeutil import to_utc_iso
 
@@ -37,6 +38,21 @@ class ParsedItem:
     @property
     def content_hash(self) -> str:
         return hashlib.sha256(f"{self.title}\n{self.description}".encode()).hexdigest()
+
+
+PER_PAGE = 20
+
+
+@dataclass(frozen=True)
+class NewsPage:
+    items: list[dict[str, Any]]
+    total: int  # one per story: a cross-source group counts once
+    page: int
+    per_page: int
+
+    @property
+    def pages(self) -> int:
+        return max(1, ceil(self.total / self.per_page))
 
 
 def _new_id(result: Any) -> int:
@@ -233,3 +249,130 @@ class NewsStore:
                     ).scalar()  # fmt: skip
                     c.execute(update(g).where(g.c.group_id == gid).values(primary_item_id=first))
         return max(removed, 0)
+
+    # --- reads for the pages and the API ----------------------------------------------------
+    def filter_options(self) -> dict[str, Any]:
+        """The values the filters accept: categories and sources that actually have articles."""
+        s, i = self._t["news_source"], self._t["news_item"]
+        with self._engine.connect() as c:
+            has = select(i.c.source_id).distinct().subquery()
+            rows = c.execute(
+                select(s.c.source_id, s.c.name, s.c.category, s.c.region)
+                .where(s.c.source_id.in_(select(has.c.source_id)))
+                .order_by(s.c.name)
+            ).all()
+        return {
+            "sources": [(r.source_id, r.name) for r in rows],
+            "categories": sorted({r.category for r in rows}),
+        }
+
+    def list_items(
+        self,
+        *,
+        region: str | None = None,
+        category: str | None = None,
+        source: str | None = None,
+        q: str | None = None,
+        page: int = 1,
+        per_page: int = PER_PAGE,
+    ) -> NewsPage:
+        """Newest first (published date, then id: a stable order), one row per story.
+
+        Filters apply to every article; a cross-source group is then shown once, as its earliest
+        matching member (the primary when it matches), with the rest as "also covered by"."""
+        i, s = self._t["news_item"], self._t["news_source"]
+        conds: list[Any] = []
+        if region:
+            conds.append(s.c.region == region)
+        if category:
+            conds.append(s.c.category == category)
+        if source:
+            conds.append(i.c.source_id == source)
+        if q and q.strip():
+            match = fts_query(q)
+            if match is None:  # text with no searchable word matches nothing
+                return NewsPage([], 0, page, per_page)
+            conds.append(
+                i.c.item_id.in_(
+                    text("SELECT rowid FROM news_fts WHERE news_fts MATCH :m")
+                    .bindparams(m=match)
+                    .columns(rowid=Integer)
+                )
+            )
+        rn = func.row_number().over(
+            partition_by=func.coalesce(i.c.group_id, -i.c.item_id),
+            order_by=(i.c.published_at, i.c.item_id),
+        )
+        m = (
+            select(i.c.item_id, i.c.published_at, rn.label("rn"))
+            .select_from(i.join(s, s.c.source_id == i.c.source_id))
+            .where(*conds)
+            .subquery("m")
+        )
+        with self._engine.connect() as c:
+            total = c.execute(select(func.count()).select_from(m).where(m.c.rn == 1)).scalar() or 0
+            ids = [
+                r[0]
+                for r in c.execute(
+                    select(m.c.item_id)
+                    .where(m.c.rn == 1)
+                    .order_by(m.c.published_at.desc(), m.c.item_id.desc())
+                    .limit(per_page)
+                    .offset((page - 1) * per_page)
+                )
+            ]
+            return NewsPage(self._hydrate(c, ids), int(total), page, per_page)
+
+    def _hydrate(self, c: Any, ids: list[int]) -> list[dict[str, Any]]:
+        if not ids:
+            return []
+        i, s, cv = self._t["news_item"], self._t["news_source"], self._t["news_item_cve"]
+        rows = {
+            r["item_id"]: dict(r)
+            for r in c.execute(
+                select(
+                    i.c.item_id, i.c.group_id, i.c.canonical_url, i.c.title, i.c.description,
+                    i.c.published_at, i.c.is_updated, i.c.updated_at, i.c.source_id,
+                    s.c.name.label("source_name"), s.c.region, s.c.category,
+                )
+                .select_from(i.join(s, s.c.source_id == i.c.source_id))
+                .where(i.c.item_id.in_(ids))
+            ).mappings()
+        }  # fmt: skip
+        cves: dict[int, list[str]] = {}
+        for iid, cve in c.execute(
+            select(cv.c.item_id, cv.c.cve_id).where(cv.c.item_id.in_(ids)).order_by(cv.c.cve_id)
+        ):
+            cves.setdefault(iid, []).append(cve)
+        gids = {r["group_id"] for r in rows.values() if r["group_id"] is not None}
+        others: dict[int, list[dict[str, Any]]] = {}
+        if gids:
+            for r in c.execute(
+                select(
+                    i.c.group_id,
+                    i.c.item_id,
+                    i.c.title,
+                    i.c.canonical_url,
+                    i.c.published_at,
+                    s.c.name.label("source_name"),
+                )
+                .select_from(i.join(s, s.c.source_id == i.c.source_id))
+                .where(i.c.group_id.in_(gids))
+                .order_by(i.c.published_at, i.c.item_id)
+            ).mappings():
+                others.setdefault(r["group_id"], []).append(dict(r))
+        out = []
+        for iid in ids:
+            row = rows[iid]
+            row["cves"] = cves.get(iid, [])
+            row["also_covered_by"] = [
+                o for o in others.get(row["group_id"], []) if o["item_id"] != iid
+            ]
+            row["published_at"] = datetime.fromisoformat(row["published_at"])
+            row["updated_at"] = (
+                datetime.fromisoformat(row["updated_at"]) if row["updated_at"] else None
+            )
+            for o in row["also_covered_by"]:
+                o["published_at"] = datetime.fromisoformat(o["published_at"])
+            out.append(row)
+        return out
