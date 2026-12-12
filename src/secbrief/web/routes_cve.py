@@ -10,6 +10,7 @@ from secbrief.connectors.errors import CveNotFound
 from secbrief.cve_id import normalise_cve_id
 from secbrief.services.lookup import CanonicalUnavailable, CveView, LookupService
 from secbrief.web.ratelimit import enforce_lookup_miss
+from secbrief.web.routes_exploited import latest_kev
 from secbrief.web.routes_news import headlines
 
 router = APIRouter()
@@ -53,7 +54,7 @@ async def _load(request: Request, cve_id: str, *, wait: bool) -> CveView:
 
 @router.get("/", response_class=HTMLResponse)
 async def index(request: Request) -> Response:
-    ctx = {"headlines": await headlines(request)}
+    ctx = {"headlines": await headlines(request), "kev": await latest_kev(request)}
     return request.app.state.templates.TemplateResponse(request, "index.html", ctx)  # type: ignore[no-any-return]
 
 

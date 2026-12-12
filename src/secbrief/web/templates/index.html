@@ -13,6 +13,25 @@
   </div>
 </form>
 
+<section aria-labelledby="kev-h">
+  <h2 id="kev-h">Latest KEV additions</h2>
+  {% if kev.stale %}<p class="notice">KEV data may be out of date{% if not kev.synced %}: it has not been synced yet{% endif %}.</p>{% endif %}
+  {% if kev.rows %}
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Latest KEV additions">
+  <table>
+    <thead><tr><th scope="col">CVE</th><th scope="col">Vendor / product</th><th scope="col">Added to KEV</th></tr></thead>
+    <tbody>
+    {% for r in kev.rows %}
+      <tr><td class="nw"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a></td><td>{{ r.vendor }} {{ r.product }}</td><td class="nw">{{ r.date_added }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p><a href="/exploited">All exploited vulnerabilities</a></p>
+  {% elif kev.synced %}<p>No KEV entries are stored.</p>
+  {% else %}<p>The KEV catalogue has not been synced yet.</p>{% endif %}
+</section>
+
 <section aria-labelledby="headlines-h">
   <h2 id="headlines-h">Latest security news</h2>
   {% if headlines %}
