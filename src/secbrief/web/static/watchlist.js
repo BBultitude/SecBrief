@@ -1,12 +1,15 @@
 // Watchlist UI: the star on CVE pages and the /watchlist page. All data stays in this browser.
 // Text is always set with textContent (never parsed as markup), and there are no inline handlers.
 import {
-  CHUNK, MAX_ENTRIES, chunk, detectChanges, loadEntries, mergeEntries, normaliseId, parseImport,
-  saveEntries, serialise, snapshotOf,
+  CHUNK, MAX_ENTRIES, MAX_REFRESH_KEYWORDS, addKeyword, baselineKeyword, chunk, detectChanges, keywordSummaryUrl,
+  loadState, markKeywordSeen, mergeEntries, mergeKeywords, newKeywordIds, normaliseId, parseImport, saveState,
+  serialise, snapshotOf, staleKeywords,
 } from "/static/watchlist-core.js";
 
 const MAX_REFRESH = 3; // stale cached records refreshed per visit to the watchlist page
 const $ = (id) => document.getElementById(id);
+const NEW_SHOWN = 10; // new CVE ids listed per keyword before "and N more"
+const UPGRADE_FAILED = "Your watchlist could not be upgraded to the new format, so it was left as it was. It is shown here but changes cannot be saved.";
 
 function say(text) {
   const el = $("watch-status");
@@ -17,6 +20,15 @@ async function fetchJson(url) {
   const resp = await fetch(url, { headers: { Accept: "application/json" } });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   return resp.json();
+}
+
+// Stored matches for the keywords (read-only; never calls NVD). Map keyword -> summary item.
+async function fetchKeywordSummaries(keywords) {
+  const out = new Map();
+  if (!keywords.length) return out;
+  const body = await fetchJson(keywordSummaryUrl(keywords));
+  for (const s of body.summaries) out.set(s.keyword, s);
+  return out;
 }
 
 async function fetchSummaries(ids) {
@@ -33,7 +45,8 @@ async function fetchSummaries(ids) {
 // ---- star on a CVE page -------------------------------------------------------------------------
 async function initStar(button) {
   const id = normaliseId(button.dataset.cve);
-  const state = loadEntries(window.localStorage);
+  const state = loadState(window.localStorage);
+  if (state.upgradeFailed) say(UPGRADE_FAILED);
   if (!id || state.unavailable) {
     button.disabled = true;
     say("Your browser is blocking local storage, so the watchlist is unavailable.");
@@ -46,9 +59,9 @@ async function initStar(button) {
   paint(state.entries.some((e) => e.cve_id === id));
   button.hidden = false;
   button.addEventListener("click", async () => {
-    const current = loadEntries(window.localStorage).entries;
+    const { entries: current, keywords } = loadState(window.localStorage);
     if (current.some((e) => e.cve_id === id)) {
-      saveEntries(window.localStorage, current.filter((e) => e.cve_id !== id));
+      saveState(window.localStorage, { entries: current.filter((e) => e.cve_id !== id), keywords });
       paint(false);
       say(`${id} removed from your watchlist.`);
       return;
@@ -61,9 +74,42 @@ async function initStar(button) {
       /* the baseline is taken on the first visit to the watchlist page instead */
     }
     const entry = { cve_id: id, added_at: new Date().toISOString(), last_seen_snapshot: snapshot };
-    if (!saveEntries(window.localStorage, [...current, entry])) return say("Could not save: browser storage is blocked or full.");
+    if (!saveState(window.localStorage, { entries: [...current, entry], keywords })) return say("Could not save: browser storage is blocked or full.");
     paint(true);
     say(`${id} added to your watchlist (stored only in this browser).`);
+  });
+}
+
+// ---- "Watch this keyword" on the search page ------------------------------------------------------
+async function initKeywordButton(btn) {
+  const keyword = btn.dataset.keyword || "";
+  const state = loadState(window.localStorage);
+  if (state.unavailable) return; // the button stays hidden: storage is blocked
+  if (state.upgradeFailed) say(UPGRADE_FAILED);
+  const paint = (on) => {
+    btn.setAttribute("aria-pressed", String(on));
+    btn.textContent = on ? "★ Watching this keyword" : "☆ Watch this keyword";
+  };
+  paint(state.keywords.some((k) => k.keyword === keyword));
+  btn.hidden = false;
+  btn.addEventListener("click", async () => {
+    const current = loadState(window.localStorage);
+    if (current.keywords.some((k) => k.keyword === keyword)) {
+      saveState(window.localStorage, { entries: current.entries, keywords: current.keywords.filter((k) => k.keyword !== keyword) });
+      paint(false);
+      return say(`"${keyword}" removed from your watchlist.`);
+    }
+    let summary = null; // stored results become the baseline, so only later matches are flagged
+    try {
+      summary = (await fetchKeywordSummaries([keyword])).get(keyword) ?? null;
+    } catch {
+      /* the baseline is taken on the first visit to the watchlist page instead */
+    }
+    const added = addKeyword(current.keywords, keyword, summary);
+    if (added.error) return say(added.error);
+    if (!saveState(window.localStorage, { entries: current.entries, keywords: added.keywords })) return say("Could not save: browser storage is blocked or full.");
+    paint(true);
+    say(`"${keyword}" added to your watchlist (stored only in this browser).`);
   });
 }
 
@@ -95,21 +141,27 @@ function state(summary) {
 }
 
 async function initPage(root) {
-  const loaded = loadEntries(window.localStorage);
+  const loaded = loadState(window.localStorage);
   const table = $("watch-rows");
+  const kwTable = $("watch-kw-rows");
   if (loaded.unavailable) return say("Your browser is blocking local storage, so the watchlist is unavailable.");
   if (loaded.damaged) say("The stored watchlist could not be read and was ignored. Import a backup to restore it.");
+  if (loaded.upgradeFailed) say(UPGRADE_FAILED);
   let entries = loaded.entries;
+  let keywords = loaded.keywords;
   let summaries = new Map();
+  let kwSummaries = new Map();
   let threshold = 0.1;
 
-  const save = () => saveEntries(window.localStorage, entries) || say("Could not save: browser storage is blocked or full.");
+  const save = () => saveState(window.localStorage, { entries, keywords }) || say("Could not save: browser storage is blocked or full.");
+  const newIdsOf = (k) => newKeywordIds(k, kwSummaries.get(k.keyword));
 
   function render() {
     table.replaceChildren();
     $("watch-empty").hidden = entries.length > 0;
     $("watch-table").hidden = entries.length === 0;
-    $("watch-seen-all").hidden = entries.length === 0;
+    $("watch-seen-all").hidden = entries.length === 0 && keywords.length === 0;
+    renderKeywords();
     for (const e of entries) {
       const s = summaries.get(e.cve_id);
       const changes = detectChanges(e.last_seen_snapshot, s, threshold);
@@ -158,6 +210,66 @@ async function initPage(root) {
     }
   }
 
+  function renderKeywords() {
+    kwTable.replaceChildren();
+    $("watch-kw-empty").hidden = keywords.length > 0;
+    $("watch-kw-table").hidden = keywords.length === 0;
+    for (const k of keywords) {
+      const s = kwSummaries.get(k.keyword);
+      const fresh = newIdsOf(k);
+      const tr = document.createElement("tr");
+      if (fresh.length) tr.className = "changed";
+      const head = document.createElement("th");
+      head.scope = "row";
+      const a = document.createElement("a");
+      a.href = `/search?q=${encodeURIComponent(k.keyword)}`;
+      a.textContent = k.keyword;
+      head.append(a);
+      tr.append(head);
+      cell(tr, s && s.cached ? String(s.cve_ids.length) : "Not searched yet");
+      const news = cell(tr, "");
+      if (fresh.length) {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = `${fresh.length} new`;
+        const ul = document.createElement("ul");
+        for (const id of fresh.slice(0, NEW_SHOWN)) {
+          const li = document.createElement("li");
+          const link = document.createElement("a");
+          link.href = `/cve/${id}`;
+          link.textContent = id;
+          li.append(link);
+          ul.append(li);
+        }
+        if (fresh.length > NEW_SHOWN) {
+          const li = document.createElement("li");
+          li.textContent = `and ${fresh.length - NEW_SHOWN} more`;
+          ul.append(li);
+        }
+        news.append(tag, ul);
+      } else {
+        news.textContent = k.last_checked_at ? "No new matches" : "Baseline pending";
+      }
+      const actions = document.createElement("td");
+      actions.append(
+        button("Mark seen", () => {
+          keywords = keywords.map((x) => (x === k ? markKeywordSeen(x, kwSummaries.get(x.keyword)) : x));
+          save();
+          render();
+          say(`"${k.keyword}" marked as seen.`);
+        }),
+        button("Remove", () => {
+          keywords = keywords.filter((x) => x !== k);
+          save();
+          render();
+          say(`"${k.keyword}" removed.`);
+        }),
+      );
+      tr.append(actions);
+      kwTable.append(tr);
+    }
+  }
+
   async function refreshSummaries(ids) {
     const r = await fetchSummaries(ids);
     threshold = r.threshold;
@@ -167,18 +279,19 @@ async function initPage(root) {
   render();
   $("watch-seen-all").addEventListener("click", () => {
     for (const e of entries) e.last_seen_snapshot = snapshotOf(summaries.get(e.cve_id)) ?? e.last_seen_snapshot;
+    keywords = keywords.map((k) => markKeywordSeen(k, kwSummaries.get(k.keyword)));
     save();
     render();
     say("All entries marked as seen.");
   });
   $("watch-export").addEventListener("click", () => {
-    const blob = new Blob([serialise(entries)], { type: "application/json" });
+    const blob = new Blob([serialise(entries, keywords)], { type: "application/json" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
     link.download = "secbrief-watchlist.json";
     link.click();
     URL.revokeObjectURL(link.href);
-    say(`Exported ${entries.length} entries.`);
+    say(`Exported ${entries.length} entries and ${keywords.length} keywords.`);
   });
   $("watch-import").addEventListener("change", async (ev) => {
     const file = ev.target.files[0];
@@ -189,52 +302,112 @@ async function initPage(root) {
     if (parsed.error) return say(`Import failed: ${parsed.error}`);
     const merged = mergeEntries(entries, parsed.entries);
     if (merged.error) return say(`Import failed: ${merged.error}`);
+    const mergedKw = mergeKeywords(keywords, parsed.keywords);
+    if (mergedKw.error) return say(`Import failed: ${mergedKw.error}`);
     const added = merged.entries.length - entries.length;
+    const addedKw = mergedKw.keywords.length - keywords.length;
     entries = merged.entries;
+    keywords = mergedKw.keywords;
     save();
-    say(`Imported ${parsed.entries.length} entries (${added} new).`);
+    say(`Imported ${parsed.entries.length} entries (${added} new) and ${parsed.keywords.length} keywords (${addedKw} new).`);
     await load();
   });
 
-  async function load() {
-    if (!entries.length) return render();
-    say("Checking for changes…");
+  $("watch-kw-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const input = $("watch-kw-input");
+    let summary = null;
+    const checked = addKeyword(keywords, input.value, null);
+    if (checked.error) return say(checked.error);
     try {
-      await refreshSummaries(entries.map((e) => e.cve_id));
-      // Stored records past their cache time are refreshed through the normal API, a few per visit.
-      const stale = entries.filter((e) => summaries.get(e.cve_id)?.refresh_due).slice(0, MAX_REFRESH);
-      for (const e of stale) {
-        say(`Refreshing ${e.cve_id}…`);
-        try {
-          await fetchJson(`/api/v1/cve/${e.cve_id}`);
-        } catch {
-          break; // rate limited or the source is down: show what we have
-        }
-      }
-      if (stale.length) await refreshSummaries(stale.map((e) => e.cve_id));
-      let baselined = false;
-      for (const e of entries) {
-        if (!e.last_seen_snapshot) {
-          const snap = snapshotOf(summaries.get(e.cve_id));
-          if (snap) {
-            e.last_seen_snapshot = snap;
-            baselined = true;
-          }
-        }
-      }
-      if (baselined) save();
-      render();
-      const n = entries.filter((e) => detectChanges(e.last_seen_snapshot, summaries.get(e.cve_id), threshold).length).length;
-      say(n ? `${n} of ${entries.length} entries changed since you last looked.` : "No changes since you last looked.");
+      summary = (await fetchKeywordSummaries([checked.keyword.keyword])).get(checked.keyword.keyword) ?? null;
     } catch {
-      render();
-      say("Could not check for changes right now. Showing your saved list.");
+      /* the baseline is taken once results are stored */
     }
+    const added = addKeyword(keywords, input.value, summary);
+    keywords = added.keywords;
+    input.value = "";
+    save();
+    say(`"${added.keyword.keyword}" added.`);
+    await load();
+  });
+
+  // CVE part of a visit: summaries, a few refreshes, baselines for entries without one.
+  async function loadCves() {
+    if (!entries.length) return;
+    await refreshSummaries(entries.map((e) => e.cve_id));
+    // Stored records past their cache time are refreshed through the normal API, a few per visit.
+    const stale = entries.filter((e) => summaries.get(e.cve_id)?.refresh_due).slice(0, MAX_REFRESH);
+    for (const e of stale) {
+      say(`Refreshing ${e.cve_id}…`);
+      try {
+        await fetchJson(`/api/v1/cve/${e.cve_id}`);
+      } catch {
+        break; // rate limited or the source is down: show what we have
+      }
+    }
+    if (stale.length) await refreshSummaries(stale.map((e) => e.cve_id));
+    let baselined = false;
+    for (const e of entries) {
+      if (!e.last_seen_snapshot) {
+        const snap = snapshotOf(summaries.get(e.cve_id));
+        if (snap) {
+          e.last_seen_snapshot = snap;
+          baselined = true;
+        }
+      }
+    }
+    if (baselined) save();
+  }
+
+  // Keyword part of a visit: stored matches, up to 3 stale keywords refreshed (may call NVD), baselines.
+  async function loadKeywords() {
+    if (!keywords.length) return;
+    kwSummaries = await fetchKeywordSummaries(keywords.map((k) => k.keyword));
+    const stale = staleKeywords(keywords, kwSummaries, MAX_REFRESH_KEYWORDS);
+    for (const k of stale) {
+      say(`Refreshing "${k.keyword}"…`);
+      try {
+        await fetchJson(`/api/v1/keyword?q=${encodeURIComponent(k.keyword)}`);
+      } catch {
+        break; // rate limited or NVD is down: show what is stored
+      }
+    }
+    if (stale.length) kwSummaries = await fetchKeywordSummaries(keywords.map((k) => k.keyword));
+    const next = keywords.map((k) => baselineKeyword(k, kwSummaries.get(k.keyword)));
+    if (next.some((k, i) => k !== keywords[i])) {
+      keywords = next;
+      save();
+    }
+  }
+
+  async function load() {
+    if (!entries.length && !keywords.length) return render();
+    say("Checking for changes…");
+    let failed = false;
+    try {
+      await loadCves();
+    } catch {
+      failed = true;
+    }
+    try {
+      await loadKeywords();
+    } catch {
+      failed = true;
+    }
+    render();
+    if (failed) return say("Could not check for changes right now. Showing your saved list.");
+    const n =
+      entries.filter((e) => detectChanges(e.last_seen_snapshot, summaries.get(e.cve_id), threshold).length).length +
+      keywords.filter((k) => newIdsOf(k).length).length;
+    say(n ? `${n} of ${entries.length + keywords.length} items changed since you last looked.` : "No changes since you last looked.");
   }
   await load();
 }
 
 const star = $("watch-toggle");
 if (star) initStar(star);
+const kwButton = $("watch-keyword");
+if (kwButton) initKeywordButton(kwButton);
 const page = $("watch-page");
 if (page) initPage(page);

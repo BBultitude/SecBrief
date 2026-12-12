@@ -233,10 +233,33 @@ def test_javascript_is_served_same_origin_and_avoids_dangerous_apis(
     ):
         assert banned not in src, banned
     assert not re.search(r"https?://", src)  # no external addresses
-    assert "secbrief.watchlist.v1" in (STATIC / "watchlist-core.js").read_text()
+    assert "secbrief.watchlist.v2" in (STATIC / "watchlist-core.js").read_text()
     assert "localStorage" in (STATIC / "watchlist.js").read_text()
 
 
-def test_only_the_documented_key_is_used_for_storage() -> None:
+def test_only_the_documented_keys_are_used_for_storage() -> None:
     js = (STATIC / "watchlist.js").read_text() + (STATIC / "watchlist-core.js").read_text()
-    assert len(re.findall(r"""secbrief\.[a-z.0-9]+""", js)) == 1 and "setItem(KEY" in js
+    # v2 is the only key written; v1 is read once and removed by the migration, never written.
+    assert sorted(set(re.findall(r"""secbrief\.[a-z.0-9]+""", js))) == [
+        "secbrief.watchlist.v1",
+        "secbrief.watchlist.v2",
+    ]
+    assert "setItem(KEY" in js and "setItem(LEGACY_KEY" not in js
+
+
+def test_watchlist_page_has_the_keyword_section_and_search_has_the_watch_button(
+    client: TestClient, up: Upstream
+) -> None:
+    html = client.get("/watchlist").text
+    for needle in (
+        'id="watch-kw-form"',
+        'id="watch-kw-rows"',
+        'id="watch-kw-input"',
+        "NVD descriptions",
+    ):
+        assert needle in html, needle
+    page = client.get("/search", params={"q": "meraki"}).text
+    assert 'id="watch-keyword"' in page and 'data-keyword="meraki"' in page
+    assert "/static/watchlist.js" in page and not re.search(r"<script(?![^>]* src=)", page)
+    assert 'id="watch-keyword"' not in client.get("/search", params={"q": "CVE-2021-44228"}).text
+    assert 'id="watch-keyword"' not in client.get("/search").text

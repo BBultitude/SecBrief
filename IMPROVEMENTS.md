@@ -17,10 +17,10 @@
 
 ## 2. Summary of Current State
 
-- **Codebase:** TASK-001 to TASK-019, TASK-024, TASK-025 and TASK-026 built (13 upstream sources, 16 seed feeds all enabled, migrations `0001` to `0007` (`0008` added by TASK-022 Stage A), 11 scheduled jobs). 764 tests plus 34 live contract tests; ruff, mypy strict and Bandit clean. Details: section 7 (snapshot as at the start of the Design-v2 work).
+- **Codebase:** TASK-001 to TASK-019, TASK-022, TASK-024, TASK-025 and TASK-026 built (13 upstream sources, 16 seed feeds all enabled, migrations `0001` to `0008`, 11 scheduled jobs). 765 tests plus 34 live contract tests; ruff, mypy strict and Bandit clean. Details: section 7 (snapshot as at the start of the Design-v2 work).
 - **Open work from v1:** TASK-003 and TASK-004 await an arm64 build, a Pi memory check and first live GitHub Actions results; TASK-020 (release gate) and TASK-021 (visual pass) not started.
 - **Architecture:** Design-v2.md (approved and locked 2026-12-12) ratifies every as-built deviation recorded in `Docs/Pending-Design-Changes.md` and adds four tasks: TASK-022 (product/keyword search and keyword watching), TASK-024 (dashboard KEV panel), TASK-025 (platform section presentation), TASK-026 (replacement feeds). TASK-023 (admin page) is declined.
-- **Design placeholders:** P-01, P-02 and P-03 resolved. Open: P-04 (Pi measurements, TASK-020) and P-05 (NVD keyword result ordering, TASK-022).
+- **Design placeholders:** P-01, P-02, P-03 and P-05 (NVD keyword result ordering, resolved live in TASK-022) resolved. Open: P-04 (Pi measurements, TASK-020).
 - **Release scope:** `v1.0.0` implements Design-v2 (user decision D13, 2026-12-12).
 
 ---
@@ -834,7 +834,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | In progress (Stage A, server side, complete; Stage B, watchlist, not started) |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Implement Design-v2 FR-15, §7.9, §7.10, §8.5, §9 (migration `0008`) and §13: a keyword search service using NVD `keywordSearch` with a cache (`keyword_query`, `keyword_hit`), a progressive "Matching CVEs (NVD keyword search)" section on `/search` (`/search/section/nvd`, `?wait=1`), JSON endpoints `/api/v1/keyword` and `/api/v1/keyword/summary`, the `keyword_prune` job, two new settings (`SECBRIEF_KEYWORD_CACHE_TTL_HOURS`, `SECBRIEF_KEYWORD_QUERIES_PER_HOUR`), and keyword watching in the watchlist with the `secbrief.watchlist.v2` key and the v1→v2 migration.
@@ -860,15 +860,15 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - [x] NVD budget, keyword sub-budget and per-IP uncached limit apply and are tested; concurrent requests for one keyword share one upstream call.
 - [x] Migration `0008` creates `keyword_query` and `keyword_hit` only; downgrade drops them only.
 - [x] `keyword_prune` removes keywords unused for 30 days and enforces the 5,000-keyword bound.
-- [ ] Watchlist: keywords can be added and removed (≤ 20); new matching CVEs are highlighted until marked seen; up to 3 stale keywords refreshed per visit; summary endpoint is read-only (tested).
-- [ ] v1→v2 migration: converts v1 data, verifies the write, removes v1; on write failure keeps v1 and reports it; only one key exists afterwards (tested in the Node suite).
-- [ ] Import accepts v1 and v2 files with validation; export writes v2.
+- [x] Watchlist: keywords can be added and removed (≤ 20); new matching CVEs are highlighted until marked seen; up to 3 stale keywords refreshed per visit; summary endpoint is read-only (tested).
+- [x] v1→v2 migration: converts v1 data, verifies the write, removes v1; on write failure keeps v1 and reports it; only one key exists afterwards (tested in the Node suite).
+- [x] Import accepts v1 and v2 files with validation; export writes v2.
 - [x] Live contract test for the keyword query added to the weekly job.
 - [x] README configuration table, Compose pass-through and `tests/test_docs.py` updated.
 
 **Implementation Notes:**
 
-*Stage A (server side) — complete 2026-12-12. Stage B (watchlist v2: keywords, `secbrief.watchlist.v2`, migration, import/export, Node tests) is not started; its criteria stay unticked.*
+*Stage A (server side) and Stage B (watchlist v2) complete 2026-12-12. Stage A notes first, Stage B notes at the end.*
 
 - **P-05 resolved live (no API key):** NVD returns keyword results oldest first by `published`; `resultsPerPage` accepts at least 2,000. For "apache" (4,674 results) `startIndex=4474&resultsPerPage=200` returns the newest 200 (2026-11-25 to 2026-12-11); "meraki" has 15. The interim design assumption holds, so no design change: one request gives the total, and when it exceeds 200 a second request at `total − 200` fetches the newest 200. Both go through the shared NVD client (NVD budget applies).
 - **Built:** `keyword.py` (eligibility), `connectors/nvd_keyword.py`, `storage/keywords.py`, `services/keyword.py`, `web/routes_keyword.py`, `partials/keyword.html`, migration `0008`, `keyword_prune` job (daily, dataset `keyword`), settings `SECBRIEF_KEYWORD_CACHE_TTL_HOURS` (6) and `SECBRIEF_KEYWORD_QUERIES_PER_HOUR` (60) with README, Compose and `tests/test_docs.py` updated. `/search` shows an NVD section loaded by HTMX (`/search/section/nvd?q=`), or inline with `?wait=1`.
@@ -881,6 +881,16 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - **Tests:** 64 new tests in `tests/test_keyword.py` (eligibility incl. hostile strings; connector on real fixtures, two-step apache request at `startIndex=4474`, hostile input never reaches the upstream request; service TTL, stale-while-error, 5-minute back-off, coalescing, sub-budget, NVD budget, deadline; prune 30 days and 5,000 cap; API and page; migration down; prune job run). Suite: 764 passed, 34 live contract tests (new `tests/contract/test_nvd_keyword_live.py`, run once live: passed); ruff, mypy strict and Bandit clean.
 - **Real browser (Playwright, live NVD, production app):** `/search?q=meraki` and `q=apache` load the section through HTMX (15 results; "Showing the newest 200 of 4674"), `?wait=1` renders the same without HTMX, `q=a b c d e` shows the explanation and no section; at 1280 px and 375 px no horizontal overflow, no inline scripts, no external requests, console clean.
 - **Not yet verified:** ZAP against the keyword endpoints (TASK-020); behaviour on a Pi.
+
+*Stage B (watchlist v2) — 2026-12-12:*
+
+- **Built:** `watchlist-core.js` (v2 key `secbrief.watchlist.v2`; `LEGACY_KEY` read only by the migration; `checkKeyword` port of the server rules; `loadState`/`saveState`; `addKeyword`, `baselineKeyword`, `newKeywordIds`, `markKeywordSeen`, `staleKeywords`; `parseImport` for v1 and v2; `serialise` writes v2; `mergeKeywords`), `watchlist.js` (keyword table, add form, "Mark seen"/"Mark all seen", up to 3 stale keywords refreshed per visit through `/api/v1/keyword?q=`, "Watch this keyword" on `/search`, star now preserves keywords), `watchlist.html`, `search.html`. No new server endpoints.
+- **Migration:** v1 is converted, v2 is written and read back (exact string match), then v1 is removed. A failed or unverifiable write leaves v1 untouched (and removes any unverified v2 key) and the page says the watchlist could not be upgraded; a damaged v1 is left alone. If removing v1 fails after a verified write, v2 wins and the leftover key is harmless.
+- **Interpretations confirmed by the user before coding:** (1) adding a keyword baselines against the stored results, so only later matches are highlighted; a keyword with nothing stored yet stays "baseline pending" (`last_checked_at` null) until its first results exist; (2) new matches are shown as CVE-id links with a count (first 10, then "and N more"), from the ids the summary returns; (3) keywords can be added from the form on `/watchlist` and from the button on `/search`.
+- **Judgement calls:** import rejects a file with an unknown `version` (other than 1 or 2), and rejects over-limit lists rather than truncating them (as for CVE entries); an import of v1 entries merges into the existing list (existing entries win), same as before.
+- **Tests:** Node suite 19 → 42 tests (migration success, write failure, unreadable write, damaged v1, v2-wins, removeItem failure; keyword rules with the same cases as `tests/test_keyword.py`; baseline, new ids, mark seen with the 500 cap, stale selection; import/export v1 and v2, limits, validation, merge); `tests/test_web_watchlist.py` updated (v2 key, only v2 is ever written) and one new test for the keyword section and search button. Suite: 765 passed, 34 live contract tests; ruff, mypy strict, Bandit clean.
+- **Real browser (Playwright, live NVD):** seeded v1 list migrated on `/watchlist` (one key left, entries kept); "Watch this keyword" on `/search?q=meraki` stored 15 seen ids and kept the CVE entry; with two ids removed from `seen_ids` the page flagged "2 new" with links, and Mark seen cleared it; keyword added from the form (refreshed from NVD, baseline set); real export downloaded and re-imported (v2 file, then a v1 file merged in); a bad keyword file was refused with a message; a forced quota failure on the v2 write kept v1 and reported it, and the retry then migrated; 375 px: no overflow, no inline scripts, no external requests, console clean.
+- **Not verified:** a browser with storage fully blocked (the module returns `unavailable`, covered by the Node tests only); Safari/Firefox (Chromium only); ZAP on the new endpoints (TASK-020).
 
 ---
 

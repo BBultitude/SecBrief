@@ -3,22 +3,37 @@
 {% block head %}<script type="module" src="/static/watchlist.js"></script>{% endblock %}
 {% block content %}
 <h1>Watchlist</h1>
-<p>Track CVEs and see what changed since you last looked: added to the CISA KEV catalogue, a clear change in EPSS (at least {{ threshold }}), new remediation, an affected platform reaching end of life, or a modified record. Add CVEs with the star on their page.</p>
+<p>Track CVEs and product keywords and see what changed since you last looked: added to the CISA KEV catalogue, a clear change in EPSS (at least {{ threshold }}), new remediation, an affected platform reaching end of life, a modified record, or new CVEs matching a keyword. Add CVEs with the star on their page and keywords from the form below or from a search.</p>
 <p class="notice"><strong>Stored only in this browser.</strong> Your list is never sent to this site's server. Clearing your browser's site data deletes it, so export a backup from time to time.</p>
 <noscript><p class="notice">The watchlist needs JavaScript. Everything else on this site works without it.</p></noscript>
 
 <p id="watch-page" class="source" role="status" aria-live="polite"><span id="watch-status"></span></p>
-<p id="watch-empty" hidden>Your watchlist is empty. Open a CVE page and choose "Watch this CVE".</p>
+<h2 id="watch-cve-h">CVEs</h2>
+<p id="watch-empty" hidden>You are not watching any CVEs. Open a CVE page and choose "Watch this CVE".</p>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Watchlist" id="watch-table" hidden>
   <table>
     <thead><tr><th scope="col">CVE</th><th scope="col">Record</th><th scope="col">CISA KEV</th><th scope="col">EPSS</th><th scope="col">Remediations</th><th scope="col">Platform EOL</th><th scope="col">Changes since last seen</th><th scope="col">Actions</th></tr></thead>
     <tbody id="watch-rows"></tbody>
   </table>
 </div>
+<h2 id="watch-kw-h">Keywords</h2>
+<p class="source">Keyword matches come from NVD descriptions — they may include unrelated CVEs and miss CVEs that do not name the product. A keyword is checked against what this site has stored; a few stale keywords are refreshed from NVD each time you open this page.</p>
+<form id="watch-kw-form" class="row" action="/watchlist" method="get">
+  <label for="watch-kw-input">Watch a keyword (up to 20)</label>
+  <input id="watch-kw-input" type="text" required minlength="2" maxlength="64" autocomplete="off" placeholder="e.g. meraki, apache http server">
+  <button type="submit">Watch keyword</button>
+</form>
+<p id="watch-kw-empty" hidden>You are not watching any keywords.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Watched keywords" id="watch-kw-table" hidden>
+  <table>
+    <thead><tr><th scope="col">Keyword</th><th scope="col">Stored matches</th><th scope="col">New since last seen</th><th scope="col">Actions</th></tr></thead>
+    <tbody id="watch-kw-rows"></tbody>
+  </table>
+</div>
 <div class="row watch-tools">
   <button id="watch-seen-all" type="button" hidden>Mark all as seen</button>
   <button id="watch-export" type="button">Export JSON</button>
-  <label for="watch-import">Import JSON (up to 500 entries)</label>
+  <label for="watch-import">Import JSON (up to 500 entries and 20 keywords)</label>
   <input id="watch-import" type="file" accept="application/json,.json">
 </div>
 {% endblock %}

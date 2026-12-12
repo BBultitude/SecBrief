@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import news_item with context %}
+{% block head %}<script type="module" src="/static/watchlist.js"></script>{% endblock %}
 {% block title %}{% if q %}Search: {{ q }} · {% endif %}SecBrief{% endblock %}
 {% block content %}
 <h1>Search</h1>
@@ -30,6 +31,7 @@
 </section>
 
 {% if keyword %}
+  <p><button id="watch-keyword" type="button" data-keyword="{{ keyword }}" aria-pressed="false" hidden>☆ Watch this keyword</button> <span id="watch-status" class="source" role="status" aria-live="polite"></span></p>
   {% if kv %}
     {% set kv = kv %}{% include "partials/keyword.html" %}
   {% else %}
