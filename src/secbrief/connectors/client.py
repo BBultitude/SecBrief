@@ -2,7 +2,8 @@
 per-source budget and hard timeout. Users can never supply URLs (Design-v1 §9)."""
 
 import asyncio
-from collections.abc import Iterable, Mapping
+from collections.abc import AsyncIterator, Iterable, Mapping
+from contextlib import asynccontextmanager
 from types import TracebackType
 from urllib.parse import urljoin, urlsplit
 
@@ -61,6 +62,36 @@ class UpstreamClient:
                 url, params = urljoin(url, resp.headers["location"]), None
                 continue
             return resp
+        raise UpstreamError(f"{self.source_id}: too many redirects")
+
+    @asynccontextmanager
+    async def stream(
+        self, url: str, *, headers: Mapping[str, str] | None = None
+    ) -> AsyncIterator[httpx.Response]:
+        """Streaming GET for large bulk files: same allow-list, redirect and budget rules as `get`.
+        The caller must bound what it reads (e.g. cap total bytes) and treat read errors
+        (`httpx.HTTPError`) as upstream failures."""
+        for _ in range(MAX_REDIRECTS + 1):
+            self._check(url)
+            if self.budget is not None and not self.budget.try_acquire():
+                raise SourceBusy(f"{self.source_id}: request budget exhausted")
+            request = self._http.build_request("GET", url, headers=headers)
+            try:
+                async with asyncio.timeout(self.timeout_s):  # time to response headers
+                    resp = await self._http.send(request, stream=True)
+            except TimeoutError as exc:
+                raise UpstreamError(f"{self.source_id}: timed out after {self.timeout_s}s") from exc
+            except httpx.HTTPError as exc:
+                raise UpstreamError(f"{self.source_id}: {type(exc).__name__}") from exc
+            if resp.status_code in _REDIRECTS and "location" in resp.headers:
+                await resp.aclose()
+                url = urljoin(url, resp.headers["location"])
+                continue
+            try:
+                yield resp
+            finally:
+                await resp.aclose()
+            return
         raise UpstreamError(f"{self.source_id}: too many redirects")
 
     async def aclose(self) -> None:

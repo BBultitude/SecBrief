@@ -177,6 +177,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - Verified locally: `actionlint` clean on all workflows; each CI command run locally (ruff, mypy, pytest, Bandit, pip-audit, export-drift diff, the exact Trivy command against the local image, exit 0). Bandit flagged the `0.0.0.0` bind in `__main__.py` (B104); kept deliberately (container-internal, Compose publishes to 127.0.0.1) with a justified `nosec`.
 - Maintenance note: Dependabot (`uv` ecosystem) updates `uv.lock`; the CI drift check then fails until `requirements.txt` / `requirements-dev.txt` are re-exported with the `uv export` commands in their headers.
 - **Open (needs a live run):** the three unchecked criteria cannot be confirmed until the repo is pushed to GitHub and the workflows run. Package `secbrief` on GHCR must also allow the repo's `GITHUB_TOKEN` to push (first push creates it; set package visibility to public if desired).
+- **Update after Dependabot PR #1 (base image bumped to Python 3.13):** CI now runs the checks on a 3.12 + 3.13 matrix (3.12 = supported minimum, 3.13 = shipped in the image). The 3.13 image was verified locally (builds, healthy, serves a live CVE page) and the full suite passes on 3.13.
 
 ---
 
@@ -313,7 +314,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | High |
 
 **Description:** Build the CISA KEV sync (every 6 hours) and the FIRST EPSS sync (daily bulk, per-CVE fallback) with bounded snapshot retention (Design-v1.md §7.3). Prefetch full records for newly added KEV CVEs. Build the `/exploited` view with three panels: recent KEV additions, older CVEs newly exploited (published more than 365 days before being added to KEV), and EPSS movers. Add KEV and EPSS sections to the CVE page, and `/api/v1/kev`. Resolve P-01 for KEV and EPSS.
@@ -327,13 +328,24 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** EPSS dataset size on a Pi. Mitigation: stream-parse the file and apply the retention bounds.
 
 **Acceptance Criteria:**
-- [ ] KEV fields (date added, due date, ransomware use, required action) appear on the CVE pages.
-- [ ] The three panels on `/exploited` follow `SECBRIEF_KEV_WINDOW_DAYS` and `SECBRIEF_EPSS_MOVER_THRESHOLD`.
-- [ ] EPSS snapshots are retained only within the §7.3 bounds and pruned daily.
-- [ ] KEV prefetch respects the global budgets.
-- [ ] P-01 is resolved for KEV and EPSS.
+- [x] KEV fields (date added, due date, ransomware use, required action) appear on the CVE pages.
+- [x] The three panels on `/exploited` follow `SECBRIEF_KEV_WINDOW_DAYS` and `SECBRIEF_EPSS_MOVER_THRESHOLD`.
+- [x] EPSS snapshots are retained only within the §7.3 bounds and pruned daily.
+- [x] KEV prefetch respects the global budgets.
+- [x] P-01 is resolved for KEV and EPSS.
 
 **Implementation Notes:**
+- **Gap resolved with the user (Handoff §9):** Design-v1 §7.2 specifies one transaction per bulk dataset. A real run showed the EPSS load (425k rows) holding SQLite's single write lock for ~5.5 s locally (~9 s in the container), so concurrent visitor lookups failed with `database is locked` (and the KEV job was recorded as failed). The user chose **chunked commits**: the EPSS file is first validated in a read-only pass (a bad file writes nothing), then loaded in 25,000-row commits with a 0.1 s pause between them. Trade-off: the load is not atomic (a failure mid-load leaves a valid partial update; re-running is idempotent; readers can briefly see a mix of yesterday's and today's scores). **Deviation from Design-v1 §7.2 to be ratified in Design-v2.** KEV (1.8k rows) is still a single transaction.
+- **P-01 resolved for KEV and EPSS** (live, 2026-12-12, no keys): KEV `GET https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json` (≈1.9 MB JSON, `ETag`/`Last-Modified` supported, used for conditional requests; 1,826 entries). EPSS bulk: `https://epss.cyentia.com/...` 301s to `https://epss.empiricalsecurity.com/epss_scores-current.csv.gz`, which 302s (relative `Location`) to the dated file; we start at the final host and allow both hosts. File: 3 MB gzip, 425,631 rows, first line `#model_version:…,score_date:YYYY-MM-DDT…Z`, header `cve,epss,percentile`; 42,568 rows have percentile ≥ 0.90. EPSS per-CVE fallback: `GET https://api.first.org/data/v1/epss?cve=` (an unknown CVE returns 200 with `data: []`). Fixtures in `tests/fixtures/{kev,epss}`; 4 live contract tests added (`tests/contract/test_kev_epss_live.py`), all passing.
+- **Components:** `connectors/kev.py` (pure `parse_kev`, `KevConnector`: conditional GET, in-memory ETag, `new_ids` from each sync), `connectors/epss.py` (`EpssBulkConnector`: streamed to a temp file, 100 MB cap, then loaded in a worker thread; `EpssConnector`: per-CVE fallback, skipped when bulk data already covers the CVE via `Connector.satisfied`), `storage/datasets.py` (`Datasets`: KEV mirror, EPSS load, pruning, and the queries behind the Exploited view), `services/jobs.py` (jobs + prefetch), `UpstreamClient.stream` (same allow-list/redirect/budget rules as `get`).
+- **Safeguards:** KEV mirror refuses a feed with < 100 entries and a malformed feed never wipes the table; EPSS rejects a file with a bad header/date, < 1,000 valid rows or > 1% invalid rows, before writing anything; the scheduler's `database is locked` failure mode is covered by a test that a second writer with no busy timeout gets in at every chunk boundary.
+- **Jobs (scheduler, §6.7):** `kev_sync` every 6 h, `epss_sync` daily, `epss_prune` daily (30-day snapshot bound; snapshots kept only for percentile ≥ 0.90, KEV, or locally cached CVEs). After each KEV sync, CVEs newly added **within the window** (the first sync reports the whole catalogue as new, so older entries are deliberately skipped) are prefetched through the normal lookup path, capped at 50 per sync, so per-source budgets apply (a busy source is recorded and retried on a later visit). Prefetch is best-effort: its failures are logged and never fail the KEV job. The scheduler only runs in the production factory (`create_production_app`); `create_app` defaults to no scheduler so tests never touch the network.
+- **Exploited view** (`/exploited`): (a) KEV additions in `SECBRIEF_KEV_WINDOW_DAYS` (default 30); (b) older CVE newly exploited (published > 365 days before KEV add; only CVEs already cached can be aged, which the page says); (c) EPSS movers: score rise ≥ `SECBRIEF_EPSS_MOVER_THRESHOLD` (default 0.1) against a snapshot ≥ 7 days older. Movers cannot appear until ~7 days of snapshots exist and the page says so while history builds. Each dataset shows its source link and last sync, with a "may be out of date" notice when older than 2× its interval. `/api/v1/kev?days=` (1-365, else 400). Nav link added. CVE page gains an Exploitation section (KEV listing with required action, EPSS score/percentile/date) with sources; KEV is shown as "not yet synced" rather than a false "not listed" before the first sync.
+- **Settings added:** `SECBRIEF_KEV_WINDOW_DAYS`, `SECBRIEF_EPSS_MOVER_THRESHOLD`.
+- **Verified:** 208 tests passing + 6 live contract tests; ruff, mypy (strict), Bandit, pip-audit, actionlint clean.
+- **Live run (production app, real CISA/FIRST/CVE.org/NVD, fresh volume, with ~200 simulated visitor lookups running during the loads):** all jobs `ok`; KEV 1,826 rows; EPSS 425,564 rows changed in 14 s; 42.8k snapshots; DB 37 MB; **container memory peaked ≈ 95 MiB** (budget 512 MB); every visitor request returned 200 (slowest 2.0 s) while the bulk loads ran. The first live run, before chunking, reproduced the lock failure and is what led to the deviation above.
+- **Storage note for Pi/SD:** the 30-day snapshot bound keeps ≈ 43k rows/day (≈ 1.3M rows at steady state, tens of MB); this follows from the design's percentile ≥ 0.90 rule, so SSD storage is advisable (already recommended in §10).
+- **UI testing (real browser against the live container):** `/exploited` rendered real data (47 KEV additions, 5 older CVEs newly exploited, truthful "retrieved" times, no stale notices once jobs succeeded; the earlier run correctly showed "KEV data may be out of date" while its job had failed); clicking a table row opened the CVE page whose Exploitation section showed the real KEV listing and EPSS score with sources; a busy NVD source degraded only its own block; console clean; no page-level horizontal overflow at 360 px. Defects found by UI testing and fixed: CVE ids/dates wrapped mid-token (now `nowrap`); scrollable table regions were not keyboard-focusable (now `tabindex=0`, `role=region`, labelled; regression test). Visual styling is deliberately minimal pending TASK-021.
 
 ---
 
@@ -675,6 +687,36 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 
 ---
 
+### TASK-021 — Visual design pass
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** One coherent visual design for the whole site, done after the functional tasks are complete: design tokens (colour, type scale, spacing) in `app.css`, light and dark themes (`prefers-color-scheme`), consistent page layout, navigation, tables, severity/KEV indicators that do not rely on colour alone, refined error and empty states, and a polished dashboard. No functional behaviour changes.
+
+**Motivation:** The user asked for function and data first, then a single end-to-end visual pass so the finished product looks designed rather than incrementally styled.
+
+**Impact:** User experience; perceived quality.
+
+**Dependencies:** TASK-001 to TASK-019 (all pages exist).
+
+**Risks:** Regressions in behaviour or accessibility. Mitigation: all tests must still pass, re-run the real-browser checks on every page, and keep the CSP (no inline styles or scripts, no external assets or fonts).
+
+**Acceptance Criteria:**
+- [ ] A single stylesheet defines design tokens and is used by every page; no inline styles or scripts; no external assets.
+- [ ] Light and dark themes both meet WCAG 2.1 AA contrast.
+- [ ] Every page is reviewed in a real browser at desktop and 375 px widths with no horizontal page overflow.
+- [ ] Severity, KEV and stale/busy states are distinguishable without relying on colour.
+- [ ] Keyboard focus is clearly visible; layout works with browser zoom at 200%.
+- [ ] The full automated test suite passes unchanged apart from intentional markup changes.
+
+**Implementation Notes:**
+
+---
+
 ## 4. Sequencing
 
 | Order | Task | Rationale | Depends on |
@@ -698,7 +740,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | 17 | TASK-017 | Needs KEV, EOL and remediation data for change detection | 008, 009, 010 |
 | 18 | TASK-018 | Needs source and feed health data | 005, 014 |
 | 19 | TASK-019 | Documents the finished configuration surface | 003–018 |
-| 20 | TASK-020 | Release gate | All |
+| 20 | TASK-021 | Single visual design pass once all functionality exists | 001–019 |
+| 21 | TASK-020 | Release gate | All |
 
 **Parallelisation:**
 - TASK-014 and TASK-015 can run in parallel with TASK-008 to TASK-013 once TASK-006 is complete.

@@ -1,11 +1,17 @@
 """Shared test helpers: a mock CVE.org + NVD serving recorded fixtures, and a controllable clock."""
 
 import asyncio
+import gzip
+import json
 from collections import Counter
+from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx
+from fastapi.testclient import TestClient
 
 FIX = Path(__file__).parent / "fixtures"
 LOG4J = "CVE-2021-44228"
@@ -29,6 +35,11 @@ class Upstream:
         self.calls: Counter[str] = Counter()
         self.cve_status: int | None = None
         self.nvd_status: int | None = None
+        self.epss_status: int | None = None
+        self.kev_body: bytes = b"{}"
+        self.kev_etag = '"v1"'
+        self.kev_status: int | None = None
+        self.epss_gz: bytes = b""
         self.nvd_delay = 0.0
 
     async def __call__(self, req: httpx.Request) -> httpx.Response:
@@ -43,6 +54,28 @@ class Upstream:
             return httpx.Response(
                 404, content=(FIX / "cve_org/CVE-2099-99999.404.json").read_bytes()
             )
+        if req.url.host == "www.cisa.gov":
+            self.calls["kev"] += 1
+            if self.kev_status:
+                return httpx.Response(self.kev_status)
+            if req.headers.get("if-none-match") == self.kev_etag:
+                return httpx.Response(304)
+            return httpx.Response(200, content=self.kev_body, headers={"etag": self.kev_etag})
+        if req.url.host == "epss.empiricalsecurity.com":
+            self.calls["epss-bulk"] += 1
+            if req.url.path.endswith(
+                "current.csv.gz"
+            ):  # the real site redirects (relatively) to a dated file
+                return httpx.Response(302, headers={"location": "epss_scores-2026-12-11.csv.gz"})
+            return httpx.Response(200, content=self.epss_gz)
+        if req.url.host == "api.first.org":
+            self.calls["epss"] += 1
+            if self.epss_status:
+                return httpx.Response(self.epss_status)
+            p = FIX / f"epss/{req.url.params['cve']}.json"
+            if not p.exists():
+                p = FIX / "epss/CVE-2099-99999.json"  # recorded real "no score" response
+            return httpx.Response(200, content=p.read_bytes())
         self.calls["nvd"] += 1
         await asyncio.sleep(self.nvd_delay)
         if self.nvd_status:
@@ -50,3 +83,51 @@ class Upstream:
         return httpx.Response(
             200, content=(FIX / f"nvd/{req.url.params['cveId']}.json").read_bytes()
         )
+
+
+def kev_entry(cve_id: str, added: str, **kw: str) -> dict[str, Any]:
+    return {
+        "cveID": cve_id,
+        "vendorProject": kw.get("vendor", "Acme"),
+        "product": kw.get("product", "Widget"),
+        "vulnerabilityName": "Widget flaw",
+        "dateAdded": added,
+        "shortDescription": "d",
+        "requiredAction": kw.get("action", "Apply updates per vendor instructions."),
+        "dueDate": kw.get("due", "2030-01-01"),
+        "knownRansomwareCampaignUse": kw.get("ransom", "Unknown"),
+        "notes": kw.get("notes", "n"),
+        "cwes": [],
+    }
+
+
+def kev_json(entries: list[dict[str, Any]], pad_to: int = 120) -> bytes:
+    """A KEV catalogue: the given entries plus padding so it passes the minimum-size guard."""
+    padding = [
+        kev_entry(f"CVE-2010-{i:05d}", "2020-01-01") for i in range(max(0, pad_to - len(entries)))
+    ]
+    items = [*entries, *padding]
+    return json.dumps(
+        {"title": "t", "catalogVersion": "x", "count": len(items), "vulnerabilities": items}
+    ).encode()
+
+
+def epss_gz(
+    rows: list[tuple[str, float, float]], score_date: str = "2026-12-11", pad_to: int = 1200
+) -> bytes:
+    """An EPSS bulk file (gzip CSV): the given rows plus low-percentile padding."""
+    pad = [(f"CVE-2000-{i:05d}", 0.001, 0.1) for i in range(max(0, pad_to - len(rows)))]
+    lines = [f"#model_version:v1,score_date:{score_date}T12:00:20Z", "cve,epss,percentile"]
+    lines += [f"{c},{s},{p}" for c, s, p in [*rows, *pad]]
+    return gzip.compress(("\n".join(lines) + "\n").encode())
+
+
+def make_client(tmp_path: Path, up: Upstream, **kw: object) -> Iterator[TestClient]:
+    """A TestClient over the real app whose upstreams are served by `up`."""
+    from secbrief.config import Settings
+    from secbrief.web.app import create_app
+
+    settings = replace(Settings(data_dir=tmp_path), **kw)  # type: ignore[arg-type]
+    app = create_app(settings, transport=httpx.MockTransport(up))
+    with TestClient(app, raise_server_exceptions=False, client=("203.0.113.9", 5000)) as c:
+        yield c

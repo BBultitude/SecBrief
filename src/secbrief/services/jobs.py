@@ -1,0 +1,58 @@
+"""Scheduled data jobs (Design-v1 §6.7): KEV sync + new-CVE prefetch, EPSS sync and pruning."""
+
+import asyncio
+import logging
+from datetime import UTC, datetime, timedelta
+
+from secbrief.connectors.epss import EpssBulkConnector
+from secbrief.connectors.errors import CveNotFound
+from secbrief.connectors.kev import KevConnector
+from secbrief.scheduler.runner import Job, Scheduler
+from secbrief.services.lookup import CanonicalUnavailable, LookupService
+from secbrief.storage.datasets import EPSS_JOB, KEV_JOB, Datasets
+
+log = logging.getLogger("secbrief.jobs")
+PREFETCH_CAP = 50  # per KEV sync: bounds upstream use on a large catalogue change
+
+
+async def prefetch_new_kev(
+    lookup: LookupService, datasets: Datasets, new_ids: list[str], window_days: int
+) -> int:
+    """Fetch full records for CVEs newly added to KEV within the window. The very first sync
+    reports the whole catalogue as new, so older entries are deliberately not prefetched.
+    Source budgets still apply: a busy source is recorded and retried on a later visit."""
+    since = datetime.now(UTC).date() - timedelta(days=window_days)
+    wanted = {r["cve_id"] for r in await asyncio.to_thread(datasets.kev_since, since)} & set(
+        new_ids
+    )
+    done = 0
+    for cve_id in sorted(wanted)[:PREFETCH_CAP]:
+        try:
+            await lookup.refresh(cve_id)
+            done += 1
+        except (CveNotFound, CanonicalUnavailable):
+            log.warning("kev prefetch skipped %s", cve_id)
+        except Exception:  # best effort: a prefetch problem must not fail the KEV sync itself
+            log.exception("kev prefetch failed for %s", cve_id)
+    return done
+
+
+def register_jobs(
+    scheduler: Scheduler,
+    kev: KevConnector,
+    epss: EpssBulkConnector,
+    datasets: Datasets,
+    lookup: LookupService,
+    window_days: int,
+) -> None:
+    async def kev_job() -> int:
+        changed = await kev.sync()
+        await prefetch_new_kev(lookup, datasets, kev.new_ids, window_days)
+        return changed
+
+    async def prune_job() -> int:
+        return await asyncio.to_thread(datasets.prune_epss_snapshots)
+
+    scheduler.add(Job(KEV_JOB, timedelta(hours=6), kev_job, dataset="kev"))
+    scheduler.add(Job(EPSS_JOB, timedelta(days=1), epss.sync, dataset="epss"))
+    scheduler.add(Job("epss_prune", timedelta(days=1), prune_job, dataset="epss"))

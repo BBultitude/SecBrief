@@ -9,3 +9,9 @@ Real responses recorded 2026-12-12 (CVE.org CVE Services API and NVD API 2.0), u
 | NVD "Awaiting Analysis" (CNA score only) | CVE-2026-120011 |
 | Rejected | CVE-2016-1000014 |
 | Not in the CVE List | CVE-2099-99999 |
+
+## KEV and EPSS (recorded 2026-12-12)
+
+- `kev/sample.json`: real CISA KEV catalogue, trimmed to a handful of entries (header fields real, `count` adjusted).
+- `epss/sample.csv`: first lines of the real EPSS bulk file (uncompressed; tests gzip it). 
+- `epss/CVE-*.json`: real FIRST EPSS API responses (one known CVE, one unknown).

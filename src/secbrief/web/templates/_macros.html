@@ -12,7 +12,7 @@
 {% endmacro %}
 
 {% macro scores(metrics) %}
-<div class="table-wrap">
+<div class="table-wrap" tabindex="0" role="region" aria-label="CVSS scores">
 <table>
   <thead><tr><th scope="col">CVSS</th><th scope="col">Score</th><th scope="col">Severity</th><th scope="col">Vector</th></tr></thead>
   <tbody>
@@ -28,4 +28,23 @@
 <ul>
   {% for w in cwes %}<li><a href="https://cwe.mitre.org/data/definitions/{{ w.cwe_id[4:] }}.html" rel="noopener noreferrer">{{ w.cwe_id }}</a></li>{% endfor %}
 </ul>
+{% endmacro %}
+
+{# Attribution line for a bulk dataset (KEV / EPSS) that is synced on a schedule. #}
+{% macro dataset_note(label, url, synced) %}
+<p class="source">Source: <a href="{{ url }}" rel="noopener noreferrer">{{ label }}</a> ·
+  {% if synced %}retrieved {{ synced|local_time }}{% else %}not yet synced{% endif %}</p>
+{% endmacro %}
+
+{% macro kev_table(rows, show_age=false) %}
+<div class="table-wrap" tabindex="0" role="region" aria-label="Known exploited vulnerabilities">
+<table>
+  <thead><tr><th scope="col">CVE</th><th scope="col">Vendor / product</th><th scope="col">Added to KEV</th><th scope="col">Due</th><th scope="col">Ransomware use</th>{% if show_age %}<th scope="col">CVE age at listing</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr><td class="nw"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a></td><td>{{ r.vendor }} {{ r.product }}</td><td class="nw">{{ r.date_added }}</td><td class="nw">{{ r.due_date or "n/a" }}</td><td>{{ r.known_ransomware_use or "n/a" }}</td>{% if show_age %}<td>{{ (r.age_days / 365)|round(1) }} years</td>{% endif %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
 {% endmacro %}

@@ -16,12 +16,18 @@ from sqlalchemy import Engine, text
 from secbrief.config import Settings
 from secbrief.connectors.budget import nvd_budget
 from secbrief.connectors.cveorg import CveOrgConnector
+from secbrief.connectors.epss import EpssBulkConnector, EpssConnector
+from secbrief.connectors.kev import KevConnector
 from secbrief.connectors.nvd import NvdConnector
+from secbrief.scheduler.runner import Scheduler
+from secbrief.services.jobs import register_jobs
 from secbrief.services.lookup import LookupService
+from secbrief.storage.datasets import Datasets
 from secbrief.storage.db import open_db
 from secbrief.web.errors import register_error_handlers
 from secbrief.web.ratelimit import RateLimiter, RateLimitMiddleware
 from secbrief.web.routes_cve import router as cve_router
+from secbrief.web.routes_exploited import router as exploited_router
 from secbrief.web.sanitise import vendor_html
 from secbrief.web.security import SecurityHeadersMiddleware
 
@@ -29,27 +35,50 @@ WEB_DIR = Path(__file__).parent
 
 
 def create_app(
-    settings: Settings | None = None, transport: httpx.AsyncBaseTransport | None = None
+    settings: Settings | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+    *,
+    run_scheduler: bool = False,
 ) -> FastAPI:
-    """`transport` is a test seam: replaces the network for all upstream connectors."""
+    """`transport` is a test seam: replaces the network for all upstream connectors.
+    `run_scheduler` starts the in-process jobs; only the production factory enables it."""
     settings = settings or Settings.from_env()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.engine = open_db(settings.data_dir)
-        cve_client = CveOrgConnector.build_client(transport=transport)
-        nvd_client = NvdConnector.build_client(
-            nvd_budget(settings.nvd_api_key), transport=transport
-        )
-        app.state.lookup = LookupService(
+        datasets = app.state.datasets = Datasets(app.state.engine)
+        clients = {
+            "cve": CveOrgConnector.build_client(transport=transport),
+            "nvd": NvdConnector.build_client(nvd_budget(settings.nvd_api_key), transport=transport),
+            "epss": EpssConnector.build_client(transport=transport),
+            "epss_bulk": EpssBulkConnector.build_client(transport=transport),
+            "kev": KevConnector.build_client(transport=transport),
+        }
+        app.state.lookup = lookup = LookupService(
             app.state.engine,
-            CveOrgConnector(cve_client),
-            [NvdConnector(nvd_client, settings.nvd_api_key)],
+            CveOrgConnector(clients["cve"]),
+            [
+                NvdConnector(clients["nvd"], settings.nvd_api_key),
+                EpssConnector(clients["epss"], datasets),
+            ],
             ttl=timedelta(hours=settings.cve_cache_ttl_hours),
         )
+        scheduler = Scheduler(app.state.engine)
+        if run_scheduler:
+            register_jobs(
+                scheduler,
+                KevConnector(clients["kev"], datasets),
+                EpssBulkConnector(clients["epss_bulk"], datasets),
+                datasets,
+                lookup,
+                settings.kev_window_days,
+            )
+            scheduler.start()
         yield
-        await cve_client.aclose()
-        await nvd_client.aclose()
+        scheduler.shutdown()
+        for client in clients.values():
+            await client.aclose()
         app.state.engine.dispose()
 
     # API docs are not part of the design; keep the public surface to designed routes only.
@@ -70,6 +99,7 @@ def create_app(
     app.add_middleware(RateLimitMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
     app.include_router(cve_router)
+    app.include_router(exploited_router)
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
 
     @app.get("/healthz")
@@ -83,3 +113,8 @@ def create_app(
         return JSONResponse({"status": "ok"})
 
     return app
+
+
+def create_production_app() -> FastAPI:
+    """Uvicorn factory: the real app, with the scheduler running."""
+    return create_app(run_scheduler=True)

@@ -24,6 +24,19 @@ def _int(env: Mapping[str, str], name: str, default: int) -> int:
     return value
 
 
+def _float(env: Mapping[str, str], name: str, default: float) -> float:
+    raw = env.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        raise ValueError(f"{name} must be a number") from None
+    if not 0 < value <= 1:
+        raise ValueError(f"{name} must be > 0 and <= 1")
+    return value
+
+
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path = Path("/data")
@@ -34,6 +47,8 @@ class Settings:
     log_level: str = "INFO"
     cve_cache_ttl_hours: int = 24
     display_tz: str = "UTC"
+    kev_window_days: int = 30
+    epss_mover_threshold: float = 0.1
     nvd_api_key: str = field(default="", repr=False)  # secret: never logged or rendered
 
     @classmethod
@@ -63,5 +78,7 @@ class Settings:
             log_level=level,
             cve_cache_ttl_hours=_int(env, "SECBRIEF_CVE_CACHE_TTL_HOURS", 24),
             display_tz=tz,
+            kev_window_days=_int(env, "SECBRIEF_KEV_WINDOW_DAYS", 30),
+            epss_mover_threshold=_float(env, "SECBRIEF_EPSS_MOVER_THRESHOLD", 0.1),
             nvd_api_key=env.get("SECBRIEF_NVD_API_KEY", "").strip(),
         )

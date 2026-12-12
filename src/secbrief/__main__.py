@@ -11,7 +11,7 @@ configure_logging(settings.log_level, [settings.nvd_api_key])
 # Single worker by design: keeps the scheduler and SQLite writes single-instance (Design-v1 §10).
 # proxy_headers=False: client IP comes only from our trusted-proxy logic, never uvicorn's own.
 uvicorn.run(
-    "secbrief.web.app:create_app",
+    "secbrief.web.app:create_production_app",
     factory=True,
     host=os.environ.get("SECBRIEF_HOST", "127.0.0.1"),
     port=int(os.environ.get("SECBRIEF_PORT", "8080")),

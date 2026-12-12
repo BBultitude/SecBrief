@@ -3,22 +3,13 @@ from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
-from helpers import LOG4J, Upstream
+from helpers import LOG4J, Upstream, make_client
 from sqlalchemy import text
 
 from secbrief.config import Settings
-from secbrief.web.app import create_app
 from secbrief.web.security import SECURITY_HEADERS
-
-
-def make_client(tmp_path: Path, up: Upstream, **kw: object) -> Iterator[TestClient]:
-    settings = replace(Settings(data_dir=tmp_path), **kw)  # type: ignore[arg-type]
-    app = create_app(settings, transport=httpx.MockTransport(up))
-    with TestClient(app, raise_server_exceptions=False, client=("203.0.113.9", 5000)) as c:
-        yield c
 
 
 @pytest.fixture
@@ -61,7 +52,10 @@ def test_page_renders_canonical_first_then_nvd_loads_progressively(
 ) -> None:
     r = client.get(f"/cve/{LOG4J}")
     assert r.status_code == 200 and "Apache Log4j2" in r.text
-    assert up.calls == {"cve.org": 1}  # NVD is left to the HTMX section request
+    assert (up.calls["cve.org"], up.calls["nvd"]) == (
+        1,
+        0,
+    )  # NVD is left to the HTMX section request
     assert f'hx-get="/cve/{LOG4J}/section/nvd"' in r.text and 'hx-trigger="load"' in r.text
     assert f'href="/cve/{LOG4J}?wait=1"' in r.text  # works without JavaScript
     assert "The CNA did not publish a CVSS score" in r.text
@@ -72,22 +66,23 @@ def test_page_renders_canonical_first_then_nvd_loads_progressively(
     assert part.status_code == 200 and "<html" not in part.text  # a fragment, not a page
     assert "10.0" in part.text and "Critical" in part.text and "CWE-917" in part.text
     assert "https://nvd.nist.gov/vuln/detail/CVE-2021-44228" in part.text
-    assert up.calls == {"cve.org": 1, "nvd": 1}
+    assert (up.calls["cve.org"], up.calls["nvd"]) == (1, 1)
 
     again = client.get(f"/cve/{LOG4J}")  # now fully cached
     assert "hx-get" not in again.text and "10.0" in again.text
-    assert up.calls == {"cve.org": 1, "nvd": 1}
+    assert (up.calls["cve.org"], up.calls["nvd"]) == (1, 1)
 
 
 def test_every_section_states_its_source_and_retrieval_time(client: TestClient) -> None:
     html = client.get(f"/cve/{LOG4J}?wait=1").text
-    chunks = html.split("<h2")[1:]  # Overview, Severity, Weaknesses (CNA), References
+    chunks = html.split("<h2")[1:]
     assert [c.split("<", 2)[0].split(">", 1)[1] for c in chunks] == [
-        "Overview", "Severity", "Weaknesses (CNA)", "References",
+        "Overview", "Severity", "Exploitation", "Weaknesses (CNA)", "References",
     ]  # fmt: skip
     for chunk in chunks:
-        assert "Source:" in chunk and "retrieved" in chunk
+        assert "Source:" in chunk and ("retrieved" in chunk or "not yet synced" in chunk)
     assert chunks[1].count("Source:") == 2  # CNA score (CVE.org) and the NVD block
+    assert chunks[2].count("Source:") == 2  # KEV and EPSS
 
 
 def test_wait_mode_renders_everything_in_one_response(client: TestClient) -> None:

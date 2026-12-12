@@ -1,0 +1,278 @@
+"""KEV and EPSS bulk datasets (Design-v1 §7.2, §7.3): single-transaction loads, bounded snapshot
+retention, and the queries behind the Exploited / Now Critical view."""
+
+import csv
+import gzip
+import re
+import time
+from collections.abc import Iterator
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import Engine, delete, func, insert, or_, select, update
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+from secbrief.storage.db import reflect_tables
+
+KEV_JOB = "kev_sync"
+EPSS_JOB = "epss_sync"
+SNAPSHOT_PERCENTILE = 0.90
+SNAPSHOT_DAYS = 30
+MOVER_DAYS = 7
+OLDER_THAN_DAYS = 365
+MIN_KEV_ROWS = 100  # a feed this small is a fault, not a catalogue: never mirror it
+MIN_EPSS_ROWS = 1000
+MAX_BAD_EPSS_FRACTION = 0.01
+BATCH = 5000
+COMMIT_ROWS = 25_000  # rows per EPSS commit: bounds how long the write lock is held
+COMMIT_PAUSE_S = 0.1
+KEV_COLUMNS = (
+    "vendor",
+    "product",
+    "date_added",
+    "due_date",
+    "known_ransomware_use",
+    "required_action",
+    "notes",
+)
+_CVE = re.compile(r"^CVE-\d{4}-\d{4,}$")
+_SCORE_DATE = re.compile(r"score_date:(\d{4}-\d{2}-\d{2})")
+
+
+def _chunks(it: Iterator[dict[str, Any]], size: int) -> Iterator[list[dict[str, Any]]]:
+    batch: list[dict[str, Any]] = []
+    for item in it:
+        batch.append(item)
+        if len(batch) >= size:
+            yield batch
+            batch = []
+    if batch:
+        yield batch
+
+
+class _EpssFile:
+    """Streaming reader/validator for the EPSS gzip CSV (the file is never held in memory)."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        self.score_date = ""
+        self.seen = 0
+        self.bad = 0
+
+    def rows(self) -> Iterator[dict[str, Any]]:
+        self.seen = self.bad = 0
+        with gzip.open(self._path, "rt", encoding="utf-8", newline="") as f:
+            m = _SCORE_DATE.search(f.readline())
+            if not m:
+                raise ValueError("EPSS file: missing score_date comment")
+            self.score_date = m.group(1)
+            if f.readline().strip() != "cve,epss,percentile":
+                raise ValueError("EPSS file: unexpected header")
+            for row in csv.reader(f):
+                try:
+                    cve, score, pct = row[0], float(row[1]), float(row[2])
+                    if not (_CVE.match(cve) and 0 <= score <= 1 and 0 <= pct <= 1):
+                        raise ValueError
+                except (ValueError, IndexError):
+                    self.bad += 1
+                    continue
+                self.seen += 1
+                yield {
+                    "cve_id": cve,
+                    "score": score,
+                    "percentile": pct,
+                    "score_date": self.score_date,
+                }
+
+    def check(self) -> None:
+        for _ in self.rows():
+            pass
+        if self.seen < MIN_EPSS_ROWS or self.bad > self.seen * MAX_BAD_EPSS_FRACTION:
+            raise ValueError(f"EPSS file rejected: {self.seen} valid rows, {self.bad} invalid")
+
+
+class Datasets:
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+        self._t = reflect_tables(engine).tables
+
+    # --- KEV -------------------------------------------------------------------------------------
+    def upsert_kev(
+        self, rows: list[dict[str, Any]], min_rows: int = MIN_KEV_ROWS
+    ) -> tuple[int, list[str]]:
+        """Mirror the catalogue in one transaction. Returns (rows changed, newly added CVE ids)."""
+        if len(rows) < min_rows:
+            raise ValueError(f"KEV feed has only {len(rows)} entries; refusing to mirror it")
+        kev = self._t["kev"]
+        with self._engine.begin() as c:
+            existing = {r["cve_id"]: r for r in c.execute(select(kev)).mappings()}
+            new = [r for r in rows if r["cve_id"] not in existing]
+            changed = [
+                r
+                for r in rows
+                if r["cve_id"] in existing
+                and any(existing[r["cve_id"]][k] != r[k] for k in KEV_COLUMNS)
+            ]
+            gone = existing.keys() - {r["cve_id"] for r in rows}
+            for i in range(0, len(new), BATCH):
+                c.execute(insert(kev), new[i : i + BATCH])
+            for r in changed:
+                c.execute(update(kev).where(kev.c.cve_id == r["cve_id"]).values(**r))
+            if gone:
+                c.execute(delete(kev).where(kev.c.cve_id.in_(gone)))
+        return len(new) + len(changed) + len(gone), [r["cve_id"] for r in new]
+
+    # --- EPSS ------------------------------------------------------------------------------------
+    def store_epss_file(self, path: Path) -> int:
+        """Load a gzip EPSS CSV into `epss_latest` and bounded daily snapshots.
+
+        Pass 1 validates the whole file and writes nothing (ValueError if it looks wrong). Pass 2
+        commits in chunks so SQLite's single write lock is released regularly and visitor lookups
+        are never starved (approved deviation from Design-v1 §7.2's single transaction). A failure
+        mid-load leaves a partial but valid update; re-running is idempotent. Returns rows changed.
+        """
+        scan = _EpssFile(path)
+        scan.check()
+        latest, snap = self._t["epss_latest"], self._t["epss_snapshot"]
+        with self._engine.connect() as c:
+            keep = {r[0] for r in c.execute(select(self._t["kev"].c.cve_id))}
+            keep |= {r[0] for r in c.execute(select(self._t["cve"].c.cve_id))}
+        changed = 0
+        for n, chunk in enumerate(_chunks(scan.rows(), COMMIT_ROWS)):
+            if n:
+                time.sleep(COMMIT_PAUSE_S)  # let waiting writers (visitor lookups) take the lock
+            with self._engine.begin() as c:
+                for batch in _chunks(iter(chunk), BATCH):
+                    up = sqlite_insert(latest)
+                    up = up.on_conflict_do_update(
+                        index_elements=["cve_id"],
+                        set_={
+                            k: getattr(up.excluded, k)
+                            for k in ("score", "percentile", "score_date")
+                        },
+                        where=or_(
+                            latest.c.score != up.excluded.score,
+                            latest.c.percentile != up.excluded.percentile,
+                            latest.c.score_date != up.excluded.score_date,
+                        ),
+                    )
+                    changed += max(c.execute(up, batch).rowcount, 0)
+                    snaps = [
+                        b
+                        for b in batch
+                        if b["percentile"] >= SNAPSHOT_PERCENTILE or b["cve_id"] in keep
+                    ]
+                    if snaps:
+                        sp = sqlite_insert(snap)
+                        sp = sp.on_conflict_do_update(
+                            index_elements=["cve_id", "score_date"],
+                            set_={"score": sp.excluded.score, "percentile": sp.excluded.percentile},
+                        )
+                        c.execute(sp, snaps)
+        return changed
+
+    def prune_epss_snapshots(self, today: date | None = None) -> int:
+        cutoff = ((today or datetime.now(UTC).date()) - timedelta(days=SNAPSHOT_DAYS)).isoformat()
+        snap = self._t["epss_snapshot"]
+        with self._engine.begin() as c:
+            return c.execute(delete(snap).where(snap.c.score_date < cutoff)).rowcount
+
+    def upsert_epss_latest(
+        self, cve_id: str, score: float, percentile: float, score_date: str
+    ) -> None:
+        latest = self._t["epss_latest"]
+        up = sqlite_insert(latest).values(
+            cve_id=cve_id, score=score, percentile=percentile, score_date=score_date
+        )
+        with self._engine.begin() as c:
+            c.execute(
+                up.on_conflict_do_update(
+                    index_elements=["cve_id"],
+                    set_={
+                        k: getattr(up.excluded, k) for k in ("score", "percentile", "score_date")
+                    },
+                    where=latest.c.score_date
+                    <= up.excluded.score_date,  # never overwrite newer data
+                )
+            )
+
+    # --- reads -----------------------------------------------------------------------------------
+    def kev_entry(self, cve_id: str) -> dict[str, Any] | None:
+        kev = self._t["kev"]
+        with self._engine.connect() as c:
+            row = c.execute(select(kev).where(kev.c.cve_id == cve_id)).mappings().first()
+        return dict(row) if row else None
+
+    def epss_entry(self, cve_id: str) -> dict[str, Any] | None:
+        latest = self._t["epss_latest"]
+        with self._engine.connect() as c:
+            row = c.execute(select(latest).where(latest.c.cve_id == cve_id)).mappings().first()
+        return dict(row) if row else None
+
+    def last_sync(self, job: str) -> datetime | None:
+        runs = self._t["sync_run"]
+        with self._engine.connect() as c:
+            val = c.execute(
+                select(func.max(runs.c.finished_at)).where(runs.c.job == job, runs.c.status == "ok")
+            ).scalar()
+        return datetime.fromisoformat(val) if val else None
+
+    def kev_since(self, since: date, limit: int = 500) -> list[dict[str, Any]]:
+        """KEV additions on/after `since`, newest first, with the CVE's published date if cached."""
+        kev, cve = self._t["kev"], self._t["cve"]
+        q = (
+            select(kev, cve.c.published_at, cve.c.description)
+            .select_from(kev.outerjoin(cve, cve.c.cve_id == kev.c.cve_id))
+            .where(kev.c.date_added >= since.isoformat())
+            .order_by(kev.c.date_added.desc(), kev.c.cve_id)
+            .limit(limit)
+        )
+        with self._engine.connect() as c:
+            return [dict(r) for r in c.execute(q).mappings()]
+
+    def kev_older_newly_exploited(self, since: date, limit: int = 500) -> list[dict[str, Any]]:
+        """KEV additions in the window whose CVE was published > 365 days before it was added."""
+        out = []
+        for r in self.kev_since(since, limit):
+            if not r["published_at"]:
+                continue  # CVE record not cached, so its age is unknown
+            published = datetime.fromisoformat(r["published_at"]).date()
+            age = (date.fromisoformat(r["date_added"]) - published).days
+            if age > OLDER_THAN_DAYS:
+                out.append({**r, "age_days": age})
+        return out
+
+    def epss_movers(self, threshold: float, limit: int = 100) -> dict[str, Any]:
+        """CVEs whose EPSS score rose by >= threshold versus a snapshot >= 7 days older."""
+        latest, snap = self._t["epss_latest"], self._t["epss_snapshot"]
+        with self._engine.connect() as c:
+            latest_date = c.execute(select(func.max(latest.c.score_date))).scalar()
+            if not latest_date:
+                return {"rows": [], "latest_date": None, "baseline_date": None}
+            cutoff = (date.fromisoformat(latest_date) - timedelta(days=MOVER_DAYS)).isoformat()
+            baseline = c.execute(
+                select(func.max(snap.c.score_date)).where(snap.c.score_date <= cutoff)
+            ).scalar()
+            if not baseline:
+                return {"rows": [], "latest_date": latest_date, "baseline_date": None}
+            delta = (latest.c.score - snap.c.score).label("delta")
+            q = (
+                select(
+                    latest.c.cve_id,
+                    latest.c.score,
+                    latest.c.percentile,
+                    snap.c.score.label("old"),
+                    delta,
+                )
+                .select_from(latest.join(snap, snap.c.cve_id == latest.c.cve_id))
+                .where(
+                    snap.c.score_date == baseline,
+                    latest.c.score_date == latest_date,
+                    delta >= threshold,
+                )
+                .order_by(delta.desc(), latest.c.cve_id)
+                .limit(limit)
+            )
+            rows = [dict(r) for r in c.execute(q).mappings()]
+        return {"rows": rows, "latest_date": latest_date, "baseline_date": baseline}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import source_note, scores, cwe_list with context %}
+{% from "_macros.html" import source_note, scores, cwe_list, dataset_note with context %}
 {% block title %}{{ v.cve_id }} · SecBrief{% endblock %}
 {% block content %}
 {% set cna_metrics = v.metrics|selectattr("source", "equalto", "cna")|list %}
@@ -32,6 +32,35 @@
   {% else %}
     {% include "partials/nvd.html" %}
   {% endif %}
+</section>
+
+<section aria-labelledby="exploit-h">
+  <h2 id="exploit-h">Exploitation</h2>
+  <h3>CISA Known Exploited Vulnerabilities</h3>
+  {% if v.kev %}
+  <p class="notice"><strong>Listed in the CISA KEV catalogue:</strong> exploitation in the wild has been confirmed.</p>
+  <dl>
+    <dt>Vendor / product</dt><dd>{{ v.kev.vendor }} {{ v.kev.product }}</dd>
+    <dt>Date added</dt><dd>{{ v.kev.date_added }}</dd>
+    <dt>Remediation due</dt><dd>{{ v.kev.due_date or "n/a" }}</dd>
+    <dt>Known ransomware use</dt><dd>{{ v.kev.known_ransomware_use or "n/a" }}</dd>
+    <dt>Required action</dt><dd class="desc">{{ v.kev.required_action or "n/a" }}</dd>
+  </dl>
+  {% elif v.synced.kev %}<p>Not listed in the CISA KEV catalogue.</p>
+  {% else %}<p>The KEV catalogue has not been synced yet, so exploitation status is unknown.</p>{% endif %}
+  {{ dataset_note("CISA KEV catalogue", "https://www.cisa.gov/known-exploited-vulnerabilities-catalog", v.synced.kev) }}
+
+  <h3>EPSS (probability of exploitation in the next 30 days)</h3>
+  {% if v.epss %}
+  <dl>
+    <dt>Score</dt><dd>{{ "%.2f"|format(v.epss.score * 100) }}%</dd>
+    <dt>Percentile</dt><dd>{{ "%.1f"|format(v.epss.percentile * 100) }}</dd>
+    <dt>Scored on</dt><dd>{{ v.epss.score_date }}</dd>
+  </dl>
+  {% else %}<p>No EPSS score has been published for this CVE yet.</p>{% endif %}
+  {% set es = v.sources.get("epss") %}
+  {% if es and es.status != "ok" and not v.epss %}{{ source_note(es, "FIRST EPSS") }}
+  {% else %}{{ dataset_note("FIRST EPSS", "https://www.first.org/epss/", v.synced.epss) }}{% endif %}
 </section>
 
 {% if cna_cwes %}

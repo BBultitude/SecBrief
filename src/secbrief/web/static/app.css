@@ -23,3 +23,6 @@ code { overflow-wrap: anywhere; }
 input[type=text] { flex: 1 1 16rem; padding: 0.5rem; font: inherit; }
 button { padding: 0.5rem 1rem; font: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+nav { display: flex; gap: 1rem; }
+td.nw { white-space: nowrap; }

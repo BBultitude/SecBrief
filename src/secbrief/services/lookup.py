@@ -24,8 +24,10 @@ from secbrief.connectors.base import (
     SectionStatus,
     fetch_sections,
 )
+from secbrief.connectors.epss import EpssScore
 from secbrief.connectors.errors import CveNotFound, SourceBusy, UpstreamError
 from secbrief.connectors.records import CanonicalCve, Metric, NvdEnrichment
+from secbrief.storage.datasets import EPSS_JOB, KEV_JOB, Datasets
 from secbrief.storage.db import reflect_tables
 from secbrief.storage.timeutil import to_utc_iso
 
@@ -71,6 +73,11 @@ class CveView:
     references: list[dict[str, Any]] = field(default_factory=list)
     cwes: list[dict[str, Any]] = field(default_factory=list)
     sources: dict[str, SourceInfo] = field(default_factory=dict)
+    kev: dict[str, Any] | None = None
+    epss: dict[str, Any] | None = None
+    synced: dict[str, datetime | None] = field(
+        default_factory=dict
+    )  # last OK bulk sync per dataset
 
     @property
     def stale(self) -> bool:
@@ -120,6 +127,7 @@ class LookupService:
         self._now = now
         self._deadline_s = deadline_s
         self._t = reflect_tables(engine).tables
+        self._datasets = Datasets(engine)
         self._attempts: dict[tuple[str, str], datetime] = {}
         self._locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
 
@@ -163,6 +171,12 @@ class LookupService:
                 .all()
             )
         return CveView(
+            kev=self._datasets.kev_entry(cve_id),
+            epss=self._datasets.epss_entry(cve_id),
+            synced={
+                "kev": self._datasets.last_sync(KEV_JOB),
+                "epss": self._datasets.last_sync(EPSS_JOB),
+            },
             cve_id=cve_id,
             state=row["state"],
             description=row["description"],
@@ -196,7 +210,9 @@ class LookupService:
         view = view or self.view(cve_id)
         if view is None:
             return [self._canonical.source_id]
-        ids = [self._canonical.source_id, *(c.source_id for c in self._enrichment)]
+        ids = [self._canonical.source_id] + [
+            c.source_id for c in self._enrichment if not c.satisfied(cve_id)
+        ]
         return [s for s in ids if self._is_due(cve_id, s, view.sources.get(s))]
 
     # --- writes (sync; called through asyncio.to_thread) --------------------------------------
@@ -326,6 +342,10 @@ class LookupService:
             for rec in res.records:
                 if isinstance(rec, NvdEnrichment):
                     self._store_nvd(rec)
+                elif isinstance(rec, EpssScore):
+                    self._datasets.upsert_epss_latest(
+                        rec.cve_id, rec.score, rec.percentile, rec.score_date
+                    )
             return
         error = BUSY if res.status is SectionStatus.BUSY else (res.error or "unavailable")
         self._record_failure(cve_id, conn.source_id, conn.page_url(cve_id), error)

@@ -41,6 +41,10 @@ class Connector(ABC):
         """Human-readable source page for a CVE (what the UI links to)."""
         raise NotImplementedError
 
+    def satisfied(self, cve_id: str) -> bool:
+        """True when this source has nothing to add for the CVE (skips needless upstream calls)."""
+        return False
+
     @classmethod
     def build_client(cls, budget: Budget | None = None, **kwargs: Any) -> UpstreamClient:
         """HTTP client restricted to this connector's declared hosts, sharing `budget`."""
