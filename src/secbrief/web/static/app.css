@@ -4,3 +4,22 @@ header { padding: 1rem 0; border-bottom: 1px solid color-mix(in srgb, currentCol
 .brand { font-weight: 700; text-decoration: none; }
 .skip { position: absolute; left: -999px; }
 .skip:focus { left: 1rem; top: 1rem; }
+main { padding-bottom: 3rem; }
+h1, h2, h3 { line-height: 1.2; }
+section { margin-block: 1.5rem; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; }
+dt { font-weight: 600; }
+dd { margin: 0; }
+.desc { white-space: pre-line; overflow-wrap: anywhere; }
+.source, .disclaimer { font-size: 0.875rem; opacity: 0.85; }
+.notice { border-left: 4px solid currentColor; padding: 0.5rem 0.75rem; background: color-mix(in srgb, currentColor 8%, transparent); }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; min-width: 100%; }
+th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+code { overflow-wrap: anywhere; }
+.refs { padding-left: 1.25rem; overflow-wrap: anywhere; }
+.tags { font-size: 0.8rem; opacity: 0.7; }
+.row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+input[type=text] { flex: 1 1 16rem; padding: 0.5rem; font: inherit; }
+button { padding: 0.5rem 1rem; font: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }

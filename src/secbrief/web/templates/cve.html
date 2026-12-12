@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_macros.html" import source_note, scores, cwe_list with context %}
+{% block title %}{{ v.cve_id }} · SecBrief{% endblock %}
+{% block content %}
+{% set cna_metrics = v.metrics|selectattr("source", "equalto", "cna")|list %}
+{% set cna_cwes = v.cwes|selectattr("source", "equalto", "cna")|list %}
+<h1>{{ v.cve_id }}</h1>
+{% if v.state == "rejected" %}<p class="notice"><strong>Rejected.</strong> This CVE ID was rejected and should not be used.</p>{% endif %}
+{% if v.stale %}<p class="notice">Some sections show cached data because a source could not be refreshed.</p>{% endif %}
+
+<section aria-labelledby="overview-h">
+  <h2 id="overview-h">Overview</h2>
+  <p class="desc">{{ v.description or "No description published." }}</p>
+  <dl>
+    <dt>Assigner (CNA)</dt><dd>{{ v.cna or "n/a" }}</dd>
+    <dt>Published</dt><dd>{{ v.published_at|local_time or "n/a" }}</dd>
+    <dt>Last modified</dt><dd>{{ v.last_modified_at|local_time or "n/a" }}</dd>
+  </dl>
+  {{ source_note(v.sources.get("cve.org"), "CVE.org") }}
+</section>
+
+<section aria-labelledby="scores-h">
+  <h2 id="scores-h">Severity</h2>
+  <h3>Score from the CNA{% if v.cna %} ({{ v.cna }}){% endif %}</h3>
+  {% if cna_metrics %}{{ scores(cna_metrics) }}{% else %}<p>The CNA did not publish a CVSS score.</p>{% endif %}
+  {{ source_note(v.sources.get("cve.org"), "CVE.org") }}
+  {% if pending %}
+  <section id="nvd" hx-get="/cve/{{ v.cve_id }}/section/nvd" hx-trigger="load" hx-swap="outerHTML" aria-busy="true">
+    <h3>NVD analysis</h3>
+    <p>Loading NVD data… <a href="/cve/{{ v.cve_id }}?wait=1">Load without waiting for JavaScript</a></p>
+  </section>
+  {% else %}
+    {% include "partials/nvd.html" %}
+  {% endif %}
+</section>
+
+{% if cna_cwes %}
+<section aria-labelledby="cwe-h"><h2 id="cwe-h">Weaknesses (CNA)</h2>{{ cwe_list(cna_cwes) }}{{ source_note(v.sources.get("cve.org"), "CVE.org") }}</section>
+{% endif %}
+
+<section aria-labelledby="refs-h">
+  <h2 id="refs-h">References</h2>
+  {% if v.references %}
+  <ul class="refs">
+    {% for r in v.references %}
+    <li>{% if r.url.startswith(("http://", "https://")) %}<a href="{{ r.url }}" rel="noopener noreferrer nofollow">{{ r.url }}</a>{% else %}{{ r.url }}{% endif %}{% if r.tags %} <span class="tags">{{ r.tags }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}<p>No references published.</p>{% endif %}
+  {{ source_note(v.sources.get("cve.org"), "CVE.org") }}
+</section>
+
+<p class="disclaimer">SecBrief aggregates vendor-published information. Always confirm against the linked vendor source before acting.</p>
+{% endblock %}

@@ -14,7 +14,7 @@ TS = "2026-01-02T03:04:05Z"
 TABLES = {
     "cve", "cve_metric", "cve_reference", "platform", "affected_platform", "remediation",
     "lifecycle", "kev", "epss_latest", "epss_snapshot", "news_source", "news_item",
-    "news_group", "news_item_cve", "sync_run",
+    "news_group", "news_item_cve", "sync_run", "cve_source", "cve_cwe",
 }  # fmt: skip
 
 
@@ -166,7 +166,7 @@ def test_migrate_is_idempotent(engine: Engine) -> None:
     migrate(engine)
     migrate(engine)
     with engine.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0001"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0002"
 
 
 def test_reopen_existing_database(tmp_path: Path) -> None:
@@ -216,3 +216,37 @@ def test_backup_is_a_consistent_copy(engine: Engine, tmp_path: Path) -> None:
         assert copy.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     finally:
         copy.close()
+
+
+def test_cve_source_and_cwe_constraints_and_cascade(engine: Engine) -> None:
+    with engine.begin() as c:
+        add_cve(c)
+        c.execute(
+            text("INSERT INTO cve_source VALUES ('CVE-2024-0001','nvd','https://x',:t,'ok',NULL)"),
+            {"t": TS},
+        )
+        c.execute(
+            text(
+                "INSERT INTO cve_source VALUES ('CVE-2024-0001','msrc','https://y',NULL,'error','boom')"
+            )
+        )
+        c.execute(text("INSERT INTO cve_cwe VALUES ('CVE-2024-0001','CWE-79','nvd')"))
+    for bad in (
+        "INSERT INTO cve_source VALUES ('CVE-2024-0001','nvd','https://x',NULL,'ok',NULL)",  # duplicate PK
+        "INSERT INTO cve_source VALUES ('CVE-2024-0001','z','https://x','2026-01-01','ok',NULL)",  # not UTC
+        "INSERT INTO cve_source VALUES ('CVE-2024-0001','z','https://x',NULL,'meh',NULL)",  # bad status
+        "INSERT INTO cve_cwe VALUES ('CVE-2024-0001','CWE-79','nvd')",  # duplicate
+        "INSERT INTO cve_cwe VALUES ('CVE-2024-0001','CWE-1','other')",  # bad source
+        "INSERT INTO cve_source VALUES ('CVE-9','a','u',NULL,'ok',NULL)",  # no parent cve
+    ):
+        with pytest.raises(IntegrityError), engine.begin() as c:
+            c.execute(text(bad))
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM cve"))
+    with engine.connect() as c:
+        assert (
+            c.execute(
+                text("SELECT (SELECT count(*) FROM cve_source) + (SELECT count(*) FROM cve_cwe)")
+            ).scalar()
+            == 0
+        )

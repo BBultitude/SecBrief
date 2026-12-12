@@ -1,0 +1,340 @@
+"""CVE lookup service (Design-v1 §6.3, §7.1).
+
+CVE.org is queried first: it decides existence (404) and keeps nonexistent IDs from spending the
+tiny NVD budget. The other sources are then fetched concurrently under a shared deadline. Each
+source records its own status in `cve_source`, so a failure degrades one section to stale or
+unavailable while everything else keeps working.
+"""
+
+import asyncio
+import logging
+import time
+import weakref
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import Engine, delete, insert, select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+from secbrief.connectors.base import (
+    CveConnector,
+    SectionResult,
+    SectionStatus,
+    fetch_sections,
+)
+from secbrief.connectors.errors import CveNotFound, SourceBusy, UpstreamError
+from secbrief.connectors.records import CanonicalCve, Metric, NvdEnrichment
+from secbrief.storage.db import reflect_tables
+from secbrief.storage.timeutil import to_utc_iso
+
+log = logging.getLogger("secbrief.lookup")
+
+BUSY = "busy"  # stored in cve_source.error when the source's request budget was exhausted
+RETRY_AFTER = timedelta(minutes=5)  # back-off before retrying a source that just failed
+UNCACHED_DEADLINE_S = 15.0  # Design-v1 §4.2: uncached lookup worst case
+
+
+class CanonicalUnavailable(Exception):
+    """No cached record and CVE.org could not be reached (HTTP 503 upstream_unavailable)."""
+
+
+@dataclass(frozen=True)
+class SourceInfo:
+    source_id: str
+    source_url: str
+    retrieved_at: datetime | None  # last successful retrieval
+    status: str  # outcome of the latest attempt: 'ok' | 'error'
+    error: str | None
+
+    @property
+    def busy(self) -> bool:
+        return self.status == "error" and self.error == BUSY
+
+    @property
+    def stale(self) -> bool:
+        """Latest refresh failed but earlier data is being shown."""
+        return self.status == "error" and self.retrieved_at is not None
+
+
+@dataclass
+class CveView:
+    cve_id: str
+    state: str
+    description: str | None
+    cna: str | None
+    published_at: datetime | None
+    last_modified_at: datetime | None
+    cached_at: datetime
+    metrics: list[dict[str, Any]] = field(default_factory=list)
+    references: list[dict[str, Any]] = field(default_factory=list)
+    cwes: list[dict[str, Any]] = field(default_factory=list)
+    sources: dict[str, SourceInfo] = field(default_factory=dict)
+
+    @property
+    def stale(self) -> bool:
+        return any(s.stale for s in self.sources.values())
+
+
+def _metric_rows(cve_id: str, metrics: Sequence[Metric]) -> list[dict[str, Any]]:
+    return [
+        {
+            "cve_id": cve_id,
+            "source": m.source,
+            "version": m.version,
+            "base_score": m.base_score,
+            "severity": m.severity,
+            "vector": m.vector,
+        }
+        for m in metrics
+    ]
+
+
+def _cwe_rows(cve_id: str, cwes: Sequence[str], source: str) -> list[dict[str, Any]]:
+    return [{"cve_id": cve_id, "cwe_id": w, "source": source} for w in cwes]
+
+
+def _dt(value: str | None) -> datetime | None:
+    return datetime.fromisoformat(value) if value else None
+
+
+def _iso(value: datetime | None) -> str | None:
+    return to_utc_iso(value) if value else None
+
+
+class LookupService:
+    def __init__(
+        self,
+        engine: Engine,
+        canonical: CveConnector,
+        enrichment: Sequence[CveConnector],
+        ttl: timedelta = timedelta(hours=24),
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        deadline_s: float = UNCACHED_DEADLINE_S,
+    ) -> None:
+        self._engine = engine
+        self._canonical = canonical
+        self._enrichment = list(enrichment)
+        self._ttl = ttl
+        self._now = now
+        self._deadline_s = deadline_s
+        self._t = reflect_tables(engine).tables
+        self._attempts: dict[tuple[str, str], datetime] = {}
+        self._locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
+
+    # --- reads ---------------------------------------------------------------------------------
+    def view(self, cve_id: str) -> CveView | None:
+        t = self._t
+        with self._engine.connect() as c:
+            row = c.execute(select(t["cve"]).where(t["cve"].c.cve_id == cve_id)).mappings().first()
+            if row is None:
+                return None
+            metrics = (
+                c.execute(
+                    select(t["cve_metric"])
+                    .where(t["cve_metric"].c.cve_id == cve_id)
+                    .order_by(t["cve_metric"].c.source, t["cve_metric"].c.version.desc())
+                )
+                .mappings()
+                .all()
+            )
+            refs = (
+                c.execute(
+                    select(t["cve_reference"])
+                    .where(t["cve_reference"].c.cve_id == cve_id)
+                    .order_by(t["cve_reference"].c.reference_id)
+                )
+                .mappings()
+                .all()
+            )
+            cwes = (
+                c.execute(
+                    select(t["cve_cwe"])
+                    .where(t["cve_cwe"].c.cve_id == cve_id)
+                    .order_by(t["cve_cwe"].c.source, t["cve_cwe"].c.cwe_id)
+                )
+                .mappings()
+                .all()
+            )
+            srcs = (
+                c.execute(select(t["cve_source"]).where(t["cve_source"].c.cve_id == cve_id))
+                .mappings()
+                .all()
+            )
+        return CveView(
+            cve_id=cve_id,
+            state=row["state"],
+            description=row["description"],
+            cna=row["cna"],
+            published_at=_dt(row["published_at"]),
+            last_modified_at=_dt(row["last_modified_at"]),
+            cached_at=datetime.fromisoformat(row["cached_at"]),
+            metrics=[
+                {k: m[k] for k in ("source", "version", "base_score", "severity", "vector")}
+                for m in metrics
+            ],
+            references=[{"url": r["url"], "tags": r["tags"]} for r in refs],
+            cwes=[{"cwe_id": w["cwe_id"], "source": w["source"]} for w in cwes],
+            sources={
+                s["source_id"]: SourceInfo(
+                    s["source_id"], s["source_url"], _dt(s["retrieved_at"]), s["status"], s["error"]
+                )
+                for s in srcs
+            },
+        )
+
+    def _is_due(self, cve_id: str, source_id: str, info: SourceInfo | None) -> bool:
+        if info and info.status == "ok" and info.retrieved_at:
+            if self._now() - info.retrieved_at < self._ttl:
+                return False
+        last = self._attempts.get((cve_id, source_id))
+        return not (last and self._now() - last < RETRY_AFTER)
+
+    def due(self, cve_id: str, view: CveView | None = None) -> list[str]:
+        """Source ids that need a refresh now (CVE.org first)."""
+        view = view or self.view(cve_id)
+        if view is None:
+            return [self._canonical.source_id]
+        ids = [self._canonical.source_id, *(c.source_id for c in self._enrichment)]
+        return [s for s in ids if self._is_due(cve_id, s, view.sources.get(s))]
+
+    # --- writes (sync; called through asyncio.to_thread) --------------------------------------
+    def _upsert_source(
+        self,
+        conn: Any,
+        cve_id: str,
+        source_id: str,
+        url: str,
+        retrieved_at: datetime | None,
+        error: str | None,
+    ) -> None:
+        tbl = self._t["cve_source"]
+        values: dict[str, Any] = {
+            "cve_id": cve_id,
+            "source_id": source_id,
+            "source_url": url,
+            "status": "ok" if error is None else "error",
+            "error": error,
+        }
+        update: dict[str, Any] = {k: values[k] for k in ("source_url", "status", "error")}
+        if retrieved_at is not None:  # failures keep the previous successful retrieval time
+            values["retrieved_at"] = update["retrieved_at"] = to_utc_iso(retrieved_at)
+        conn.execute(
+            sqlite_insert(tbl)
+            .values(**values)
+            .on_conflict_do_update(index_elements=["cve_id", "source_id"], set_=update)
+        )
+
+    def _replace(
+        self, conn: Any, name: str, cve_id: str, rows: list[dict[str, Any]], **where: Any
+    ) -> None:
+        tbl = self._t[name]
+        cond = [tbl.c.cve_id == cve_id, *(tbl.c[k] == v for k, v in where.items())]
+        conn.execute(delete(tbl).where(*cond))
+        if rows:
+            conn.execute(insert(tbl), rows)
+
+    def _store_canonical(self, rec: CanonicalCve) -> None:
+        cve = self._t["cve"]
+        values = {
+            "description": rec.description,
+            "cna": rec.cna,
+            "published_at": _iso(rec.published_at),
+            "last_modified_at": _iso(rec.last_modified_at),
+            "state": rec.state,
+            "cached_at": to_utc_iso(rec.retrieved_at),
+        }
+        with self._engine.begin() as conn:
+            conn.execute(
+                sqlite_insert(cve)
+                .values(cve_id=rec.cve_id, **values)
+                .on_conflict_do_update(index_elements=["cve_id"], set_=values)
+            )
+            cid = rec.cve_id
+            self._replace(conn, "cve_metric", cid, _metric_rows(cid, rec.metrics), source="cna")
+            refs = [
+                {"cve_id": cid, "url": r.url, "tags": r.tags, "source": rec.source_id}
+                for r in rec.references
+            ]
+            self._replace(conn, "cve_reference", cid, refs)
+            self._replace(conn, "cve_cwe", cid, _cwe_rows(cid, rec.cwes, "cna"), source="cna")
+            self._upsert_source(conn, cid, rec.source_id, rec.source_url, rec.retrieved_at, None)
+
+    def _store_nvd(self, rec: NvdEnrichment) -> None:
+        cid = rec.cve_id
+        with self._engine.begin() as conn:
+            self._replace(conn, "cve_metric", cid, _metric_rows(cid, rec.metrics), source="nvd")
+            self._replace(conn, "cve_cwe", cid, _cwe_rows(cid, rec.cwes, "nvd"), source="nvd")
+            self._upsert_source(conn, cid, rec.source_id, rec.source_url, rec.retrieved_at, None)
+
+    def _record_failure(self, cve_id: str, source_id: str, url: str, error: str) -> None:
+        with self._engine.begin() as conn:
+            exists = conn.execute(
+                select(self._t["cve"].c.cve_id).where(self._t["cve"].c.cve_id == cve_id)
+            ).first()
+            if exists:  # cve_source rows need a parent cve row
+                self._upsert_source(conn, cve_id, source_id, url, None, error[:200])
+
+    # --- refresh (async) ----------------------------------------------------------------------
+    def _lock(self, cve_id: str) -> asyncio.Lock:
+        lock = self._locks.get(cve_id)
+        if lock is None:
+            lock = self._locks[cve_id] = asyncio.Lock()
+        return lock
+
+    async def refresh_canonical(self, cve_id: str) -> None:
+        """Raises CveNotFound, or CanonicalUnavailable when there is nothing cached to show."""
+        async with self._lock(cve_id):  # concurrent visitors share one upstream call
+            view = await asyncio.to_thread(self.view, cve_id)
+            if self._canonical.source_id not in await asyncio.to_thread(self.due, cve_id, view):
+                return
+            self._attempts[(cve_id, self._canonical.source_id)] = self._now()
+            try:
+                [rec] = await self._canonical.fetch(cve_id)
+            except CveNotFound:
+                raise
+            except UpstreamError as exc:
+                error = BUSY if isinstance(exc, SourceBusy) else str(exc)
+                await asyncio.to_thread(
+                    self._record_failure, cve_id, self._canonical.source_id,
+                    self._canonical.page_url(cve_id), error,
+                )  # fmt: skip
+                if view is None:
+                    raise CanonicalUnavailable(error) from exc
+                return
+            if not isinstance(rec, CanonicalCve):
+                raise TypeError(f"{self._canonical.source_id} returned {type(rec).__name__}")
+            await asyncio.to_thread(self._store_canonical, rec)
+
+    async def refresh_enrichment(self, cve_id: str, timeout: float | None = None) -> None:
+        """Refresh due non-canonical sources. The CVE must already be cached."""
+        async with self._lock(cve_id):
+            view = await asyncio.to_thread(self.view, cve_id)
+            if view is None:
+                return
+            due = set(await asyncio.to_thread(self.due, cve_id, view))
+            conns = [c for c in self._enrichment if c.source_id in due]
+            for c in conns:
+                self._attempts[(cve_id, c.source_id)] = self._now()
+            results = await fetch_sections(conns, cve_id, timeout or self._deadline_s)
+            for c in conns:
+                await asyncio.to_thread(self._apply, c, results[c.source_id], cve_id)
+
+    def _apply(self, conn: CveConnector, res: SectionResult, cve_id: str) -> None:
+        if res.status is SectionStatus.OK:
+            for rec in res.records:
+                if isinstance(rec, NvdEnrichment):
+                    self._store_nvd(rec)
+            return
+        error = BUSY if res.status is SectionStatus.BUSY else (res.error or "unavailable")
+        self._record_failure(cve_id, conn.source_id, conn.page_url(cve_id), error)
+
+    async def refresh(self, cve_id: str, *, enrichment: bool = True) -> None:
+        """Canonical first, then (optionally) the rest within the remaining 15 s deadline."""
+        started = time.monotonic()
+        await self.refresh_canonical(cve_id)
+        if enrichment:
+            await self.refresh_enrichment(
+                cve_id, max(1.0, self._deadline_s - (time.monotonic() - started))
+            )

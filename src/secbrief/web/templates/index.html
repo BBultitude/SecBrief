@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>CVE remediation lookup</h1>
+<p>Enter a CVE ID to see its severity, exploitation status and vendor-published remediation, with every fact linked to its source.</p>
+<form action="/lookup" method="get" role="search">
+  <label for="cve">CVE ID</label>
+  <div class="row">
+    <input id="cve" name="cve" type="text" required maxlength="40" autocomplete="off" spellcheck="false"
+           pattern="\s*[Cc][Vv][Ee]-\d{4}-\d{4,}\s*" title="Format: CVE-YYYY-NNNN, for example CVE-2021-44228"
+           placeholder="CVE-2021-44228">
+    <button type="submit">Look up</button>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,31 @@
+{# Source attribution + status line for one data source. `s` is a SourceInfo or none. #}
+{% macro source_note(s, label) %}
+<p class="source">
+  {% if s is none %}Source not queried.
+  {% elif s.status == 'ok' %}Source: <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a> · retrieved {{ s.retrieved_at|local_time }}
+  {% elif s.busy and s.stale %}Source busy — showing cached data from {{ s.retrieved_at|local_time }}. <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a>
+  {% elif s.busy %}Source busy — try again shortly. <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a>
+  {% elif s.stale %}Source unavailable — showing cached data from {{ s.retrieved_at|local_time }}. <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a>
+  {% else %}Source unavailable. <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a>
+  {% endif %}
+</p>
+{% endmacro %}
+
+{% macro scores(metrics) %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">CVSS</th><th scope="col">Score</th><th scope="col">Severity</th><th scope="col">Vector</th></tr></thead>
+  <tbody>
+  {% for m in metrics %}
+    <tr><td>v{{ m.version }}</td><td>{{ m.base_score if m.base_score is not none else "n/a" }}</td><td>{{ m.severity|capitalize if m.severity else "n/a" }}</td><td><code>{{ m.vector or "n/a" }}</code></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}
+
+{% macro cwe_list(cwes) %}
+<ul>
+  {% for w in cwes %}<li><a href="https://cwe.mitre.org/data/definitions/{{ w.cwe_id[4:] }}.html" rel="noopener noreferrer">{{ w.cwe_id }}</a></li>{% endfor %}
+</ul>
+{% endmacro %}

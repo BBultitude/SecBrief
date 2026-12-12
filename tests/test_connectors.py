@@ -197,3 +197,22 @@ async def test_build_client_uses_the_connectors_declared_hosts() -> None:
         await c.get("https://api.example.com/x")
         with pytest.raises(HostNotAllowed):
             await c.get("https://other.example.com/x")
+
+
+async def test_fetch_sections_isolates_unexpected_errors_and_enforces_deadline() -> None:
+    class Slow(_Fake):
+        async def fetch(self, cve_id: str) -> Sequence[Record]:
+            await asyncio.sleep(5)
+            return []
+
+    out = await fetch_sections(
+        [_Fake("ok"), _Fake("bug", RuntimeError("boom")), Slow("slow")],
+        "CVE-2024-0001",
+        timeout=0.2,
+    )
+    assert out["ok"].status is SectionStatus.OK
+    assert out["bug"].status is SectionStatus.UNAVAILABLE and out["bug"].error == "internal error"
+    assert (
+        out["slow"].status is SectionStatus.UNAVAILABLE and out["slow"].error == "deadline exceeded"
+    )
+    assert await fetch_sections([], "CVE-2024-0001") == {}

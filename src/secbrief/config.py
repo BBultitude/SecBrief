@@ -3,9 +3,10 @@
 import logging
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from ipaddress import IPv4Network, IPv6Network, ip_network
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 Network = IPv4Network | IPv6Network
 
@@ -31,6 +32,9 @@ class Settings:
     client_ip_header: str = ""
     trusted_proxies: tuple[Network, ...] = ()
     log_level: str = "INFO"
+    cve_cache_ttl_hours: int = 24
+    display_tz: str = "UTC"
+    nvd_api_key: str = field(default="", repr=False)  # secret: never logged or rendered
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -45,6 +49,11 @@ class Settings:
                     proxies.append(ip_network(item.strip(), strict=False))
                 except ValueError:
                     raise ValueError("SECBRIEF_TRUSTED_PROXIES must list IPs or CIDRs") from None
+        tz = env.get("SECBRIEF_DISPLAY_TZ", "UTC").strip() or "UTC"
+        try:
+            ZoneInfo(tz)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError("SECBRIEF_DISPLAY_TZ must be an IANA time zone name") from None
         return cls(
             data_dir=Path(env.get("SECBRIEF_DATA_DIR", "/data") or "/data"),
             rate_limit_per_min=_int(env, "SECBRIEF_RATE_LIMIT_PER_MIN", 60),
@@ -52,4 +61,7 @@ class Settings:
             client_ip_header=env.get("SECBRIEF_CLIENT_IP_HEADER", "").strip(),
             trusted_proxies=tuple(proxies),
             log_level=level,
+            cve_cache_ttl_hours=_int(env, "SECBRIEF_CVE_CACHE_TTL_HOURS", 24),
+            display_tz=tz,
+            nvd_api_key=env.get("SECBRIEF_NVD_API_KEY", "").strip(),
         )

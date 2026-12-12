@@ -185,7 +185,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | In progress |
+| Status | Complete |
 | Priority | High |
 
 **Description:** Build the common connector interface (`fetch(cve_id)` and `sync()`), normalised record types carrying `source_id`, `source_url` and `retrieved_at`, an outbound host allow-list, per-source global token buckets, per-source timeouts (10 s), the in-process scheduler with staggered jobs, run-on-start for overdue jobs, `sync_run` recording, and 30-day pruning of sync history.
@@ -201,7 +201,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Acceptance Criteria:**
 - [x] Connectors register their allowed hosts, and requests or redirects to other hosts are rejected.
 - [x] Global budgets are enforced per source, with NVD set to 5 requests/30 s without a key and 50 requests/30 s with one.
-- [ ] When a budget is exhausted, the lookup is served from cache with a "Source busy" status. *(framework half done; see notes)*
+- [x] When a budget is exhausted, the lookup is served from cache with a "Source busy" status.
 - [x] Every job writes a `sync_run` record. Overdue jobs run once on start-up.
 - [x] Jobs are staggered and never run concurrently for the same dataset.
 - [x] Unit tests cover the budget, timeout and allow-list behaviour.
@@ -213,7 +213,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - `scheduler/runner.py`: APScheduler 3.x `AsyncIOScheduler` (pinned `<4`, since 4.x has a different API). `Job(name, interval, func, dataset)`; every run writes a `sync_run` row (`running` → `ok` / `error`, with truncated error text); jobs overdue at start-up (no successful run within the interval) run once, staggered by `stagger_seconds` (default 30 s) per job index; jobs sharing a `dataset` are serialised with a lock and `max_instances=1` prevents same-job overlap; `running` rows left by a crash are closed as `interrupted` on start; a built-in daily `sync_run_prune` job deletes rows older than 30 days. Single worker is enforced by `__main__` (`workers=1`).
 - DB writes from jobs go through `asyncio.to_thread` so a busy SQLite writer cannot block the event loop; bulk connectors should do the same.
 - Verified: 40 tests passing (budget window and recovery, NVD limits, allow-list incl. http/lookalike/IP/userinfo URLs, redirect to other host, redirect loop, budget exhaustion makes no request, timeout, error sanitising, fan-out partial success, scheduler recording, overlap, stagger, run-on-start, crash recovery, pruning); ruff, mypy strict, Bandit clean.
-- **Open criterion:** "lookup is served from cache with a 'Source busy' status". The framework yields `SectionStatus.BUSY` when a budget is exhausted; the cache fallback itself belongs to the lookup service in TASK-007 and is verified there (TASK-007 criterion: stale/unavailable handling).
+- **Closed in TASK-007:** "lookup is served from cache with a 'Source busy' status". The framework yields `SectionStatus.BUSY` when a budget is exhausted; the cache fallback itself belongs to the lookup service in TASK-007 and is verified there (TASK-007 criterion: stale/unavailable handling).
+- Verified in TASK-007: `tests/test_lookup.py::test_busy_budget_after_success_shows_stale_busy` (budget exhausted after a prior success: no upstream call, cached NVD data kept, source marked busy+stale) and `tests/test_web_cve.py::test_stale_and_busy_messages` (page text "Source busy — showing cached data from …").
 
 ---
 
@@ -268,7 +269,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | High |
 
 **Description:** Implement the CVE.org (CVE Services API) and NVD API 2.0 connectors, the lookup service (validation → cache TTL → parallel fan-out → merge → persist), the `/cve/{id}` page with progressive HTMX section loading, `/api/v1/cve/{id}`, and the dashboard lookup box. Resolve Placeholder P-01 for both sources.
@@ -282,14 +283,28 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** NVD enrichment backlog. Mitigation: display the CNA score from CVE.org with a label showing which score is in use.
 
 **Acceptance Criteria:**
-- [ ] Invalid IDs return 400, and IDs not in the CVE List return 404 with a friendly page.
-- [ ] Cached results newer than `SECBRIEF_CVE_CACHE_TTL_HOURS` are served without upstream calls.
-- [ ] The page shows the description, CNA, dates, CVSS from both CNA and NVD (labelled), CWE and references, each with its source and retrieval time.
-- [ ] When an upstream fails, cached data is shown marked stale, or the section reads "Source unavailable".
-- [ ] `SECBRIEF_NVD_API_KEY` is used when set and never exposed.
-- [ ] P-01 is resolved for CVE.org and NVD: contracts confirmed, fixtures recorded, contract tests added.
+- [x] Invalid IDs return 400, and IDs not in the CVE List return 404 with a friendly page.
+- [x] Cached results newer than `SECBRIEF_CVE_CACHE_TTL_HOURS` are served without upstream calls.
+- [x] The page shows the description, CNA, dates, CVSS from both CNA and NVD (labelled), CWE and references, each with its source and retrieval time.
+- [x] When an upstream fails, cached data is shown marked stale, or the section reads "Source unavailable".
+- [x] `SECBRIEF_NVD_API_KEY` is used when set and never exposed.
+- [x] P-01 is resolved for CVE.org and NVD: contracts confirmed, fixtures recorded, contract tests added.
 
 **Implementation Notes:**
+- **Schema gap (Handoff §9) and resolution:** Design-v1 §8 cannot store per-source retrieval time/status for CVE-level data or CWE ids. Raised with the user, who chose additive tables: migration `0002` adds `cve_source(cve_id, source_id, source_url, retrieved_at, status, error)` (retrieved_at = last *successful* retrieval, status/error = latest attempt, so a failed refresh leaves data visibly stale) and `cve_cwe(cve_id, cwe_id, source)`. Existing tables are unchanged. **Deviation from Design-v1 to be ratified in Design-v2.** Later connectors reuse `cve_source` for their section status.
+- **P-01 resolved for CVE.org and NVD** (live, 2026-12-12; no API key needed for either):
+  - CVE.org: `GET https://cveawg.mitre.org/api/cve/{id}` returns CVE JSON 5.x (`cveMetadata`, `containers.cna`). Unknown ID: HTTP 404 `{"error":"CVE_RECORD_DNE"}`. State `REJECTED` carries `rejectedReasons` instead of descriptions; any other state (e.g. `RESERVED`) is treated as not in the CVE List. CNA CVSS lives in `containers.cna.metrics[].cvssV{4_0,3_1,3_0}`; ADP (e.g. CISA) scores are deliberately not shown as CNA scores. The site `services.cve.org` is not the API (and did not resolve from the sandbox).
+  - NVD: `GET https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={id}`, optional `apiKey` header. Unknown ID returns **200 with an empty `vulnerabilities` list** (handled as "no record", not an error). Metric entries have `type` Primary (NVD's own analysis) or Secondary (CNA/third parties); only Primary is labelled NVD, since CNA scores already come from CVE.org. Records "Awaiting Analysis" carry only Secondary scores, which is the enrichment-backlog case shown with an explanatory message and the CNA score. CVSS v2 is not displayed (design lists 3.1/4.0; 3.0 is also kept for older CVEs). CWE ids matching `CWE-<n>` only (NVD-CWE-Other/noinfo are skipped).
+  - Fixtures: real recorded responses in `tests/fixtures/` (Log4Shell, an Awaiting-Analysis CVE, a rejected CVE, a nonexistent ID; see its README). Live contract tests in `tests/contract/` (marker `contract`, weekly job) passed against the real services when written.
+- **Lookup strategy** (`services/lookup.py`): CVE.org first (decides 404 and stops garbage IDs spending NVD's 5 requests/30 s), then the remaining sources concurrently within the remaining share of a 15 s total deadline (Design-v1 §4.2). Per-source freshness uses the 24 h TTL (`SECBRIEF_CVE_CACHE_TTL_HOURS`); a source that just failed is not retried for 5 minutes (in-memory back-off); concurrent visitors for one CVE share a single upstream call (per-CVE lock); a connector bug is isolated to its own section. `cve_source.error` holds `busy` when a budget was exhausted.
+- **Pages:** `/` (lookup box, accessible label, HTML pattern hint) → `/lookup?cve=` (normalises, 303 to `/cve/{ID}`, 400 with guidance if invalid); `/cve/{id}` renders CVE.org data immediately and loads the NVD block through HTMX (`/cve/{id}/section/nvd`); `?wait=1` renders everything server-side (also the no-JavaScript fallback link). The section endpoint refuses to query NVD for CVEs that are not already cached. Every section states its source, link and retrieval time (CNA score, CWE and references cite CVE.org; NVD block cites NVD). Vendor text is escaped; non-http(s) reference URLs are shown as text, not links. Times display in `SECBRIEF_DISPLAY_TZ`.
+- **API:** `/api/v1/cve/{id}` returns the normalised record plus `stale` and per-source `source_status` (`ok` / `stale` / `busy` / `unavailable`, with source URL and retrieval time); errors use the §12.3 formats (400/404/429/503).
+- **Rate limiting:** `enforce_lookup_miss` is called only when a request will trigger upstream calls, so cached page views do not count against `SECBRIEF_LOOKUP_MISS_LIMIT_PER_MIN`; the HTMX section request is not counted a second time (it is still subject to the per-IP request limit and the NVD budget).
+- **Hardening added:** htmx config now also sets `allowEval:false` and `allowScriptTags:false`; connectors refuse non-canonical IDs before building any URL; NVD key is a header only, hidden from `Settings.__repr__`, redacted from logs, and tested absent from every response.
+- **Settings added:** `SECBRIEF_CVE_CACHE_TTL_HOURS`, `SECBRIEF_DISPLAY_TZ` (validated IANA name), `SECBRIEF_NVD_API_KEY`.
+- **Verified:** 140 tests passing (parsers on real fixtures, connectors, lookup service incl. TTL/stale/busy/back-off/coalescing/deadline, web routes, API), ruff, mypy strict, Bandit, pip-audit clean.
+- **UI testing (real browser, Playwright against the container using live CVE.org and NVD):** dashboard form with a messy input (`  cve-2021-44228 `) redirected to the canonical URL; CVE page rendered, then HTMX fetched `/section/nvd` and swapped in the NVD score (10.0 Critical, CWE-917) with the placeholder gone; live Awaiting-Analysis CVE showed the CNA score (4.3) plus the NVD backlog message; unknown CVE gave a friendly 404 with correct landmarks; invalid ID gave a 400 with format guidance; `?wait=1` made no HTMX request; zero console errors or warnings (no CSP violations) on the CVE pages; at 360 px no horizontal overflow (long URLs wrap, vector wraps inside the scrollable table; screenshot reviewed). UI testing found that the CNA score, CWE and References sections lacked their own source/retrieval line (criterion requires it); fixed and re-verified in the browser (each section now shows its source), with a regression test.
+- Not done here: the watchlist star on the CVE page (TASK-017), KEV/EPSS, EOL and remediation sections (TASK-008, 009, 010+), and the page footer/About attribution (TASK-018).
 
 ---
 

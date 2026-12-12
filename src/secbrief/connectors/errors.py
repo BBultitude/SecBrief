@@ -8,3 +8,7 @@ class HostNotAllowed(UpstreamError):
 
 class SourceBusy(UpstreamError):
     """The source's global request budget is exhausted; serve cached data instead."""
+
+
+class CveNotFound(Exception):
+    """The CVE is not in the CVE List. An expected answer, not an upstream failure."""
