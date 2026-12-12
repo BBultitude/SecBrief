@@ -5,13 +5,28 @@
 {# vendor text sources: label shown in headings, and whether the text is plain (not HTML) #}
 {% set vendors = (("msrc", "Microsoft", false), ("redhat", "Red Hat", true)) %}
 {% macro lc_link(p) %}{% if p.source_url.startswith("https://") %}<a href="{{ p.source_url }}" rel="noopener noreferrer">Lifecycle source</a>{% else %}Lifecycle source unavailable{% endif %}{% endmacro %}
+{# source ids behind each platform family, and the page label of each source #}
+{% set family_sources = {"windows": ["msrc"], "debian": ["debian", "ubuntu"], "redhat": ["redhat"], "suse": ["suse"], "photon": ["photon"], "alpine": ["alpine"], "amazon": ["amazon"]} %}
+{% set source_labels = {"msrc": "Microsoft MSRC"} %}
+{% for sid, label, products in distro %}{% set _ = source_labels.update({sid: label}) %}{% endfor %}
+{% set known = FAMILY_ORDER|list %}
+{% set other = v.platforms|rejectattr("family", "in", known)|list %}
 <section id="platforms" aria-labelledby="platforms-h">
   <h2 id="platforms-h">Affected platforms and remediation</h2>
-  {% if v.platforms %}
+  {% for fam in known + (["other"] if other else []) %}
+  {% set rows = other if fam == "other" else v.platforms|selectattr("family", "equalto", fam)|list %}
+  {% set sids = [] if fam == "other" else family_sources[fam] %}
+  {% set queried = sids|select("in", v.sources)|list %}
+  {% if rows or queried %}
+  <div class="platform-family">
+  <h3>{{ "Other platforms" if fam == "other" else FAMILY_LABELS[fam] }}</h3>
+  {% if rows %}
   <ul class="platforms">
-  {% for p in v.platforms %}
+  {% for p in rows %}
+    {% set dn = display_name(p.family, p.product, p.release) %}
     <li>
-      <strong>{{ p.product }} {{ p.release }}</strong> <span class="status">({{ p.status|replace("_", " ") }})</span>
+      <strong>{{ dn }}</strong> <span class="status">({{ p.status|replace("_", " ") }})</span>
+      {% if dn != (p.product ~ " " ~ p.release).strip() %}<p class="source">Release identifier: {{ p.release }}</p>{% endif %}
       {% if p.vendor_products %}<p class="source">{{ "Vendor product names" if p.family == "windows" else "Packages" }}: {{ p.vendor_products|join("; ") }}</p>{% endif %}
       {% if p.remediations %}
       <ul class="kbs">
@@ -41,19 +56,29 @@
       {% if p.has_lifecycle and p.lifecycle_release != p.release and p.lifecycle_release.endswith("-e") %}
       <p class="source">Lifecycle dates are for the Enterprise/Education edition; Home/Pro support may have ended earlier.</p>
       {% endif %}
-      {% if p.product == "Raspberry Pi OS" %}<p class="source">{{ RASPBERRY_PI_TEXT }}</p>{% endif %}
-      {% if p.is_appliance_base %}<p class="notice appliance">{{ APPLIANCE_TEXT }}</p>{% endif %}
     </li>
   {% endfor %}
   </ul>
   {% endif %}
-  {% if ms and ms.status == "ok" and not v.platforms|selectattr("family", "equalto", "windows")|list %}
+  {# family-level notes: shown once per family, not per row #}
+  {% if rows|selectattr("product", "equalto", "Raspberry Pi OS")|list %}<p class="source">{{ RASPBERRY_PI_TEXT }}</p>{% endif %}
+  {% if rows|selectattr("is_appliance_base")|list %}<p class="notice appliance">{{ APPLIANCE_TEXT }}</p>{% endif %}
+  {% if rows|selectattr("product", "equalto", "Red Hat Enterprise Linux")|list %}<p class="source">{{ RHEL_STREAMS_TEXT }}</p>{% endif %}
+  {% if fam == "suse" and rows %}<p class="source">{{ SUSE_SCOPE_TEXT }}</p>{% endif %}
+  {% if fam == "alpine" and rows %}<p class="source">{{ ALPINE_NOTE_TEXT }}</p>{% endif %}
+  {% if fam == "amazon" and rows %}<p class="source">{{ AMAZON_NOTE_TEXT }}</p>{% endif %}
+  {# empty states: a source that answered but has nothing for this family #}
+  {% if fam == "windows" and ms and ms.status == "ok" and not rows %}
   <p>Microsoft's Security Update Guide lists no Windows products for this CVE.</p>
   {% endif %}
-  {% for sid, label, products in distro %}
+  {% for sid, label, products in distro if sid in sids %}
   {% set src = v.sources.get(sid) %}
-  {% if src and src.status == "ok" and not v.platforms|selectattr("product", "in", products)|list %}
+  {% if src and src.status == "ok" and not rows|selectattr("product", "in", products)|list %}
   <p>{{ label }} has no entry for this CVE.</p>
+  {% endif %}
+  {% endfor %}
+  {% for sid in sids if v.sources.get(sid) %}{{ source_note(v.sources.get(sid), source_labels[sid]) }}{% endfor %}
+  </div>
   {% endif %}
   {% endfor %}
   {% for sid, vendor, plain in vendors %}
@@ -65,10 +90,4 @@
     {% endif %}
   {% endfor %}
   {% endfor %}
-  {% if v.platforms|selectattr("product", "equalto", "Red Hat Enterprise Linux")|list %}<p class="source">{{ RHEL_STREAMS_TEXT }}</p>{% endif %}
-  {% if v.platforms|selectattr("family", "equalto", "suse")|list %}<p class="source">{{ SUSE_SCOPE_TEXT }}</p>{% endif %}
-  {% if v.platforms|selectattr("family", "equalto", "alpine")|list %}<p class="source">{{ ALPINE_NOTE_TEXT }}</p>{% endif %}
-  {% if v.platforms|selectattr("family", "equalto", "amazon")|list %}<p class="source">{{ AMAZON_NOTE_TEXT }}</p>{% endif %}
-  {{ source_note(ms, "Microsoft MSRC") }}
-  {% for sid, label, products in distro %}{% if v.sources.get(sid) %}{{ source_note(v.sources.get(sid), label) }}{% endif %}{% endfor %}
 </section>

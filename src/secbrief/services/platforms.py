@@ -208,3 +208,45 @@ def windows_platform(name: str) -> tuple[str, str]:
 
 def is_appliance_base(family: str) -> bool:
     return family in APPLIANCE_BASE_FAMILIES
+
+
+FAMILY_ORDER = ("windows", "debian", "redhat", "suse", "photon", "alpine", "amazon")
+FAMILY_LABELS = {
+    "windows": "Windows",
+    "debian": "Debian family",
+    "redhat": "Red Hat family",
+    "suse": "SUSE",
+    "photon": "Photon OS",
+    "alpine": "Alpine Linux",
+    "amazon": "Amazon Linux",
+}
+_DEBIAN_CODENAMES = {v: k for k, v in DEBIAN_RELEASES.items()}
+_WIN_CLIENT_REL = re.compile(r"^(10|11)-(\d{4}|\d{2}h[12])$")
+_WIN_OLD_REL = re.compile(r"^(\d(?:\.\d)?)(?:-sp(\d))?$")
+_WIN_SERVER_REL = re.compile(r"^(\d{4}|\d{2}h[12])(-r2)?(?:-sp(\d))?(-sac|-ac)?$")
+_SUSE_REL = re.compile(r"^(\d+)\.(\d+)( LTSS)?$")
+_CHANNEL = {"-sac": " (Semi-Annual Channel)", "-ac": " (Annual Channel)"}
+
+
+def display_name(family: str, product: str, release: str) -> str:
+    """Friendly label for a platform. Unmapped releases fall back to the raw 'product release'
+    (the raw name is always shown too), so a mapping gap can never hide or rename a platform."""
+    raw = f"{product} {release}".strip()
+    if not release:
+        return raw
+    if (family, product) == ("windows", "Windows"):
+        if m := _WIN_CLIENT_REL.match(release):
+            return f"Windows {m[1]} {m[2].upper()}"
+        if m := _WIN_OLD_REL.match(release):
+            return f"Windows {m[1]}" + (f" SP{m[2]}" if m[2] else "")
+    elif (family, product) == ("windows", "Windows Server"):
+        if m := _WIN_SERVER_REL.match(release):
+            return (
+                f"Windows Server {m[1].upper()}" + (" R2" if m[2] else "")
+                + (f" SP{m[3]}" if m[3] else "") + _CHANNEL.get(m[4] or "", "")
+            )  # fmt: skip
+    elif product == "SUSE Linux Enterprise Server" and (m := _SUSE_REL.match(release)):
+        return f"{product} {m[1]}" + (f" SP{m[2]}" if m[2] != "0" else "") + (m[3] or "")
+    elif product in ("Debian", "Raspberry Pi OS") and release in _DEBIAN_CODENAMES:
+        return f"{raw} ({_DEBIAN_CODENAMES[release]})"
+    return raw

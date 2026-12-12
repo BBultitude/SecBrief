@@ -40,9 +40,12 @@ from secbrief.services.platforms import (
     AMAZON_NOTE_TEXT,
     APPLIANCE_TEXT,
     EOL_TEXT,
+    FAMILY_LABELS,
+    FAMILY_ORDER,
     RASPBERRY_PI_TEXT,
     RHEL_STREAMS_TEXT,
     SUSE_SCOPE_TEXT,
+    display_name,
 )
 from secbrief.storage.alpine import AlpineStore
 from secbrief.storage.amazon import AmazonStore
@@ -163,6 +166,9 @@ def create_app(
     templates.env.filters["vendor_html"] = vendor_html
     templates.env.globals.update(
         EOL_TEXT=EOL_TEXT,
+        FAMILY_ORDER=FAMILY_ORDER,
+        FAMILY_LABELS=FAMILY_LABELS,
+        display_name=display_name,
         APPLIANCE_TEXT=APPLIANCE_TEXT,
         RASPBERRY_PI_TEXT=RASPBERRY_PI_TEXT,
         RHEL_STREAMS_TEXT=RHEL_STREAMS_TEXT,

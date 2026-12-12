@@ -696,7 +696,7 @@ def test_page_shows_the_four_families_with_notes_links_and_lifecycle(
     html = client.get(f"/cve/{SSH}?wait=1").text
     sec = section(html)
     assert (
-        "SUSE Linux Enterprise Server 15.6 (fixed)" in sec
+        "SUSE Linux Enterprise Server 15 SP6 (fixed)" in sec
         and "openSUSE Leap 15.5 (not affected)" in sec
     )
     assert "fixed in version 9.6p1-150600.6.3.1" in sec and SUSE_SCOPE_TEXT in sec
@@ -727,7 +727,7 @@ def test_page_shows_the_four_families_with_notes_links_and_lifecycle(
 def test_unsynced_mirrors_only_mark_their_own_source_unavailable(client: TestClient) -> None:
     r = client.get(f"/cve/{SSH}?wait=1")
     sec = section(r.text)
-    assert r.status_code == 200 and "SUSE Linux Enterprise Server 15.6 (fixed)" in sec
+    assert r.status_code == 200 and "SUSE Linux Enterprise Server 15 SP6 (fixed)" in sec
     # the Alpine, Amazon and (not synced in this test either) Debian mirrors are unavailable
     assert sec.count("Source unavailable") == 3
 

@@ -411,7 +411,9 @@ def test_page_shows_package_fixes_notes_and_eol(client: TestClient) -> None:
         in client.get(f"/cve/{LOG4J}").text
     )
     assert "Ubuntu 20.04" in sec and "2.15.0-0.20.04.1" in sec and "Ubuntu Pro / ESM" in sec
-    assert RASPBERRY_PI_TEXT in sec and sec.count(RASPBERRY_PI_TEXT) == 3  # bookworm, trixie, forky
+    assert (
+        RASPBERRY_PI_TEXT in sec and sec.count(RASPBERRY_PI_TEXT) == 1
+    )  # once per family, not per release
     assert APPLIANCE_TEXT in sec
     assert EOL_TEXT in sec  # Ubuntu 16.04 is past end of standard support
     assert "Debian Security Tracker" in sec and "Ubuntu Security" in sec  # source lines

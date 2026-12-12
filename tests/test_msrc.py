@@ -215,7 +215,7 @@ def test_page_lists_kbs_vendor_names_and_vendor_text(client: TestClient, up: Ups
     seed_lifecycle(client)
     html = client.get(f"/cve/{WIN}?wait=1").text
     sec = platforms_text(html)
-    assert "Windows 11-24h2" in sec and "(affected)" in sec
+    assert "Windows 11 24H2" in sec and "(affected)" in sec
     assert "KB5041571" in sec and "fixed in build 10.0.26100.1457" in sec
     assert 'href="https://support.microsoft.com/help/5041571"' in html
     assert "Windows 11 Version 24H2 for x64-based Systems" in sec  # raw name next to the platform

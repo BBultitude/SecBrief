@@ -11,7 +11,13 @@ from sqlalchemy import Engine, text
 
 from secbrief.config import Settings
 from secbrief.connectors.lifecycle import OverridesError, parse_product
-from secbrief.services.platforms import APPLIANCE_TEXT, EOL_TEXT
+from secbrief.services.platforms import (
+    APPLIANCE_TEXT,
+    EOL_TEXT,
+    FAMILY_LABELS,
+    FAMILY_ORDER,
+    RASPBERRY_PI_TEXT,
+)
 from secbrief.storage.lifecycle import LifecycleStore
 from secbrief.web.app import create_app
 
@@ -165,3 +171,58 @@ def test_a_tampered_source_url_is_never_rendered_as_a_link(client: TestClient) -
         )
     html = client.get(f"/cve/{LOG4J}").text
     assert 'href="javascript:' not in html and html.count("Lifecycle source unavailable") == 2
+
+
+# --- grouping by family and friendly names (TASK-025) ----------------------------------------------------------
+def test_platforms_are_grouped_by_family_in_a_fixed_order(client: TestClient) -> None:
+    seed(client, ("photon", "Photon OS", "4.0", "affected"), ("debian", "Debian", "12", "affected"),
+         ("windows", "Windows Server", "2022", "affected"))  # fmt: skip
+    sec = section(client.get(f"/cve/{LOG4J}?wait=1").text)
+    heads = re.findall(r'class="platform-family">\s*<h3>([^<]+)</h3>', sec)
+    ordered = [FAMILY_LABELS[f] for f in FAMILY_ORDER]
+    assert heads == [h for h in ordered if h in heads]  # fixed order, whatever the seed order
+    assert {"Windows", "Debian family", "Photon OS"} <= set(heads)
+    assert sec.index("Windows Server 2022") < sec.index("Debian 12") < sec.index("Photon OS 4.0")
+
+
+def test_family_notes_appear_once_per_family_not_per_row(client: TestClient) -> None:
+    seed(client, ("debian", "Debian", "12", "affected"), ("debian", "Debian", "13", "affected"),
+         ("debian", "Ubuntu", "24.04", "affected"), ("debian", "Raspberry Pi OS", "12", "affected"),
+         ("debian", "Raspberry Pi OS", "13", "affected"), ("photon", "Photon OS", "4.0", "affected"),
+         ("photon", "Photon OS", "5.0", "affected"))  # fmt: skip
+    sec = section(client.get(f"/cve/{LOG4J}?wait=1").text)
+    assert sec.count(APPLIANCE_TEXT) == 2  # one for the Debian family, one for Photon OS
+    assert sec.count(RASPBERRY_PI_TEXT) == 1
+    debian_group = sec.split("<h3>Debian family</h3>")[1].split("<h3>Photon OS</h3>")[0]
+    assert debian_group.count(APPLIANCE_TEXT) == 1 and "Ubuntu 24.04" in debian_group
+
+
+def test_friendly_name_is_shown_with_the_raw_release_identifier(client: TestClient) -> None:
+    seed(client, ("windows", "Windows Server", "2008-r2-sp1", "affected"),
+         ("debian", "Debian", "12", "affected"))  # fmt: skip
+    sec = section(client.get(f"/cve/{LOG4J}?wait=1").text)
+    win = sec.split("Windows Server 2008 R2 SP1")[1].split("</li>")[0]
+    assert "Release identifier: 2008-r2-sp1" in win
+    assert "Debian 12 (bookworm)" in sec and "Release identifier: 12" in sec
+
+
+def test_eol_banner_and_neutral_line_are_unchanged_inside_groups(client: TestClient) -> None:
+    seed(client, ("windows", "Windows Server", "2008-r2-sp1", "affected"),
+         ("windows", "Windows Server", "2008-sp2", "not_affected"))  # fmt: skip
+    sec = section(client.get(f"/cve/{LOG4J}?wait=1").text)
+    affected = sec.split("Windows Server 2008 R2 SP1")[1].split("</li>")[0]
+    neutral = sec.split("Windows Server 2008 SP2")[1].split("</li>")[0]
+    assert EOL_TEXT in affected and "End of life." in affected
+    assert "this CVE does not affect it" in neutral and EOL_TEXT not in neutral
+
+
+def test_wait_and_htmx_section_render_the_same_platforms(client: TestClient) -> None:
+    seed(client, ("windows", "Windows Server", "2022", "affected"),
+         ("debian", "Debian", "12", "affected"), ("photon", "Photon OS", "4.0", "affected"))  # fmt: skip
+    full = client.get(f"/cve/{LOG4J}?wait=1").text
+    partial = client.get(f"/cve/{LOG4J}/section/platforms").text
+
+    def norm(h: str) -> str:
+        return re.sub(r"\s+", " ", h.split('<section id="platforms"')[1].split("</section>")[0])
+
+    assert norm(full) == norm(partial) and "platform-family" in norm(partial)
