@@ -18,7 +18,9 @@ from secbrief.web.app import create_app
 
 @pytest.fixture
 def up() -> Upstream:
-    return Upstream()
+    u = Upstream()
+    u.ubuntu_status = 404  # these tests seed their own platforms; keep Ubuntu's real data out
+    return u
 
 
 @pytest.fixture

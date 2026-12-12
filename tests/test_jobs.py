@@ -9,6 +9,7 @@ from sqlalchemy import Engine, text
 
 import secbrief.services.jobs as jobs
 from secbrief.connectors.cveorg import CveOrgConnector
+from secbrief.connectors.debian import DebianTrackerConnector
 from secbrief.connectors.epss import EpssBulkConnector
 from secbrief.connectors.kev import KevConnector
 from secbrief.connectors.lifecycle import LifecycleConnector
@@ -18,6 +19,7 @@ from secbrief.services.jobs import prefetch_new_kev, register_jobs
 from secbrief.services.lookup import LookupService
 from secbrief.storage.datasets import Datasets
 from secbrief.storage.db import open_db
+from secbrief.storage.debian import DebianStore
 from secbrief.storage.lifecycle import LifecycleStore
 
 TODAY = datetime.now(UTC).date()
@@ -100,6 +102,9 @@ async def test_scheduled_jobs_end_to_end(engine: Engine, up: Upstream) -> None:
             LifecycleStore(engine),
             Path("/nonexistent"),
         ),
+        DebianTrackerConnector(
+            DebianTrackerConnector.build_client(transport=t), DebianStore(engine)
+        ),
         ds,
         lookup,
         30,
@@ -145,6 +150,9 @@ async def test_failing_job_is_recorded_not_raised(engine: Engine, up: Upstream) 
             LifecycleStore(engine),
             Path("/nonexistent"),
         ),
+        DebianTrackerConnector(
+            DebianTrackerConnector.build_client(transport=t), DebianStore(engine)
+        ),
         ds,
         lookup_for(engine, up),
         30,
@@ -169,6 +177,9 @@ def test_job_schedule_matches_the_design(engine: Engine, up: Upstream) -> None:
             LifecycleConnector.build_client(transport=t),
             LifecycleStore(engine),
             Path("/nonexistent"),
+        ),
+        DebianTrackerConnector(
+            DebianTrackerConnector.build_client(transport=t), DebianStore(engine)
         ),
         ds,
         lookup_for(engine, up),

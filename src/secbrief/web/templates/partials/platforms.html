@@ -1,5 +1,7 @@
 {% from "_macros.html" import source_note with context %}
 {% set ms = v.sources.get("msrc") %}
+{# platform.product values each distro source is responsible for, and its page label #}
+{% set distro = (("debian", "Debian Security Tracker", ("Debian", "Raspberry Pi OS")), ("ubuntu", "Ubuntu Security", ("Ubuntu",))) %}
 {% macro lc_link(p) %}{% if p.source_url.startswith("https://") %}<a href="{{ p.source_url }}" rel="noopener noreferrer">Lifecycle source</a>{% else %}Lifecycle source unavailable{% endif %}{% endmacro %}
 <section id="platforms" aria-labelledby="platforms-h">
   <h2 id="platforms-h">Affected platforms and remediation</h2>
@@ -8,15 +10,21 @@
   {% for p in v.platforms %}
     <li>
       <strong>{{ p.product }} {{ p.release }}</strong> <span class="status">({{ p.status|replace("_", " ") }})</span>
-      {% if p.vendor_products %}<p class="source">Vendor product names: {{ p.vendor_products|join("; ") }}</p>{% endif %}
+      {% if p.vendor_products %}<p class="source">{{ "Vendor product names" if p.family == "windows" else "Packages" }}: {{ p.vendor_products|join("; ") }}</p>{% endif %}
       {% if p.remediations %}
       <ul class="kbs">
         {% for r in p.remediations %}
-        <li>{% if r.source_url.startswith("https://") %}<a href="{{ r.source_url }}" rel="noopener noreferrer">{{ "KB" ~ r.kb_number if r.kb_number and r.kb_number.isdigit() else r.kb_number }}</a>{% else %}{{ r.kb_number }}{% endif %}{% if r.fixed_version %} · fixed in build {{ r.fixed_version }}{% endif %}{% if r.text %} · {{ r.text }}{% endif %}</li>
+        {% set safe = r.source_url.startswith("https://") %}
+        {% if r.type == "kb" %}
+        <li>{% if safe %}<a href="{{ r.source_url }}" rel="noopener noreferrer">{{ "KB" ~ r.kb_number if r.kb_number and r.kb_number.isdigit() else r.kb_number }}</a>{% else %}{{ r.kb_number }}{% endif %}{% if r.fixed_version %} · fixed in build {{ r.fixed_version }}{% endif %}{% if r.text %} · {{ r.text }}{% endif %}</li>
+        {% else %}
+        <li>{% if r.text %}{{ r.text }}{% endif %}{% if r.fixed_version %} · fixed in version {% if safe %}<a href="{{ r.source_url }}" rel="noopener noreferrer">{{ r.fixed_version }}</a>{% else %}{{ r.fixed_version }}{% endif %}{% endif %}</li>
+        {% endif %}
         {% endfor %}
       </ul>
-      {% elif ms and ms.status == "ok" and p.family == "windows" %}
-      <p>No vendor remediation published (as of {{ ms.retrieved_at|local_time }}).</p>
+      {% elif p.status in ("affected", "will_not_fix", "under_investigation") %}
+      {% set src = ms if p.family == "windows" else v.sources.get("ubuntu" if p.product == "Ubuntu" else "debian") %}
+      {% if src and src.status == "ok" %}<p>No vendor remediation published (as of {{ src.retrieved_at|local_time }}).</p>{% endif %}
       {% endif %}
       {% if p.is_eol and p.status == "not_affected" %}
       {# The upgrade advice only applies to a CVE that actually affects the platform. #}
@@ -31,13 +39,21 @@
       {% if p.has_lifecycle and p.lifecycle_release != p.release and p.lifecycle_release.endswith("-e") %}
       <p class="source">Lifecycle dates are for the Enterprise/Education edition; Home/Pro support may have ended earlier.</p>
       {% endif %}
+      {% if p.product == "Raspberry Pi OS" %}<p class="source">{{ RASPBERRY_PI_TEXT }}</p>{% endif %}
       {% if p.is_appliance_base %}<p class="notice appliance">{{ APPLIANCE_TEXT }}</p>{% endif %}
     </li>
   {% endfor %}
   </ul>
-  {% elif ms and ms.status == "ok" %}
+  {% endif %}
+  {% if ms and ms.status == "ok" and not v.platforms|selectattr("family", "equalto", "windows")|list %}
   <p>Microsoft's Security Update Guide lists no Windows products for this CVE.</p>
   {% endif %}
+  {% for sid, label, products in distro %}
+  {% set src = v.sources.get(sid) %}
+  {% if src and src.status == "ok" and not v.platforms|selectattr("product", "in", products)|list %}
+  <p>{{ label }} has no entry for this CVE.</p>
+  {% endif %}
+  {% endfor %}
   {% for kind, title in (("exploitability", "Microsoft exploitability assessment"), ("mitigation", "Mitigations (Microsoft)"), ("workaround", "Workarounds (Microsoft)"), ("faq", "FAQ (Microsoft)")) %}
     {% set items = v.advisories|selectattr("kind", "equalto", kind)|list %}
     {% if items %}
@@ -46,4 +62,5 @@
     {% endif %}
   {% endfor %}
   {{ source_note(ms, "Microsoft MSRC") }}
+  {% for sid, label, products in distro %}{% if v.sources.get(sid) %}{{ source_note(v.sources.get(sid), label) }}{% endif %}{% endfor %}
 </section>

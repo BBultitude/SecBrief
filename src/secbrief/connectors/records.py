@@ -71,3 +71,31 @@ class MsrcAdvisory(Record):
     found: bool  # False: MSRC has no entry for this CVE (not an error)
     advisories: tuple[Advisory, ...]
     products: tuple[VendorProduct, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class Remediation:
+    kind: str  # 'package_fix' ...
+    text: str | None
+    fixed_version: str | None
+    url: str  # vendor page for this fix (https)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Finding:
+    """One package's status on one release (a platform can have several findings)."""
+
+    product: str  # canonical platform.product, e.g. "Debian"
+    release: str  # endoflife.date release name, e.g. "12"
+    status: str  # affected|fixed|not_affected|under_investigation|will_not_fix|unknown
+    vendor_product: str  # e.g. "openssh: fixed in 1:9.2p1-2+deb12u3"
+    remediations: tuple[Remediation, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class PlatformFindings(Record):
+    cve_id: str
+    family: str  # platform.family
+    owned_products: frozenset[str]  # platform.product values this source is responsible for
+    found: bool  # False: the source has no entry for this CVE (not an error)
+    findings: tuple[Finding, ...]

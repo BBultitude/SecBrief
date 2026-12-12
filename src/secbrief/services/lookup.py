@@ -20,6 +20,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from secbrief.connectors.base import (
     CveConnector,
+    Record,
     SectionResult,
     SectionStatus,
     fetch_sections,
@@ -28,9 +29,11 @@ from secbrief.connectors.epss import EpssScore
 from secbrief.connectors.errors import CveNotFound, SourceBusy, UpstreamError
 from secbrief.connectors.records import (
     CanonicalCve,
+    Finding,
     Metric,
     MsrcAdvisory,
     NvdEnrichment,
+    PlatformFindings,
     VendorProduct,
 )
 from secbrief.services.platforms import windows_platform
@@ -43,6 +46,15 @@ log = logging.getLogger("secbrief.lookup")
 
 BUSY = "busy"  # stored in cve_source.error when the source's request budget was exhausted
 RETRY_AFTER = timedelta(minutes=5)  # back-off before retrying a source that just failed
+# Platform status precedence when a release has several packages: worst news first.
+_STATUS_ORDER = [
+    "affected",
+    "under_investigation",
+    "will_not_fix",
+    "unknown",
+    "fixed",
+    "not_affected",
+]
 UNCACHED_DEADLINE_S = 15.0  # Design-v1 §4.2: uncached lookup worst case
 
 
@@ -298,7 +310,7 @@ class LookupService:
             self._upsert_source(conn, cid, rec.source_id, rec.source_url, rec.retrieved_at, None)
 
     def _store_msrc(self, rec: MsrcAdvisory) -> None:
-        cid, sid, t = rec.cve_id, rec.source_id, self._t
+        cid, sid = rec.cve_id, rec.source_id
         by_platform: dict[int, list[VendorProduct]] = {}
         for p in rec.products:  # platform rows are created first: ensure_platform has its own txn
             pid = self._lifecycle.ensure_platform("windows", *windows_platform(p.name))
@@ -333,10 +345,31 @@ class LookupService:
             {"cve_id": cid, "source_id": sid, "kind": a.kind, "ordinal": i, "text": a.text}
             for i, a in enumerate(rec.advisories)
         ]
-        plat, ap = t["platform"], t["affected_platform"]
+        self._write_platform_data(
+            rec, "windows", None, dict.fromkeys(by_platform, "affected"),
+            remediations, vendor_names, adv_rows,
+        )  # fmt: skip
+
+    def _write_platform_data(
+        self,
+        rec: Record,
+        family: str,
+        owned: frozenset[str] | None,
+        statuses: dict[int, str],
+        remediations: list[dict[str, Any]],
+        vendor_names: list[dict[str, Any]],
+        adv_rows: list[dict[str, Any]],
+    ) -> None:
+        """Replace this source's platform findings for the CVE in one transaction. `owned` limits
+        which platform.product rows of the family this source may delete (None: the whole family),
+        so two sources sharing a family (Debian and Ubuntu) never clobber each other."""
+        cid, sid = rec.cve_id, rec.source_id  # type: ignore[attr-defined]
+        plat, ap = self._t["platform"], self._t["affected_platform"]
         with self._engine.begin() as conn:
-            win = select(plat.c.platform_id).where(plat.c.family == "windows")
-            conn.execute(delete(ap).where(ap.c.cve_id == cid, ap.c.platform_id.in_(win)))
+            mine = select(plat.c.platform_id).where(plat.c.family == family)
+            if owned is not None:
+                mine = mine.where(plat.c.product.in_(owned))
+            conn.execute(delete(ap).where(ap.c.cve_id == cid, ap.c.platform_id.in_(mine)))
             for name in ("remediation", "affected_vendor_product", "cve_advisory"):
                 self._replace(conn, name, cid, [], source_id=sid)  # clear this source's rows
             for name, rows in (
@@ -344,12 +377,49 @@ class LookupService:
                 ("affected_vendor_product", vendor_names),
                 ("cve_advisory", adv_rows),
                 ("affected_platform", [
-                    {"cve_id": cid, "platform_id": pid, "status": "affected"} for pid in by_platform
+                    {"cve_id": cid, "platform_id": pid, "status": st}
+                    for pid, st in statuses.items()
                 ]),
             ):  # fmt: skip
                 if rows:
-                    conn.execute(insert(t[name]), rows)
+                    conn.execute(insert(self._t[name]), rows)
             self._upsert_source(conn, cid, sid, rec.source_url, rec.retrieved_at, None)
+
+    def _store_findings(self, rec: PlatformFindings) -> None:
+        cid, sid = rec.cve_id, rec.source_id
+        by_platform: dict[int, list[Finding]] = {}
+        for f in rec.findings:  # platform rows first: ensure_platform has its own transaction
+            pid = self._lifecycle.ensure_platform(rec.family, f.product, f.release)
+            by_platform.setdefault(pid, []).append(f)
+        stamp = to_utc_iso(rec.retrieved_at)
+        statuses: dict[int, str] = {}
+        remediations: list[dict[str, Any]] = []
+        vendor_names = []
+        for pid, fs in by_platform.items():
+            # One status per platform: the least reassuring finding among its packages wins.
+            statuses[pid] = min((f.status for f in fs), key=_STATUS_ORDER.index)
+            seen: set[tuple[str | None, str | None, str]] = set()
+            for f in fs:
+                vendor_names.append(
+                    {
+                        "cve_id": cid, "platform_id": pid, "source_id": sid,
+                        "vendor_product": f.vendor_product,
+                    }
+                )  # fmt: skip
+                for r in f.remediations:
+                    if (r.fixed_version, r.text, r.url) in seen:
+                        continue
+                    seen.add((r.fixed_version, r.text, r.url))
+                    remediations.append(
+                        {
+                            "cve_id": cid, "platform_id": pid, "type": r.kind,
+                            "kb_number": None, "fixed_version": r.fixed_version, "text": r.text,
+                            "source_id": sid, "source_url": r.url, "retrieved_at": stamp,
+                        }
+                    )  # fmt: skip
+        self._write_platform_data(
+            rec, rec.family, rec.owned_products, statuses, remediations, vendor_names, []
+        )
 
     def _record_failure(self, cve_id: str, source_id: str, url: str, error: str) -> None:
         with self._engine.begin() as conn:
@@ -411,6 +481,8 @@ class LookupService:
                     self._store_nvd(rec)
                 elif isinstance(rec, MsrcAdvisory):
                     self._store_msrc(rec)
+                elif isinstance(rec, PlatformFindings):
+                    self._store_findings(rec)
                 elif isinstance(rec, EpssScore):
                     self._datasets.upsert_epss_latest(
                         rec.cve_id, rec.score, rec.percentile, rec.score_date

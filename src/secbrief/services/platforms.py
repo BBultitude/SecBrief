@@ -24,6 +24,77 @@ PRODUCT_SLUGS: dict[tuple[str, str], str] = {
 SLUGS = frozenset(PRODUCT_SLUGS.values())
 APPLIANCE_BASE_FAMILIES = frozenset({"debian", "redhat", "suse", "photon", "alpine", "amazon"})
 
+# Distro codename -> endoflife.date release name. An unknown codename is kept as the release
+# (shown, no lifecycle claim) rather than dropped; tests check every entry against endoflife data.
+DEBIAN_RELEASES = {
+    "buzz": "1.1",
+    "rex": "1.2",
+    "bo": "1.3",
+    "hamm": "2.0",
+    "slink": "2.1",
+    "potato": "2.2",
+    "woody": "3.0",
+    "sarge": "3.1",
+    "etch": "4",
+    "lenny": "5",
+    "squeeze": "6",
+    "wheezy": "7",
+    "jessie": "8",
+    "stretch": "9",
+    "buster": "10",
+    "bullseye": "11",
+    "bookworm": "12",
+    "trixie": "13",
+    "forky": "14",
+}  # forky (testing) is not in endoflife.date yet, so it has no lifecycle
+UBUNTU_RELEASES = {
+    "warty": "4.10",
+    "hoary": "5.04",
+    "breezy": "5.10",
+    "dapper": "6.06",
+    "edgy": "6.10",
+    "feisty": "7.04",
+    "gutsy": "7.10",
+    "hardy": "8.04",
+    "intrepid": "8.10",
+    "jaunty": "9.04",
+    "karmic": "9.10",
+    "lucid": "10.04",
+    "maverick": "10.10",
+    "natty": "11.04",
+    "oneiric": "11.10",
+    "precise": "12.04",
+    "quantal": "12.10",
+    "raring": "13.04",
+    "saucy": "13.10",
+    "trusty": "14.04",
+    "utopic": "14.10",
+    "vivid": "15.04",
+    "wily": "15.10",
+    "xenial": "16.04",
+    "yakkety": "16.10",
+    "zesty": "17.04",
+    "artful": "17.10",
+    "bionic": "18.04",
+    "cosmic": "18.10",
+    "disco": "19.04",
+    "eoan": "19.10",
+    "focal": "20.04",
+    "groovy": "20.10",
+    "hirsute": "21.04",
+    "impish": "21.10",
+    "jammy": "22.04",
+    "kinetic": "22.10",
+    "lunar": "23.04",
+    "mantic": "23.10",
+    "noble": "24.04",
+    "oracular": "24.10",
+    "plucky": "25.04",
+    "questing": "25.10",
+    "resolute": "26.04",
+    "stonking": "26.10",
+}
+
 EOL_TEXT = (
     "This OS no longer receives security updates. "
     "Upgrading is recommended over remediating individual CVEs."
@@ -31,6 +102,10 @@ EOL_TEXT = (
 APPLIANCE_TEXT = (
     "If this OS underpins a vendor appliance, apply the vendor's appliance update; "
     "do not patch base OS packages directly."
+)
+RASPBERRY_PI_TEXT = (
+    "Raspberry Pi OS is mapped to its Debian base release. "
+    "Raspberry Pi-specific packages may not be tracked by the Debian Security Tracker."
 )
 
 

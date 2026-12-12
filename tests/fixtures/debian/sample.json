@@ -1,0 +1,388 @@
+{
+ "apache-log4j2": {
+  "CVE-2021-44228": {
+   "description": "Apache Log4j2 2.0-beta9 through 2.15.0 (excluding security releases 2.12.2, 2.12.3, and 2.3.1) JNDI features used in configuration, log messages, and parameters do not protect against attacker controlled LDAP and other JNDI related endpoints. An attacker who can control log messages or log message parameters can execute arbitrary code loaded from LDAP servers when message lookup substitution is enabled. From log4j 2.15.0, this behavior has been disabled by default. From version 2.16.0 (along with 2.12.2, 2.12.3, and 2.3.1), this functionality has been completely removed. Note that this vulnerability is specific to log4j-core and does not affect log4net, log4cxx, or other Apache Logging Services projects.",
+   "debianbug": 1001478,
+   "scope": "local",
+   "releases": {
+    "bookworm": {
+     "status": "resolved",
+     "repositories": {
+      "bookworm": "2.19.0-2"
+     },
+     "fixed_version": "2.15.0-1",
+     "urgency": "not yet assigned"
+    },
+    "forky": {
+     "status": "resolved",
+     "repositories": {
+      "forky": "2.26.1-2"
+     },
+     "fixed_version": "2.15.0-1",
+     "urgency": "not yet assigned"
+    },
+    "sid": {
+     "status": "resolved",
+     "repositories": {
+      "sid": "2.26.1-2"
+     },
+     "fixed_version": "2.15.0-1",
+     "urgency": "not yet assigned"
+    },
+    "trixie": {
+     "status": "resolved",
+     "repositories": {
+      "trixie": "2.19.0-2"
+     },
+     "fixed_version": "2.15.0-1",
+     "urgency": "not yet assigned"
+    }
+   }
+  }
+ },
+ "openssh": {
+  "CVE-2024-6387": {
+   "description": "A security regression (CVE-2006-5051) was discovered in OpenSSH's server (sshd). There is a race condition which can lead sshd to handle some signals in an unsafe manner. An unauthenticated, remote attacker may be able to trigger it by failing to authenticate within a set time period.",
+   "scope": "local",
+   "releases": {
+    "bookworm": {
+     "status": "resolved",
+     "repositories": {
+      "bookworm": "1:9.2p1-2+deb12u10",
+      "bookworm-security": "1:9.2p1-2+deb12u9"
+     },
+     "fixed_version": "1:9.2p1-2+deb12u3",
+     "urgency": "not yet assigned"
+    },
+    "forky": {
+     "status": "resolved",
+     "repositories": {
+      "forky": "1:10.6p2-1"
+     },
+     "fixed_version": "1:9.7p1-7",
+     "urgency": "not yet assigned"
+    },
+    "sid": {
+     "status": "resolved",
+     "repositories": {
+      "sid": "1:10.6p2-1"
+     },
+     "fixed_version": "1:9.7p1-7",
+     "urgency": "not yet assigned"
+    },
+    "trixie": {
+     "status": "resolved",
+     "repositories": {
+      "trixie": "1:10.0p1-7+deb13u4",
+      "trixie-security": "1:10.0p1-7+deb13u2"
+     },
+     "fixed_version": "1:9.7p1-7",
+     "urgency": "not yet assigned"
+    }
+   }
+  }
+ },
+ "389-ds-base": {
+  "CVE-2023-1055": {
+   "description": "A flaw was found in RHDS 11 and RHDS 12. While browsing entries LDAP tries to decode the userPassword attribute instead of the userCertificate attribute which could lead into sensitive information leaked. An attacker with a local account where the cockpit-389-ds is running can list the processes and display the hashed passwords. The highest threat from this vulnerability is to data confidentiality.",
+   "debianbug": 1034891,
+   "scope": "local",
+   "releases": {
+    "bookworm": {
+     "status": "open",
+     "repositories": {
+      "bookworm": "2.3.1+dfsg1-1+deb12u1"
+     },
+     "urgency": "not yet assigned",
+     "nodsa": "Minor issue",
+     "nodsa_reason": ""
+    },
+    "sid": {
+     "status": "resolved",
+     "repositories": {
+      "sid": "3.3.2-1"
+     },
+     "fixed_version": "2.3.4+dfsg1-1",
+     "urgency": "not yet assigned"
+    },
+    "trixie": {
+     "status": "resolved",
+     "repositories": {
+      "trixie": "3.1.2+dfsg1-1+deb13u1"
+     },
+     "fixed_version": "2.3.4+dfsg1-1",
+     "urgency": "not yet assigned"
+    }
+   }
+  },
+  "CVE-2012-0833": {
+   "description": "The acllas__handle_group_entry function in servers/plugins/acl/acllas.c in 389 Directory Server before 1.2.10 does not properly handled access control instructions (ACIs) that use certificate groups, which allows remote authenticated LDAP users with a certificate group to cause a denial of service (infinite loop and CPU consumption) by binding to the server.",
+   "scope": "local",
+   "releases": {
+    "bookworm": {
+     "status": "resolved",
+     "repositories": {
+      "bookworm": "2.3.1+dfsg1-1+deb12u1"
+     },
+     "fixed_version": "0",
+     "urgency": "unimportant"
+    },
+    "sid": {
+     "status": "resolved",
+     "repositories": {
+      "sid": "3.3.2-1"
+     },
+     "fixed_version": "0",
+     "urgency": "unimportant"
+    },
+    "trixie": {
+     "status": "resolved",
+     "repositories": {
+      "trixie": "3.1.2+dfsg1-1+deb13u1"
+     },
+     "fixed_version": "0",
+     "urgency": "unimportant"
+    }
+   }
+  }
+ },
+ "dnsdist": {
+  "CVE-2023-44487": {
+   "description": "The HTTP/2 protocol allows a denial of service (server resource consumption) because request cancellation can reset many streams quickly, as exploited in the wild in August through October 2023.",
+   "scope": "local",
+   "releases": {
+    "bookworm": {
+     "status": "open",
+     "repositories": {
+      "bookworm": "1.7.3-2"
+     },
+     "urgency": "end-of-life"
+    },
+    "forky": {
+     "status": "resolved",
+     "repositories": {
+      "forky": "2.1.4-1"
+     },
+     "fixed_version": "1.8.2-2",
+     "urgency": "not yet assigned"
+    },
+    "sid": {
+     "status": "resolved",
+     "repositories": {
+      "sid": "2.1.4-1"
+     },
+     "fixed_version": "1.8.2-2",
+     "urgency": "not yet assigned"
+    },
+    "trixie": {
+     "status": "resolved",
+     "repositories": {
+      "trixie": "1.9.16-0+deb13u1",
+      "trixie-security": "2.1.4-1~deb13u1"
+     },
+     "fixed_version": "1.8.2-2",
+     "urgency": "not yet assigned"
+    }
+   }
+  }
+ },
+ "adplug": {
+  "CVE-2026-110875": {
+   "description": "AdPlug through 2.4 contains a heap-based buffer overflow in CksmPlayer::update() in src/ksm.cpp that writes past the fixed databuf[2048] array without bounds checking. Attackers can supply a crafted .ksm module whose notes share one time slot to overflow the heap player object, causing memory corruption and denial of service.",
+   "scope": "local",
+   "releases": {
+    "bookworm": {
+     "status": "undetermined",
+     "repositories": {
+      "bookworm": "2.3.3+dfsg-2"
+     },
+     "urgency": "not yet assigned"
+    },
+    "forky": {
+     "status": "undetermined",
+     "repositories": {
+      "forky": "2.4+dfsg-2"
+     },
+     "urgency": "not yet assigned"
+    },
+    "sid": {
+     "status": "undetermined",
+     "repositories": {
+      "sid": "2.4+dfsg-2"
+     },
+     "urgency": "not yet assigned"
+    },
+    "trixie": {
+     "status": "undetermined",
+     "repositories": {
+      "trixie": "2.3.3+dfsg-2"
+     },
+     "urgency": "not yet assigned"
+    }
+   }
+  }
+ },
+ "adduser": {
+  "TEMP-0331720-9168FE": {
+   "debianbug": 331720,
+   "releases": {
+    "bookworm": {
+     "status": "resolved",
+     "repositories": {
+      "bookworm": "3.134"
+     },
+     "fixed_version": "3.77",
+     "urgency": "low"
+    },
+    "forky": {
+     "status": "resolved",
+     "repositories": {
+      "forky": "3.159"
+     },
+     "fixed_version": "3.77",
+     "urgency": "low"
+    },
+    "sid": {
+     "status": "resolved",
+     "repositories": {
+      "sid": "3.161"
+     },
+     "fixed_version": "3.77",
+     "urgency": "low"
+    },
+    "trixie": {
+     "status": "resolved",
+     "repositories": {
+      "trixie": "3.152"
+     },
+     "fixed_version": "3.77",
+     "urgency": "low"
+    }
+   }
+  }
+ },
+ "amd64-microcode": {
+  "CVE-2024-36350": {
+   "description": "A transient execution vulnerability in some AMD processors may allow an attacker to infer data from previous stores, potentially resulting in the leakage of privileged information.",
+   "debianbug": 1109035,
+   "scope": "local",
+   "releases": {
+    "bookworm": {
+     "status": "open",
+     "repositories": {
+      "bookworm": "3.20250311.1~deb12u1",
+      "bookworm-security": "3.20230719.1~deb12u1"
+     },
+     "urgency": "not yet assigned"
+    },
+    "forky": {
+     "status": "resolved",
+     "repositories": {
+      "forky": "3.20261118.1"
+     },
+     "fixed_version": "3.20251202.1",
+     "urgency": "not yet assigned"
+    },
+    "sid": {
+     "status": "resolved",
+     "repositories": {
+      "sid": "3.20261118.1"
+     },
+     "fixed_version": "3.20251202.1",
+     "urgency": "not yet assigned"
+    },
+    "trixie": {
+     "status": "open",
+     "repositories": {
+      "trixie": "3.20250311.1"
+     },
+     "urgency": "not yet assigned"
+    }
+   }
+  }
+ },
+ "linux": {
+  "CVE-2024-36350": {
+   "description": "A transient execution vulnerability in some AMD processors may allow an attacker to infer data from previous stores, potentially resulting in the leakage of privileged information.",
+   "scope": "local",
+   "releases": {
+    "bookworm": {
+     "status": "resolved",
+     "repositories": {
+      "bookworm": "6.1.176-1",
+      "bookworm-security": "6.1.194-1"
+     },
+     "fixed_version": "6.1.147-1",
+     "urgency": "not yet assigned"
+    },
+    "forky": {
+     "status": "resolved",
+     "repositories": {
+      "forky": "7.3.8-1"
+     },
+     "fixed_version": "6.12.37-1",
+     "urgency": "not yet assigned"
+    },
+    "sid": {
+     "status": "resolved",
+     "repositories": {
+      "sid": "7.3.8-1"
+     },
+     "fixed_version": "6.12.37-1",
+     "urgency": "not yet assigned"
+    },
+    "trixie": {
+     "status": "resolved",
+     "repositories": {
+      "trixie": "6.12.117-1",
+      "trixie-security": "6.12.121-1"
+     },
+     "fixed_version": "6.12.37-1",
+     "urgency": "not yet assigned"
+    }
+   }
+  }
+ },
+ "xen": {
+  "CVE-2024-36350": {
+   "description": "A transient execution vulnerability in some AMD processors may allow an attacker to infer data from previous stores, potentially resulting in the leakage of privileged information.",
+   "scope": "local",
+   "releases": {
+    "bookworm": {
+     "status": "resolved",
+     "repositories": {
+      "bookworm": "4.17.5+72-g01140da4e8-1",
+      "bookworm-security": "4.17.7+13-g2445b30a44-0+deb12u1"
+     },
+     "fixed_version": "4.17.5+72-g01140da4e8-1",
+     "urgency": "not yet assigned"
+    },
+    "forky": {
+     "status": "resolved",
+     "repositories": {
+      "forky": "4.20.4+63-g7abfd2bce2-1"
+     },
+     "fixed_version": "4.20.2+7-g1badcf5035-1",
+     "urgency": "not yet assigned"
+    },
+    "sid": {
+     "status": "resolved",
+     "repositories": {
+      "sid": "4.20.4+63-g7abfd2bce2-1"
+     },
+     "fixed_version": "4.20.2+7-g1badcf5035-1",
+     "urgency": "not yet assigned"
+    },
+    "trixie": {
+     "status": "resolved",
+     "repositories": {
+      "trixie": "4.20.4+63-g7abfd2bce2-0+deb13u1",
+      "trixie-security": "4.20.4+63-g7abfd2bce2-0+deb13u1"
+     },
+     "fixed_version": "4.20.2+7-g1badcf5035-0+deb13u1",
+     "urgency": "not yet assigned"
+    }
+   }
+  }
+ }
+}

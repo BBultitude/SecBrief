@@ -16,17 +16,20 @@ from sqlalchemy import Engine, text
 from secbrief.config import Settings
 from secbrief.connectors.budget import nvd_budget
 from secbrief.connectors.cveorg import CveOrgConnector
+from secbrief.connectors.debian import DebianCveConnector, DebianTrackerConnector
 from secbrief.connectors.epss import EpssBulkConnector, EpssConnector
 from secbrief.connectors.kev import KevConnector
 from secbrief.connectors.lifecycle import LifecycleConnector, load_overrides, overrides_path
 from secbrief.connectors.msrc import MsrcConnector, msrc_budget
 from secbrief.connectors.nvd import NvdConnector
+from secbrief.connectors.ubuntu import UbuntuConnector, ubuntu_budget
 from secbrief.scheduler.runner import Scheduler
 from secbrief.services.jobs import register_jobs
 from secbrief.services.lookup import LookupService
-from secbrief.services.platforms import APPLIANCE_TEXT, EOL_TEXT
+from secbrief.services.platforms import APPLIANCE_TEXT, EOL_TEXT, RASPBERRY_PI_TEXT
 from secbrief.storage.datasets import Datasets
 from secbrief.storage.db import open_db
+from secbrief.storage.debian import DebianStore
 from secbrief.storage.lifecycle import LifecycleStore
 from secbrief.web.errors import register_error_handlers
 from secbrief.web.ratelimit import RateLimiter, RateLimitMiddleware
@@ -55,10 +58,13 @@ def create_app(
         )  # an invalid overrides file stops start-up
         app.state.engine = open_db(settings.data_dir)
         datasets = app.state.datasets = Datasets(app.state.engine)
+        debian = DebianStore(app.state.engine)
         clients = {
             "cve": CveOrgConnector.build_client(transport=transport),
             "nvd": NvdConnector.build_client(nvd_budget(settings.nvd_api_key), transport=transport),
             "msrc": MsrcConnector.build_client(msrc_budget(), transport=transport),
+            "ubuntu": UbuntuConnector.build_client(ubuntu_budget(), transport=transport),
+            "debian": DebianTrackerConnector.build_client(transport=transport),
             "epss": EpssConnector.build_client(transport=transport),
             "epss_bulk": EpssBulkConnector.build_client(transport=transport),
             "kev": KevConnector.build_client(transport=transport),
@@ -70,6 +76,8 @@ def create_app(
             [
                 NvdConnector(clients["nvd"], settings.nvd_api_key),
                 MsrcConnector(clients["msrc"]),
+                DebianCveConnector(debian),
+                UbuntuConnector(clients["ubuntu"]),
                 EpssConnector(clients["epss"], datasets),
             ],
             ttl=timedelta(hours=settings.cve_cache_ttl_hours),
@@ -83,6 +91,7 @@ def create_app(
                 LifecycleConnector(
                     clients["eol"], LifecycleStore(app.state.engine), settings.data_dir
                 ),
+                DebianTrackerConnector(clients["debian"], debian),
                 datasets,
                 lookup,
                 settings.kev_window_days,
@@ -101,7 +110,9 @@ def create_app(
     app.state.miss_limiter = RateLimiter(settings.lookup_miss_limit_per_min)
     templates = Jinja2Templates(directory=WEB_DIR / "templates")  # autoescape on for .html
     templates.env.filters["vendor_html"] = vendor_html
-    templates.env.globals.update(EOL_TEXT=EOL_TEXT, APPLIANCE_TEXT=APPLIANCE_TEXT)
+    templates.env.globals.update(
+        EOL_TEXT=EOL_TEXT, APPLIANCE_TEXT=APPLIANCE_TEXT, RASPBERRY_PI_TEXT=RASPBERRY_PI_TEXT
+    )
     tz = ZoneInfo(settings.display_tz)
     templates.env.filters["local_time"] = lambda d: (
         d.astimezone(tz).strftime("%Y-%m-%d %H:%M %Z") if isinstance(d, datetime) else ""

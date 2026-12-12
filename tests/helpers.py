@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 FIX = Path(__file__).parent / "fixtures"
 LOG4J = "CVE-2021-44228"
@@ -43,6 +44,9 @@ class Upstream:
         self.eol_status: dict[str, int] = {}  # slug -> forced HTTP status
         self.eol_body: dict[str, bytes] = {}  # slug -> replacement response body
         self.nvd_delay = 0.0
+        self.ubuntu_status: int | None = None
+        self.ubuntu_body: dict[str, bytes] = {}  # CVE -> replacement body
+        self.debian_body: bytes = b"{}"
         self.msrc_status: int | None = None
         self.msrc_body: dict[tuple[str, str], bytes] = {}  # (endpoint, CVE) -> replacement body
 
@@ -58,6 +62,20 @@ class Upstream:
             return httpx.Response(
                 404, content=(FIX / "cve_org/CVE-2099-99999.404.json").read_bytes()
             )
+        if req.url.host == "ubuntu.com":
+            self.calls["ubuntu"] += 1
+            if self.ubuntu_status:
+                return httpx.Response(self.ubuntu_status)
+            cve = req.url.path.rsplit("/", 1)[1].removesuffix(".json")
+            if cve in self.ubuntu_body:
+                return httpx.Response(200, content=self.ubuntu_body[cve])
+            p = FIX / f"ubuntu/{cve}.json"
+            if p.exists():
+                return httpx.Response(200, content=p.read_bytes())
+            return httpx.Response(404, content=(FIX / "ubuntu/CVE-2099-0001.404.json").read_bytes())
+        if req.url.host == "security-tracker.debian.org":
+            self.calls["debian"] += 1
+            return httpx.Response(200, content=self.debian_body)
         if req.url.host == "api.msrc.microsoft.com":
             self.calls["msrc"] += 1
             if self.msrc_status:
@@ -115,6 +133,26 @@ class Upstream:
             return httpx.Response(self.nvd_status)
         return httpx.Response(
             200, content=(FIX / f"nvd/{req.url.params['cveId']}.json").read_bytes()
+        )
+
+
+def seed_debian(engine: Any, path: Path | None = None) -> None:
+    """Mirror the recorded Debian excerpt (real tracker data) and mark the sync as done."""
+    from secbrief.connectors.debian import mirror_rows
+    from secbrief.storage import debian as store_mod
+    from secbrief.storage.debian import DEBIAN_JOB, DebianStore
+
+    old, store_mod.MIN_ROWS = store_mod.MIN_ROWS, 1
+    try:
+        DebianStore(engine).load(lambda: mirror_rows(path or FIX / "debian/sample.json"))
+    finally:
+        store_mod.MIN_ROWS = old
+    with engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO sync_run(job, started_at, finished_at, status, records_changed) VALUES (:j,:t,:t,'ok',1)"
+            ),
+            {"j": DEBIAN_JOB, "t": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")},
         )
 
 

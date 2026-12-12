@@ -275,7 +275,7 @@ def test_msrc_outage_marks_only_that_section_unavailable(client: TestClient, up:
 
 def test_cve_with_no_msrc_entry_says_so(client: TestClient) -> None:
     sec = platforms_text(client.get("/cve/CVE-2021-44228?wait=1").text)
-    assert "lists no Windows products" in sec and "<li>" not in sec
+    assert "lists no Windows products" in sec
 
 
 def test_api_exposes_platforms_remediation_and_advisories(client: TestClient) -> None:
