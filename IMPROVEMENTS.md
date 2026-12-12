@@ -626,7 +626,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Build `/search?q=` across cached CVEs and news using FTS5, with parameterised queries and a 200-character limit on the query.
@@ -640,11 +640,18 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** FTS query-syntax injection. Mitigation: escape or tokenise user input before building queries.
 
 **Acceptance Criteria:**
-- [ ] Results are grouped as CVEs and News, and each links correctly.
-- [ ] FTS special characters in the input cannot cause errors or alter the query (tested).
-- [ ] Queries longer than 200 characters are rejected with 400.
+- [x] Results are grouped as CVEs and News, and each links correctly.
+- [x] FTS special characters in the input cannot cause errors or alter the query (tested).
+- [x] Queries longer than 200 characters are rejected with 400.
 
 **Implementation Notes:**
+- **Page:** `GET /search?q=` (server-rendered, a plain GET form; works without JavaScript) and a "Search" link in the navigation. Results are two sections, **CVEs (n)** then **News (n)**. Each CVE links to `/cve/{id}` and shows its id, CNA, published date, a 240-character excerpt of the description and a "Rejected" tag where it applies; each news story uses the same story block as `/news` (headline linked to the original article, source, date, CVE links, "Also covered by"). Code: `services/search.py` (`search_cves`), `web/routes_search.py`, `search.html`.
+- **What is searched:** CVEs by id, description and affected product names, using the existing `cve_fts` index (kept current by the existing triggers on insert, update, delete and platform changes; tested), ranked by FTS5 `rank`; news by headline and description through the existing `news_fts` index (the same path as the `/news` text filter, so it follows group collapsing). A CVE id that is cached is always listed first even when other records mention it. The CVE list shows the best 25 (the total count is shown with a "Showing the best 25 of N" notice) and the news list the best 10 with a "See all N matching stories" link to `/news?q=`.
+- **Scope note shown on the page:** CVE results cover only records already stored on this site (CVEs that have been looked up, or prefetched when added to KEV), with a link to look up any other CVE by id. Search never calls an upstream source, so it does not use the lookup-miss budget.
+- **Safety (§9):** the text is limited to 200 characters (longer is a 400 in the standard error format; exactly 200 is accepted); words become double-quoted FTS tokens (`fts_query`, ANDed, at most 10) bound as a parameter, so no operator, column filter, `NEAR`, prefix or quote reaches the query. Tested with 25 hostile inputs (quotes, `OR`/`AND`/`NOT`, `NEAR(`, column filters such as `cve_id:` and `description:`, `*`, parentheses, backslash, SQL fragments, full-width letters, a null byte, a 200-character string); text with no word characters matches nothing; a literal "or" is just a word; the query is HTML-escaped wherever it is echoed (heading, input value, empty-result messages, page title) and stored descriptions containing search syntax or HTML are rendered inert.
+- **Shortcuts (deliberate):** matched words are not highlighted in the excerpts (the excerpt is the start of the description); there is no JSON search endpoint because Design-v1 §12.2 does not list one; CVE results are not paginated beyond the top 25.
+- **Tests:** 40 new tests in `tests/test_search.py` (form and scope note, grouping and links, matching by description/id/product/case, exact id first, rejected tag, empty states, limits and "see all", excerpting, index follows insert/update/delete, 25 hostile queries, operator words as words, no-word input, 200/201 character limit, escaping, harmless stored syntax characters). Verified: 598 tests passing (+ 31 live contract tests); ruff, mypy strict, Bandit, pip-audit clean.
+- **UI testing (real browser, container with the live database: 50 cached CVEs, 380 stories):** searching "openssh" returned CVE-2024-6387 (CNA redhat, date and excerpt) and no news; a hostile query (`log4j "OR" ('`) returned CVE-2021-44228 safely (the literal word "or" appears in its description); "exploited" returned 6 CVEs and 21 stories with the first 10 shown and a working "See all" link to `/news?q=exploited`; at 375 px no horizontal overflow; console clean.
 
 ---
 

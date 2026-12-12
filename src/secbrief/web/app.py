@@ -54,6 +54,7 @@ from secbrief.web.ratelimit import RateLimiter, RateLimitMiddleware
 from secbrief.web.routes_cve import router as cve_router
 from secbrief.web.routes_exploited import router as exploited_router
 from secbrief.web.routes_news import router as news_router
+from secbrief.web.routes_search import router as search_router
 from secbrief.web.sanitise import vendor_html
 from secbrief.web.security import SecurityHeadersMiddleware
 
@@ -177,6 +178,7 @@ def create_app(
     app.include_router(cve_router)
     app.include_router(exploited_router)
     app.include_router(news_router)
+    app.include_router(search_router)
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
 
     @app.get("/healthz")

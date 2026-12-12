@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import news_item with context %}
+{% block title %}{% if q %}Search: {{ q }} · {% endif %}SecBrief{% endblock %}
+{% block content %}
+<h1>Search</h1>
+<form action="/search" method="get" role="search">
+  <label for="q">Search CVEs and news</label>
+  <div class="row">
+    <input id="q" name="q" type="text" required maxlength="200" value="{{ q }}" autocomplete="off" placeholder="e.g. openssh, log4j, ransomware">
+    <button type="submit">Search</button>
+  </div>
+</form>
+<p class="source">CVE results cover records already stored on this site (CVEs that have been looked up, or added to the CISA KEV catalogue). To check any other CVE, <a href="/">look it up by ID</a>.</p>
+
+{% if q %}
+<section aria-labelledby="cve-h">
+  <h2 id="cve-h">CVEs ({{ total_cves }})</h2>
+  {% if cves %}
+  <ul class="results">
+    {% for c in cves %}
+    <li>
+      <a href="/cve/{{ c.cve_id }}"><strong>{{ c.cve_id }}</strong></a>{% if c.state == "rejected" %} <span class="tag">Rejected</span>{% endif %}
+      <span class="source">{% if c.cna %}{{ c.cna }}{% endif %}{% if c.published %} · published {{ c.published|local_time }}{% endif %}</span>
+      {% if c.excerpt %}<p>{{ c.excerpt }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if total_cves > cves|length %}<p class="source">Showing the best {{ cves|length }} of {{ total_cves }} matches. Add more words to narrow the search.</p>{% endif %}
+  {% else %}<p>No stored CVE matches "{{ q }}".</p>{% endif %}
+</section>
+
+<section aria-labelledby="news-h">
+  <h2 id="news-h">News ({{ news.total }})</h2>
+  {% for it in news.items %}{{ news_item(it, 3) }}
+  {% else %}<p>No news story matches "{{ q }}".</p>{% endfor %}
+  {% if news.total > news.items|length %}<p><a href="/news?q={{ q|urlencode }}">See all {{ news.total }} matching stories</a></p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
