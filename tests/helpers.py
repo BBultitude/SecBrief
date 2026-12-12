@@ -43,6 +43,8 @@ class Upstream:
         self.eol_status: dict[str, int] = {}  # slug -> forced HTTP status
         self.eol_body: dict[str, bytes] = {}  # slug -> replacement response body
         self.nvd_delay = 0.0
+        self.msrc_status: int | None = None
+        self.msrc_body: dict[tuple[str, str], bytes] = {}  # (endpoint, CVE) -> replacement body
 
     async def __call__(self, req: httpx.Request) -> httpx.Response:
         if req.url.host == "cveawg.mitre.org":
@@ -55,6 +57,24 @@ class Upstream:
                 return httpx.Response(200, content=p.read_bytes())
             return httpx.Response(
                 404, content=(FIX / "cve_org/CVE-2099-99999.404.json").read_bytes()
+            )
+        if req.url.host == "api.msrc.microsoft.com":
+            self.calls["msrc"] += 1
+            if self.msrc_status:
+                return httpx.Response(self.msrc_status)
+            if "/vulnerability/" in req.url.path:
+                kind, cve = "vulnerability", req.url.path.rsplit("/", 1)[1]
+            else:
+                kind, cve = "affectedProduct", req.url.params["$filter"].split("'")[1]
+            if (kind, cve) in self.msrc_body:
+                return httpx.Response(200, content=self.msrc_body[(kind, cve)])
+            p = FIX / f"msrc/{kind}_{cve}.json"
+            if p.exists():
+                return httpx.Response(200, content=p.read_bytes())
+            if kind == "vulnerability":  # MSRC answers 404 for CVEs it has no entry for
+                return httpx.Response(404)
+            return httpx.Response(
+                200, content=(FIX / "msrc/affectedProduct_CVE-2099-0001.json").read_bytes()
             )
         if req.url.host == "endoflife.date":
             slug = req.url.path.rsplit("/", 1)[1]

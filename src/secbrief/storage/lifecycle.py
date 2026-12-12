@@ -3,10 +3,10 @@
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import Engine, delete, select, update
+from sqlalchemy import Engine, case, delete, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from secbrief.services.platforms import is_appliance_base, lifecycle_key
+from secbrief.services.platforms import is_appliance_base, lifecycle_candidates
 from secbrief.storage.db import reflect_tables
 
 LIFECYCLE_JOB = "lifecycle_sync"
@@ -26,8 +26,9 @@ class LifecycleStore:
         self._engine = engine
         self._t = reflect_tables(engine).tables
 
-    def upsert(self, rows: list[dict[str, Any]]) -> int:
-        """Insert/update by (product, release). Row ids stay stable so platform links survive."""
+    def upsert(self, rows: list[dict[str, Any]], *, only_over: str | None = None) -> int:
+        """Insert/update by (product, release). Row ids stay stable so platform links survive.
+        With `only_over`, an existing row is updated only if it has that origin (gap filling)."""
         tbl = self._t["lifecycle"]
         with self._engine.begin() as c:
             for r in rows:
@@ -36,6 +37,7 @@ class LifecycleStore:
                     up.on_conflict_do_update(
                         index_elements=["product", "release"],
                         set_={k: getattr(up.excluded, k) for k in _COLS},
+                        where=tbl.c.origin == only_over if only_over else None,
                     )
                 )
         return len(rows)
@@ -74,14 +76,14 @@ class LifecycleStore:
             return len(stale)
 
     def _lifecycle_id(self, conn: Any, family: str, product: str, release: str) -> int | None:
-        key = lifecycle_key(family, product, release)
-        if key is None:
-            return None
         tbl = self._t["lifecycle"]
-        found = conn.execute(
-            select(tbl.c.lifecycle_id).where(tbl.c.product == key[0], tbl.c.release == key[1])
-        ).scalar()
-        return int(found) if found is not None else None
+        for prod, rel in lifecycle_candidates(family, product, release):
+            found = conn.execute(
+                select(tbl.c.lifecycle_id).where(tbl.c.product == prod, tbl.c.release == rel)
+            ).scalar()
+            if found is not None:
+                return int(found)
+        return None
 
     def link_platforms(self) -> int:
         """Re-point every platform at its lifecycle row. Returns the number of links changed."""
@@ -132,7 +134,7 @@ class LifecycleStore:
                 plat.c.platform_id, plat.c.family, plat.c.product, plat.c.release,
                 plat.c.is_appliance_base, ap.c.status,
                 lc.c.support_end, lc.c.security_end, lc.c.is_eol, lc.c.source_url, lc.c.origin,
-                lc.c.lifecycle_id,
+                lc.c.lifecycle_id, lc.c.release.label("lifecycle_release"),
             )
             .select_from(
                 ap.join(plat, plat.c.platform_id == ap.c.platform_id).outerjoin(
@@ -144,10 +146,33 @@ class LifecycleStore:
         )  # fmt: skip
         with self._engine.connect() as c:
             rows = [dict(r) for r in c.execute(q).mappings()]
+        ids = [r["platform_id"] for r in rows]
+        rem, vendor = self._t["remediation"], self._t["affected_vendor_product"]
+        with self._engine.connect() as c:
+            rems = c.execute(
+                select(rem).where(rem.c.cve_id == cve_id, rem.c.platform_id.in_(ids))
+                .order_by(rem.c.remediation_id)
+            ).mappings().all()  # fmt: skip
+            names = c.execute(
+                select(vendor.c.platform_id, vendor.c.vendor_product)
+                .where(vendor.c.cve_id == cve_id).order_by(vendor.c.vendor_product)
+            ).all()  # fmt: skip
         for r in rows:
+            r["remediations"] = [dict(x) for x in rems if x["platform_id"] == r["platform_id"]]
+            r["vendor_products"] = [n for pid, n in names if pid == r["platform_id"]]
             r["has_lifecycle"] = r.pop("lifecycle_id") is not None
             r["is_eol"] = r["has_lifecycle"] and derive_is_eol(
                 r["security_end"], bool(r["is_eol"]), today
             )
             r["is_appliance_base"] = bool(r["is_appliance_base"])
         return rows
+
+    def advisories_for_cve(self, cve_id: str) -> list[dict[str, Any]]:
+        """CVE-level vendor text (mitigation, workaround, FAQ, exploitability), in display order."""
+        adv = self._t["cve_advisory"]
+        order = case(
+            {"exploitability": 0, "mitigation": 1, "workaround": 2, "faq": 3}, value=adv.c.kind
+        )
+        with self._engine.connect() as c:
+            q = select(adv).where(adv.c.cve_id == cve_id).order_by(order, adv.c.ordinal)
+            return [dict(r) for r in c.execute(q).mappings()]

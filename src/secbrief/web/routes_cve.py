@@ -14,6 +14,7 @@ from secbrief.web.ratelimit import enforce_lookup_miss
 router = APIRouter()
 BAD_ID = "Invalid CVE ID. Expected format: CVE-YYYY-NNNN (for example CVE-2021-44228)."
 NVD = "nvd"
+MSRC = "msrc"
 
 
 def _valid_id(raw: str) -> str:
@@ -62,23 +63,34 @@ def lookup(cve: str = Query("")) -> RedirectResponse:
 async def cve_page(request: Request, cve_id: str, wait: bool = False) -> Response:
     cve_id = _valid_id(cve_id)
     view = await _load(request, cve_id, wait=wait)
-    pending = not wait and NVD in await asyncio.to_thread(_svc(request).due, cve_id, view)
+    due = await asyncio.to_thread(_svc(request).due, cve_id, view)
     return request.app.state.templates.TemplateResponse(  # type: ignore[no-any-return]
-        request, "cve.html", {"v": view, "pending": pending}
+        request,
+        "cve.html",
+        {"v": view, "pending": not wait and NVD in due, "pending_msrc": not wait and MSRC in due},
+    )
+
+
+async def _section(request: Request, cve_id: str, template: str) -> Response:
+    cve_id = _valid_id(cve_id)
+    svc = _svc(request)
+    if await asyncio.to_thread(svc.view, cve_id) is None:
+        raise HTTPException(404, "CVE not found.")  # never queries upstreams for uncached CVEs
+    await svc.refresh_enrichment(cve_id)  # all due sources; concurrent section requests share it
+    view = await asyncio.to_thread(svc.view, cve_id)
+    return request.app.state.templates.TemplateResponse(  # type: ignore[no-any-return]
+        request, template, {"v": view}
     )
 
 
 @router.get("/cve/{cve_id}/section/nvd", response_class=HTMLResponse)
 async def nvd_section(request: Request, cve_id: str) -> Response:
-    cve_id = _valid_id(cve_id)
-    svc = _svc(request)
-    if await asyncio.to_thread(svc.view, cve_id) is None:
-        raise HTTPException(404, "CVE not found.")  # never queries NVD for uncached CVEs
-    await svc.refresh_enrichment(cve_id)
-    view = await asyncio.to_thread(svc.view, cve_id)
-    return request.app.state.templates.TemplateResponse(  # type: ignore[no-any-return]
-        request, "partials/nvd.html", {"v": view}
-    )
+    return await _section(request, cve_id, "partials/nvd.html")
+
+
+@router.get("/cve/{cve_id}/section/platforms", response_class=HTMLResponse)
+async def platforms_section(request: Request, cve_id: str) -> Response:
+    return await _section(request, cve_id, "partials/platforms.html")
 
 
 def _iso(value: Any) -> str | None:
@@ -100,6 +112,8 @@ async def cve_api(request: Request, cve_id: str) -> dict[str, Any]:
         "metrics": v.metrics,
         "cwes": v.cwes,
         "references": v.references,
+        "platforms": v.platforms,
+        "advisories": v.advisories,
         "source_status": {
             s.source_id: {
                 "status": "busy"

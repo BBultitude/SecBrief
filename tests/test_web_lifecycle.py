@@ -49,8 +49,9 @@ def section(html: str) -> str:
     return unescape(html.split('id="platforms-h"')[1].split("</section>")[0])
 
 
-def test_no_platforms_means_no_section(client: TestClient) -> None:
-    assert 'id="platforms-h"' not in client.get(f"/cve/{LOG4J}?wait=1").text
+def test_no_platforms_says_so_instead_of_an_empty_list(client: TestClient) -> None:
+    sec = section(client.get(f"/cve/{LOG4J}?wait=1").text)
+    assert "<li>" not in sec and "lists no Windows products" in sec
 
 
 def test_eol_banner_with_exact_text_and_vendor_source_link(client: TestClient) -> None:

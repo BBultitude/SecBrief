@@ -174,7 +174,7 @@ class LifecycleConnector(BulkConnector):
         def store() -> int:
             self._store.upsert(rows)
             self._store.prune(ENDOFLIFE, synced, {(r["product"], r["release"]) for r in rows})
-            self._store.upsert(overrides)  # overrides win over synced data for the same release
+            self._store.upsert(overrides, only_over=OVERRIDE)  # fills gaps; endoflife.date wins
             self._store.prune_overrides({(r["product"], r["release"]) for r in overrides})
             self._store.link_platforms()
             return len(rows) + len(overrides)

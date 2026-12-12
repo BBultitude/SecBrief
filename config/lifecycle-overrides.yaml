@@ -1,6 +1,6 @@
 # Lifecycle overrides (Design-v1 §6.4): lifecycle dates for products or releases that
-# endoflife.date does not cover, or that you need to correct. An entry replaces the
-# endoflife.date data for the same product + release.
+# endoflife.date does not cover. An entry is used only when endoflife.date has no data for
+# the same product + release; if it later gains that release, the synced data takes over.
 #
 # Every entry REQUIRES `product`, `release` and `source_url` (the vendor's https lifecycle page).
 # An invalid file is rejected as a whole, with every problem listed, and is not applied.

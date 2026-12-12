@@ -19,6 +19,7 @@ from secbrief.connectors.cveorg import CveOrgConnector
 from secbrief.connectors.epss import EpssBulkConnector, EpssConnector
 from secbrief.connectors.kev import KevConnector
 from secbrief.connectors.lifecycle import LifecycleConnector, load_overrides, overrides_path
+from secbrief.connectors.msrc import MsrcConnector, msrc_budget
 from secbrief.connectors.nvd import NvdConnector
 from secbrief.scheduler.runner import Scheduler
 from secbrief.services.jobs import register_jobs
@@ -57,6 +58,7 @@ def create_app(
         clients = {
             "cve": CveOrgConnector.build_client(transport=transport),
             "nvd": NvdConnector.build_client(nvd_budget(settings.nvd_api_key), transport=transport),
+            "msrc": MsrcConnector.build_client(msrc_budget(), transport=transport),
             "epss": EpssConnector.build_client(transport=transport),
             "epss_bulk": EpssBulkConnector.build_client(transport=transport),
             "kev": KevConnector.build_client(transport=transport),
@@ -67,6 +69,7 @@ def create_app(
             CveOrgConnector(clients["cve"]),
             [
                 NvdConnector(clients["nvd"], settings.nvd_api_key),
+                MsrcConnector(clients["msrc"]),
                 EpssConnector(clients["epss"], datasets),
             ],
             ttl=timedelta(hours=settings.cve_cache_ttl_hours),

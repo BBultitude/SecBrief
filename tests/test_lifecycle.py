@@ -429,7 +429,7 @@ async def test_releases_that_disappear_upstream_are_removed(
     assert count(engine, "SELECT count(*) FROM lifecycle WHERE product='photon'") == 4
 
 
-async def test_override_wins_then_reverts_when_removed(
+async def test_override_never_replaces_endoflife_data(
     engine: Engine, up: Upstream, tmp_path: Path
 ) -> None:
     write(tmp_path, GOOD.replace('"6.0"', '"4.0"').replace("2030-06-30", "2031-01-01"))
@@ -437,19 +437,28 @@ async def test_override_wins_then_reverts_when_removed(
     with engine.connect() as c:
         row = c.execute(
             text(
-                "SELECT origin, security_end, source_url FROM lifecycle WHERE product='photon' AND release='4.0'"
-            )
-        ).one()
-    assert row == ("override", "2031-01-01", "https://vendor.example.com/lifecycle")
-    (tmp_path / "lifecycle-overrides.yaml").write_text("overrides: []")
-    await run_sync(engine, up, tmp_path)
-    with engine.connect() as c:
-        row = c.execute(
-            text(
                 "SELECT origin, security_end FROM lifecycle WHERE product='photon' AND release='4.0'"
             )
         ).one()
-    assert row == ("endoflife.date", "2027-10-11")  # back to the synced data
+    assert row == ("endoflife.date", "2027-10-11")  # synced data wins; override ignored
+
+
+async def test_override_gives_way_when_endoflife_gains_the_release(
+    engine: Engine, up: Upstream, tmp_path: Path
+) -> None:
+    write(tmp_path, GOOD)  # photon 6.0 is a gap, so the override is stored
+    await run_sync(engine, up, tmp_path)
+    doc = load("photon")
+    doc["result"]["releases"].append(
+        {**doc["result"]["releases"][0], "name": "6.0", "eolFrom": "2040-01-01"}
+    )
+    up.eol_body["photon"] = json.dumps(doc).encode()
+    await run_sync(engine, up, tmp_path)
+    with engine.connect() as c:
+        row = c.execute(
+            text("SELECT origin FROM lifecycle WHERE product='photon' AND release='6.0'")
+        ).one()
+    assert row == ("endoflife.date",)
 
 
 async def test_override_can_add_a_release_endoflife_does_not_have(

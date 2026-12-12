@@ -1,0 +1,49 @@
+{% from "_macros.html" import source_note with context %}
+{% set ms = v.sources.get("msrc") %}
+{% macro lc_link(p) %}{% if p.source_url.startswith("https://") %}<a href="{{ p.source_url }}" rel="noopener noreferrer">Lifecycle source</a>{% else %}Lifecycle source unavailable{% endif %}{% endmacro %}
+<section id="platforms" aria-labelledby="platforms-h">
+  <h2 id="platforms-h">Affected platforms and remediation</h2>
+  {% if v.platforms %}
+  <ul class="platforms">
+  {% for p in v.platforms %}
+    <li>
+      <strong>{{ p.product }} {{ p.release }}</strong> <span class="status">({{ p.status|replace("_", " ") }})</span>
+      {% if p.vendor_products %}<p class="source">Vendor product names: {{ p.vendor_products|join("; ") }}</p>{% endif %}
+      {% if p.remediations %}
+      <ul class="kbs">
+        {% for r in p.remediations %}
+        <li>{% if r.source_url.startswith("https://") %}<a href="{{ r.source_url }}" rel="noopener noreferrer">{{ "KB" ~ r.kb_number if r.kb_number and r.kb_number.isdigit() else r.kb_number }}</a>{% else %}{{ r.kb_number }}{% endif %}{% if r.fixed_version %} · fixed in build {{ r.fixed_version }}{% endif %}{% if r.text %} · {{ r.text }}{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% elif ms and ms.status == "ok" and p.family == "windows" %}
+      <p>No vendor remediation published (as of {{ ms.retrieved_at|local_time }}).</p>
+      {% endif %}
+      {% if p.is_eol and p.status == "not_affected" %}
+      {# The upgrade advice only applies to a CVE that actually affects the platform. #}
+      <p class="source">Security support ended {{ p.security_end or "(date unknown)" }}; this CVE does not affect it. · {{ lc_link(p) }}</p>
+      {% elif p.is_eol %}
+      <p class="notice eol"><strong>End of life.</strong> {{ EOL_TEXT }}{% if p.security_end %} Security support ended {{ p.security_end }}.{% endif %} {{ lc_link(p) }}</p>
+      {% elif p.has_lifecycle and p.security_end %}
+      <p class="source">Security support until {{ p.security_end }} · {{ lc_link(p) }}</p>
+      {% elif p.has_lifecycle %}
+      <p class="source">Currently supported (no end date published) · {{ lc_link(p) }}</p>
+      {% endif %}
+      {% if p.has_lifecycle and p.lifecycle_release != p.release and p.lifecycle_release.endswith("-e") %}
+      <p class="source">Lifecycle dates are for the Enterprise/Education edition; Home/Pro support may have ended earlier.</p>
+      {% endif %}
+      {% if p.is_appliance_base %}<p class="notice appliance">{{ APPLIANCE_TEXT }}</p>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+  {% elif ms and ms.status == "ok" %}
+  <p>Microsoft's Security Update Guide lists no Windows products for this CVE.</p>
+  {% endif %}
+  {% for kind, title in (("exploitability", "Microsoft exploitability assessment"), ("mitigation", "Mitigations (Microsoft)"), ("workaround", "Workarounds (Microsoft)"), ("faq", "FAQ (Microsoft)")) %}
+    {% set items = v.advisories|selectattr("kind", "equalto", kind)|list %}
+    {% if items %}
+    <h3>{{ title }}</h3>
+    {% for a in items %}<div class="vendor-text">{% if kind == "exploitability" %}<p>{{ a.text }}</p>{% else %}{{ a.text|vendor_html }}{% endif %}</div>{% endfor %}
+    {% endif %}
+  {% endfor %}
+  {{ source_note(ms, "Microsoft MSRC") }}
+</section>

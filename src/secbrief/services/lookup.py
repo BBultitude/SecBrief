@@ -26,7 +26,14 @@ from secbrief.connectors.base import (
 )
 from secbrief.connectors.epss import EpssScore
 from secbrief.connectors.errors import CveNotFound, SourceBusy, UpstreamError
-from secbrief.connectors.records import CanonicalCve, Metric, NvdEnrichment
+from secbrief.connectors.records import (
+    CanonicalCve,
+    Metric,
+    MsrcAdvisory,
+    NvdEnrichment,
+    VendorProduct,
+)
+from secbrief.services.platforms import windows_platform
 from secbrief.storage.datasets import EPSS_JOB, KEV_JOB, Datasets
 from secbrief.storage.db import reflect_tables
 from secbrief.storage.lifecycle import LifecycleStore
@@ -80,6 +87,7 @@ class CveView:
         default_factory=dict
     )  # last OK bulk sync per dataset
     platforms: list[dict[str, Any]] = field(default_factory=list)  # affected platforms + lifecycle
+    advisories: list[dict[str, Any]] = field(default_factory=list)  # CVE-level vendor text
 
     @property
     def stale(self) -> bool:
@@ -175,6 +183,7 @@ class LookupService:
             )
         return CveView(
             platforms=self._lifecycle.platforms_for_cve(cve_id),
+            advisories=self._lifecycle.advisories_for_cve(cve_id),
             kev=self._datasets.kev_entry(cve_id),
             epss=self._datasets.epss_entry(cve_id),
             synced={
@@ -288,6 +297,60 @@ class LookupService:
             self._replace(conn, "cve_cwe", cid, _cwe_rows(cid, rec.cwes, "nvd"), source="nvd")
             self._upsert_source(conn, cid, rec.source_id, rec.source_url, rec.retrieved_at, None)
 
+    def _store_msrc(self, rec: MsrcAdvisory) -> None:
+        cid, sid, t = rec.cve_id, rec.source_id, self._t
+        by_platform: dict[int, list[VendorProduct]] = {}
+        for p in rec.products:  # platform rows are created first: ensure_platform has its own txn
+            pid = self._lifecycle.ensure_platform("windows", *windows_platform(p.name))
+            by_platform.setdefault(pid, []).append(p)
+        stamp = to_utc_iso(rec.retrieved_at)
+        remediations, vendor_names = [], []
+        for pid, prods in by_platform.items():
+            seen: set[tuple[str, str | None]] = set()
+            for p in prods:
+                vendor_names.append(
+                    {"cve_id": cid, "platform_id": pid, "source_id": sid, "vendor_product": p.name}
+                )
+                for kb in p.kbs:
+                    if (kb.kb_number, kb.fixed_build) in seen:  # same KB for each architecture
+                        continue
+                    seen.add((kb.kb_number, kb.fixed_build))
+                    notes = [
+                        kb.kind,
+                        "Extended Security Updates (ESU)" if p.family == "ESU" else None,
+                        f"Reboot required: {kb.reboot_required}" if kb.reboot_required else None,
+                        f"Supersedes: {kb.supersedes}" if kb.supersedes else None,
+                    ]
+                    remediations.append(
+                        {
+                            "cve_id": cid, "platform_id": pid, "type": "kb",
+                            "kb_number": kb.kb_number, "fixed_version": kb.fixed_build,
+                            "text": "; ".join(n for n in notes if n) or None,
+                            "source_id": sid, "source_url": kb.url, "retrieved_at": stamp,
+                        }
+                    )  # fmt: skip
+        adv_rows = [
+            {"cve_id": cid, "source_id": sid, "kind": a.kind, "ordinal": i, "text": a.text}
+            for i, a in enumerate(rec.advisories)
+        ]
+        plat, ap = t["platform"], t["affected_platform"]
+        with self._engine.begin() as conn:
+            win = select(plat.c.platform_id).where(plat.c.family == "windows")
+            conn.execute(delete(ap).where(ap.c.cve_id == cid, ap.c.platform_id.in_(win)))
+            for name in ("remediation", "affected_vendor_product", "cve_advisory"):
+                self._replace(conn, name, cid, [], source_id=sid)  # clear this source's rows
+            for name, rows in (
+                ("remediation", remediations),
+                ("affected_vendor_product", vendor_names),
+                ("cve_advisory", adv_rows),
+                ("affected_platform", [
+                    {"cve_id": cid, "platform_id": pid, "status": "affected"} for pid in by_platform
+                ]),
+            ):  # fmt: skip
+                if rows:
+                    conn.execute(insert(t[name]), rows)
+            self._upsert_source(conn, cid, sid, rec.source_url, rec.retrieved_at, None)
+
     def _record_failure(self, cve_id: str, source_id: str, url: str, error: str) -> None:
         with self._engine.begin() as conn:
             exists = conn.execute(
@@ -346,6 +409,8 @@ class LookupService:
             for rec in res.records:
                 if isinstance(rec, NvdEnrichment):
                     self._store_nvd(rec)
+                elif isinstance(rec, MsrcAdvisory):
+                    self._store_msrc(rec)
                 elif isinstance(rec, EpssScore):
                     self._datasets.upsert_epss_latest(
                         rec.cve_id, rec.score, rec.percentile, rec.score_date

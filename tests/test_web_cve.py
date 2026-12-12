@@ -77,7 +77,8 @@ def test_every_section_states_its_source_and_retrieval_time(client: TestClient) 
     html = client.get(f"/cve/{LOG4J}?wait=1").text
     chunks = html.split("<h2")[1:]
     assert [c.split("<", 2)[0].split(">", 1)[1] for c in chunks] == [
-        "Overview", "Severity", "Exploitation", "Weaknesses (CNA)", "References",
+        "Overview", "Severity", "Exploitation", "Affected platforms and remediation",
+        "Weaknesses (CNA)", "References",
     ]  # fmt: skip
     for chunk in chunks:
         assert "Source:" in chunk and ("retrieved" in chunk or "not yet synced" in chunk)
