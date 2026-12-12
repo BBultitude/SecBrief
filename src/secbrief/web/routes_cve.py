@@ -62,6 +62,15 @@ def lookup(cve: str = Query("")) -> RedirectResponse:
     return RedirectResponse(f"/cve/{_valid_id(cve)}", status_code=303)
 
 
+@router.get("/watchlist", response_class=HTMLResponse)
+def watchlist(request: Request) -> Response:
+    """Static shell: the list itself lives in the visitor's browser and is never sent here."""
+    threshold = request.app.state.settings.epss_mover_threshold
+    return request.app.state.templates.TemplateResponse(  # type: ignore[no-any-return]
+        request, "watchlist.html", {"threshold": threshold}
+    )
+
+
 @router.get("/cve/{cve_id}", response_class=HTMLResponse)
 async def cve_page(request: Request, cve_id: str, wait: bool = False) -> Response:
     cve_id = _valid_id(cve_id)
@@ -102,6 +111,27 @@ async def platforms_section(request: Request, cve_id: str) -> Response:
 
 def _iso(value: Any) -> str | None:
     return value.strftime("%Y-%m-%dT%H:%M:%SZ") if value else None
+
+
+MAX_SUMMARY_IDS = 50  # Design-v1 §9: request limit for the watchlist summary
+
+
+@router.get("/api/v1/cve/summary")
+async def cve_summary(request: Request, ids: str = Query("")) -> dict[str, Any]:
+    """Watchlist summaries for up to 50 CVE ids (comma separated). Read-only: cached data only.
+    Registered before `/api/v1/cve/{cve_id}` so "summary" is not taken as an id."""
+    raw = [part for part in ids.split(",") if part.strip()]
+    if not raw:
+        raise HTTPException(400, "Parameter 'ids' is required: a comma-separated list of CVE ids.")
+    if len(raw) > MAX_SUMMARY_IDS:
+        raise HTTPException(400, f"Parameter 'ids' accepts at most {MAX_SUMMARY_IDS} CVE ids.")
+    wanted = list(dict.fromkeys(_valid_id(part) for part in raw))
+    svc = _svc(request)
+    summaries = await asyncio.to_thread(lambda: [svc.summary(i) for i in wanted])
+    return {
+        "epss_threshold": request.app.state.settings.epss_mover_threshold,
+        "summaries": summaries,
+    }
 
 
 @router.get("/api/v1/cve/{cve_id}")

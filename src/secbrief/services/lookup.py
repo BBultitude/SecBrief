@@ -223,6 +223,26 @@ class LookupService:
             },
         )
 
+    def summary(self, cve_id: str) -> dict[str, Any]:
+        """The small, read-only snapshot the watchlist compares (never calls an upstream source).
+        `refresh_due` tells the client that the cached record is stale and would be refreshed by
+        opening the CVE; `kev` is None until the KEV catalogue has been synced."""
+        v = self.view(cve_id)
+        if v is None:
+            return {"cve_id": cve_id, "cached": False}
+        return {
+            "cve_id": cve_id,
+            "cached": True,
+            "state": v.state,
+            "kev": None if v.kev is None and v.synced.get("kev") is None else v.kev is not None,
+            "kev_date_added": v.kev["date_added"] if v.kev else None,
+            "epss": v.epss["score"] if v.epss else None,
+            "remediation_count": sum(len(p["remediations"]) for p in v.platforms),
+            "eol": any(p["is_eol"] and p["status"] != "not_affected" for p in v.platforms),
+            "last_modified_at": _iso(v.last_modified_at),
+            "refresh_due": bool(self.due(cve_id, v)),
+        }
+
     def _is_due(self, cve_id: str, source_id: str, info: SourceInfo | None) -> bool:
         if info and info.status == "ok" and info.retrieved_at:
             if self._now() - info.retrieved_at < self._ttl:

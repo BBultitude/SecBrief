@@ -39,3 +39,8 @@ h2.count { font-size: 1rem; font-weight: 600; }
 .results { list-style: none; padding-left: 0; }
 .results li { margin-block: 0.75rem; padding-bottom: 0.5rem; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
 .results p { margin-block: 0.25rem; overflow-wrap: anywhere; }
+tr.changed { background: color-mix(in srgb, currentColor 10%, transparent); }
+tr.changed th, tr.changed td { border-bottom-width: 2px; }
+.watch-tools { align-items: center; margin-block: 1rem; }
+.watch { margin-block: 0.25rem; }
+td ul { margin: 0.25rem 0 0; padding-left: 1.1rem; }

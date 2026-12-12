@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% from "_macros.html" import source_note, scores, cwe_list, dataset_note with context %}
 {% block title %}{{ v.cve_id }} · SecBrief{% endblock %}
+{% block head %}<script type="module" src="/static/watchlist.js"></script>{% endblock %}
 {% block content %}
 {% set cna_metrics = v.metrics|selectattr("source", "equalto", "cna")|list %}
 {% set cna_cwes = v.cwes|selectattr("source", "equalto", "cna")|list %}
 <h1>{{ v.cve_id }}</h1>
+<p class="watch"><button id="watch-toggle" type="button" data-cve="{{ v.cve_id }}" aria-pressed="false" hidden>☆ Watch this CVE</button> <span id="watch-status" class="source" role="status" aria-live="polite"></span></p>
 {% if v.state == "rejected" %}<p class="notice"><strong>Rejected.</strong> This CVE ID was rejected and should not be used.</p>{% endif %}
 {% if v.stale %}<p class="notice">Some sections show cached data because a source could not be refreshed.</p>{% endif %}
 

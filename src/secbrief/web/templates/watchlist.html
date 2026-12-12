@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Watchlist · SecBrief{% endblock %}
+{% block head %}<script type="module" src="/static/watchlist.js"></script>{% endblock %}
+{% block content %}
+<h1>Watchlist</h1>
+<p>Track CVEs and see what changed since you last looked: added to the CISA KEV catalogue, a clear change in EPSS (at least {{ threshold }}), new remediation, an affected platform reaching end of life, or a modified record. Add CVEs with the star on their page.</p>
+<p class="notice"><strong>Stored only in this browser.</strong> Your list is never sent to this site's server. Clearing your browser's site data deletes it, so export a backup from time to time.</p>
+<noscript><p class="notice">The watchlist needs JavaScript. Everything else on this site works without it.</p></noscript>
+
+<p id="watch-page" class="source" role="status" aria-live="polite"><span id="watch-status"></span></p>
+<p id="watch-empty" hidden>Your watchlist is empty. Open a CVE page and choose "Watch this CVE".</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Watchlist" id="watch-table" hidden>
+  <table>
+    <thead><tr><th scope="col">CVE</th><th scope="col">Record</th><th scope="col">CISA KEV</th><th scope="col">EPSS</th><th scope="col">Remediations</th><th scope="col">Platform EOL</th><th scope="col">Changes since last seen</th><th scope="col">Actions</th></tr></thead>
+    <tbody id="watch-rows"></tbody>
+  </table>
+</div>
+<div class="row watch-tools">
+  <button id="watch-seen-all" type="button" hidden>Mark all as seen</button>
+  <button id="watch-export" type="button">Export JSON</button>
+  <label for="watch-import">Import JSON (up to 500 entries)</label>
+  <input id="watch-import" type="file" accept="application/json,.json">
+</div>
+{% endblock %}
