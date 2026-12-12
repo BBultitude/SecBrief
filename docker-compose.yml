@@ -1,0 +1,23 @@
+services:
+  secbrief:
+    build: .
+    image: ghcr.io/bbultitude/secbrief:edge
+    restart: unless-stopped
+    # Never publish this port beyond localhost; put a TLS-terminating edge in front (see README).
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - secbrief-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      SECBRIEF_NVD_API_KEY: ${SECBRIEF_NVD_API_KEY:-}
+      SECBRIEF_DISPLAY_TZ: ${SECBRIEF_DISPLAY_TZ:-UTC}
+
+volumes:
+  secbrief-data:

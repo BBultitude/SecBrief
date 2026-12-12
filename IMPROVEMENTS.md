@@ -1,0 +1,716 @@
+# SecBrief — Improvements.md
+
+## 1. Document Metadata
+
+| Field | Value |
+|---|---|
+| Project | SecBrief |
+| Repository | https://github.com/BBultitude/SecBrief (default branch `master`) |
+| Document path | `/docs/Improvements.md` |
+| Date updated | 2026-12-12 |
+| Author | Claude (Strategist role) |
+| Reviewed by | Bryan Bultitude |
+| Approval status | Pending user approval |
+| Active architecture | Aligned with `/docs/Design-v1.md` (Approved — Locked 2026-12-12) |
+
+---
+
+## 2. Summary of Current State
+
+- **Codebase:** Empty repository containing only `LICENSE` (MIT). No application code, CI or container artefacts exist.
+- **Architecture:** Design-v1.md approved and locked. It defines a single-container Python/FastAPI/HTMX/SQLite application, deployed behind an operator-managed edge (reference: Cloudflare Tunnel).
+- **Key issues:** None (greenfield).
+- **Open design placeholders:** P-01 (connector endpoint contracts), P-02 (unverified feed URLs), P-03 (Photon OS lifecycle source). Each is resolved within the task named in Section 6.
+- **Architectural alignment:** All tasks below implement Design-v1.md. No task introduces scope beyond it.
+
+---
+
+## 3. Improvements List
+
+Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
+**Implementation Notes** are written by Claude Code during and after implementation.
+
+---
+
+### TASK-001 — Repository scaffolding and tooling
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Complete |
+| Priority | High |
+
+**Description:** Create the project structure, Python packaging (`pyproject.toml`), dependency pinning with hashes, linting/formatting/type-checking configuration, test framework, `.gitignore`, README skeleton and the `feeds.yaml` and `lifecycle-overrides.yaml` file locations.
+
+**Motivation:** Provides a consistent base for every later task.
+
+**Impact:** Maintainability; contributor experience for forks.
+
+**Dependencies:** `/CLAUDE.md` and `/docs/Handoff.md` present (user-supplied).
+
+**Risks:** Over-engineering the structure early. Mitigation: only create what Design-v1.md requires.
+
+**Acceptance Criteria:**
+- [x] Project layout separates web, services, connectors, storage, scheduler and news modules.
+- [x] Python 3.12+ declared; dependencies pinned with hashes.
+- [x] Linter, formatter and type checker run cleanly on the empty project.
+- [x] `pytest` runs with at least one passing placeholder test.
+- [x] `.gitignore` excludes `.env`, virtual environments, caches, local databases and `/data`.
+- [x] README contains project description, status and licence. Full operator docs come in TASK-019.
+
+**Implementation Notes:**
+- Layout: `src/secbrief/{web,services,connectors,storage,scheduler,news}` (empty packages only; nothing beyond Design-v1 created), `tests/`, `config/`.
+- Seed config files live in `config/feeds.yaml` and `config/lifecycle-overrides.yaml` as empty stubs; Design-v1 does not fix their repo path, so `config/` was chosen. Contents are populated by TASK-014 and TASK-009. Override path `/data/...` is unchanged.
+- Tooling: `uv` (project) with hash-pinned `requirements.txt` (runtime) and `requirements-dev.txt` exported from `uv.lock` via `uv export`. Ruff (E,F,I,B,UP,S), mypy strict, pytest + pytest-asyncio.
+- Dependencies are declared unpinned in `pyproject.toml`; exact versions are fixed by `uv.lock` and the hashed exports. Re-export both files after any dependency change.
+- Verified (Python 3.12.16): `ruff check`, `ruff format --check`, `mypy` (strict) clean; `pytest` 1 passed.
+- `.gitignore` also ignores `.remember/` (local tooling directory present in the repo root).
+- Network note: PyPI and the uv Python download host are reachable from this environment; `services.cve.org` did not resolve, so some upstream hosts may be blocked (relevant to P-01/P-02).
+
+---
+
+### TASK-002 — Storage layer
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Complete |
+| Priority | High |
+
+**Description:** Implement the SQLite storage layer: WAL mode, the full Design-v1.md §8 schema, indexes, FTS5 virtual tables, versioned migrations applied automatically on start-up, and a documented backup procedure.
+
+**Motivation:** Every feature depends on persistence and indexing.
+
+**Impact:** Performance (cache-first reads); reliability (transactional upserts).
+
+**Dependencies:** TASK-001.
+
+**Risks:** Schema churn as connectors are built. Mitigation: migrations from day one.
+
+**Acceptance Criteria:**
+- [x] Database created at `${SECBRIEF_DATA_DIR}/secbrief.db` in WAL mode.
+- [x] All entities and indexes in Design-v1.md §8 exist, including unique constraints on `news_item(source_id, guid)` and `news_item(source_id, canonical_url)`.
+- [x] FTS5 tables `cve_fts` and `news_fts` exist and are kept in sync on insert, update and delete.
+- [x] Migrations run automatically on start-up and are idempotent.
+- [x] All timestamps are stored in UTC.
+- [x] The online backup procedure is documented and tested.
+
+**Implementation Notes:**
+- `src/secbrief/storage/`: `db.py` (engine with WAL/foreign_keys/busy_timeout pragmas, `migrate`, `open_db`, `reflect_tables`, `backup`), `timeutil.py` (UTC helpers), `migrations/` (Alembic, run programmatically with `command.upgrade` on start-up).
+- Schema lives in one hand-written migration (`0001_initial.py`) so it stays frozen as history; query code uses `reflect_tables()` (Core `Table` objects reflected from the migrated DB, FTS/alembic tables excluded), so there is no second schema definition to drift.
+- Timestamps are `YYYY-MM-DDTHH:MM:SSZ` text enforced by `CHECK ... GLOB` on every timestamp column; `to_utc_iso` rejects naive datetimes. Date-only fields (KEV `date_added`/`due_date`, EPSS `score_date`, lifecycle `support_end`/`security_end`) are plain dates.
+- Choices within Design-v1 §8 (not architectural): surrogate integer keys on `cve_metric`, `cve_reference`, `lifecycle`, `news_item_cve` composite key; `lifecycle` has `UNIQUE(product, release)`, `platform` has `UNIQUE(family, product, release)`; `news_group.primary_item_id` and `news_item_cve.cve_id` carry no FK (avoids a cycle; news may mention uncached CVEs). `epss_snapshot(cve_id, score_date)` index is the primary key. `news_item.guid` is nullable (canonical-URL fallback identity).
+- FTS: `news_fts` is an external-content FTS5 table keyed on `item_id`; `cve_fts` (cve_id, description, products) is standalone and resynced by triggers on `cve`, `affected_platform` and `platform` (product/release renames). Found and fixed a gap during testing: platform renames initially did not refresh `cve_fts`.
+- Downgrades are intentionally unsupported.
+- Backup: SQLite online backup API (`storage.db.backup`), documented in README and tested. Verified with 13 passing tests, ruff and mypy (strict) clean.
+
+---
+
+### TASK-003 — Container and Compose
+
+| Field | Detail |
+|---|---|
+| Category | Security |
+| Status | In progress |
+| Priority | High |
+
+**Description:** Write the Dockerfile and `docker-compose.yml` per Design-v1.md §9 and §13: multi-architecture build (linux/arm64, linux/amd64), non-root user, read-only root filesystem, `/data` volume, dropped capabilities, `no-new-privileges`, healthcheck, and localhost-only port binding. No proxy, TLS or tunnel components are included.
+
+**Motivation:** The container is the delivery mechanism and a primary security boundary.
+
+**Impact:** Security; portability to Raspberry Pi.
+
+**Dependencies:** TASK-001.
+
+**Risks:** Wheels missing for arm64. Mitigation: choose dependencies with arm64 wheels and verify the build in CI.
+
+**Acceptance Criteria:**
+- [ ] The image builds for both linux/arm64 and linux/amd64. *(amd64 verified; arm64 not verifiable locally, see notes)*
+- [x] The container runs as a non-root user with a read-only root filesystem; only `/data` is writable.
+- [x] All capabilities are dropped and `no-new-privileges` is set in Compose.
+- [x] Compose publishes `127.0.0.1:8080:8080` by default.
+- [x] The healthcheck uses `/healthz`.
+- [ ] Steady-state memory is ≤ 512 MB, verified in TASK-020.
+
+**Implementation Notes:**
+- Files: `Dockerfile` (multi-stage, `python:3.12-slim`, venv installed with `--require-hashes` from `requirements.txt`, uid 10001, `/data` volume, `python -m secbrief`), `docker-compose.yml`, `.dockerignore`.
+- To make the healthcheck and read-only runtime verifiable, a minimal app was added: `src/secbrief/web/app.py` (only `/healthz`, process + DB check, API docs disabled) and `src/secbrief/__main__.py` (single uvicorn worker). TASK-006 extends this app; it is not new scope beyond that task.
+- Verified (amd64): `docker compose build`/`up`: container healthy via the Dockerfile HEALTHCHECK (`/healthz`); runs as uid 10001; `touch /app/x` fails (read-only root), `/data` writable; Compose inspect shows `ReadonlyRootfs=true`, `CapDrop=[ALL]`, `no-new-privileges:true`; port bound `127.0.0.1:8080`.
+- **Not verified here:** (1) arm64 image build: this host has no QEMU/binfmt for arm64 and installing it needs a privileged host change, which I did not make. Mitigation evidence: `uv pip compile --python-platform aarch64-manylinux_2_28 --only-binary :all:` resolves all 28 runtime packages to wheels, so no source builds are needed on arm64. The Dockerfile is architecture-agnostic; the multi-arch build is exercised in CI by TASK-004 (QEMU + Buildx). (2) Memory <= 512 MB: deferred to TASK-020 as specified.
+- No memory limit is set in Compose: bulk syncs are designed to stream and the budget is verified in TASK-020 rather than enforced by OOM-kill.
+- `docker compose` passes only `SECBRIEF_NVD_API_KEY` and `SECBRIEF_DISPLAY_TZ` for now; further variables are added as the tasks that introduce them land (documented in TASK-019).
+- Base image is pinned by tag (`python:3.12-slim`), not digest; Dependabot (TASK-004) tracks the base image.
+
+---
+
+### TASK-004 — CI/CD pipeline
+
+| Field | Detail |
+|---|---|
+| Category | Security |
+| Status | In progress |
+| Priority | High |
+
+**Description:** Set up GitHub Actions workflows and Dependabot per Design-v1.md §13.4, plus a weekly contract-test workflow per §14.
+
+**Motivation:** Supply-chain security and repeatable releases.
+
+**Impact:** Security; reliability.
+
+**Dependencies:** TASK-001, TASK-003.
+
+**Risks:** Multi-arch builds under QEMU are slow. Mitigation: cache Buildx layers.
+
+**Acceptance Criteria:**
+- [ ] Pull requests run lint, type-check, unit tests, Bandit and `pip-audit`, and fail on findings. *(configured and statically validated; awaiting first live run)*
+- [ ] Pushes to `master` build the multi-arch image, run a Trivy scan (failing on critical findings) and push `ghcr.io/bbultitude/secbrief:edge`.
+- [ ] Tags `vX.Y.Z` publish `:X.Y.Z` and `:latest`.
+- [x] Dependabot is configured for pip, GitHub Actions and the Docker base image.
+- [x] A weekly scheduled workflow runs the live contract tests (populated by the connector tasks).
+- [x] No secrets are stored in the workflows. The GHCR push uses the built-in `GITHUB_TOKEN`.
+
+**Implementation Notes:**
+- Files: `.github/workflows/ci.yml` (PR + reusable: uv sync --frozen, hashed-requirements-vs-`uv.lock` drift check, ruff, mypy, pytest, Bandit, pip-audit), `image.yml` (push to `master` / tags `vX.Y.Z`: calls CI, builds amd64, Trivy gate, then multi-arch buildx push to GHCR with tags `edge`, `X.Y.Z`, `latest`), `contract.yml` (weekly + manual, runs `pytest -m contract`), `.github/dependabot.yml` (uv, github-actions, docker).
+- Every third-party action is pinned to a full commit SHA with a version comment (resolved via `git ls-remote`; inputs checked against each action's `action.yml`). Dependabot keeps them current.
+- Trivy runs as the `aquasec/trivy:0.77.0` container pinned by digest rather than `aquasecurity/trivy-action` (one fewer third-party action in the release gate; the action's `action.yml` was also not retrievable at the tag I looked up). `--ignore-unfixed` is used so only fixable CRITICAL findings fail the build; unfixed base-image CVEs would otherwise block releases with no possible remedy. This is my interpretation of "fail on critical" in Design-v1 §13.4: tell me if you want unfixed findings to fail too. Only the amd64 image is scanned (the arm64 image is built from the same Dockerfile, requirements and Debian packages).
+- Contract tests: marker `contract` registered in `pyproject.toml`; default `addopts` deselects them. The weekly job tolerates pytest exit code 5 (no tests collected) until the connector tasks add contract tests; any real failure still fails the job.
+- Verified locally: `actionlint` clean on all workflows; each CI command run locally (ruff, mypy, pytest, Bandit, pip-audit, export-drift diff, the exact Trivy command against the local image, exit 0). Bandit flagged the `0.0.0.0` bind in `__main__.py` (B104); kept deliberately (container-internal, Compose publishes to 127.0.0.1) with a justified `nosec`.
+- Maintenance note: Dependabot (`uv` ecosystem) updates `uv.lock`; the CI drift check then fails until `requirements.txt` / `requirements-dev.txt` are re-exported with the `uv export` commands in their headers.
+- **Open (needs a live run):** the three unchecked criteria cannot be confirmed until the repo is pushed to GitHub and the workflows run. Package `secbrief` on GHCR must also allow the repo's `GITHUB_TOKEN` to push (first push creates it; set package visibility to public if desired).
+
+---
+
+### TASK-005 — Connector framework, upstream budgets and scheduler
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | In progress |
+| Priority | High |
+
+**Description:** Build the common connector interface (`fetch(cve_id)` and `sync()`), normalised record types carrying `source_id`, `source_url` and `retrieved_at`, an outbound host allow-list, per-source global token buckets, per-source timeouts (10 s), the in-process scheduler with staggered jobs, run-on-start for overdue jobs, `sync_run` recording, and 30-day pruning of sync history.
+
+**Motivation:** All data sources share these mechanics, and the global budgets protect upstream quotas.
+
+**Impact:** Maintainability; reliability; upstream compliance.
+
+**Dependencies:** TASK-002.
+
+**Risks:** Scheduler duplication if multiple workers run. Mitigation: a single Uvicorn worker, enforced in configuration.
+
+**Acceptance Criteria:**
+- [x] Connectors register their allowed hosts, and requests or redirects to other hosts are rejected.
+- [x] Global budgets are enforced per source, with NVD set to 5 requests/30 s without a key and 50 requests/30 s with one.
+- [ ] When a budget is exhausted, the lookup is served from cache with a "Source busy" status. *(framework half done; see notes)*
+- [x] Every job writes a `sync_run` record. Overdue jobs run once on start-up.
+- [x] Jobs are staggered and never run concurrently for the same dataset.
+- [x] Unit tests cover the budget, timeout and allow-list behaviour.
+
+**Implementation Notes:**
+- `connectors/`: `base.py` (`Record` base dataclass with `source_id`/`source_url`/`retrieved_at`; `Connector`, `CveConnector.fetch`, `BulkConnector.sync`; `fetch_sections` concurrent fan-out returning per-source `SectionResult` with status OK / BUSY / UNAVAILABLE so one failing source never fails the others), `client.py` (`UpstreamClient`), `budget.py` (`Budget` sliding window, `nvd_budget`), `errors.py`.
+- `UpstreamClient`: HTTPS only; host must be in the connector's declared `allowed_hosts` (`Connector.build_client` wires the two together); redirects are followed manually and each hop is re-validated against the allow-list and consumes budget (max 5); hard 10 s timeout per request; transport errors are re-raised as `UpstreamError` carrying only the exception type, so URLs, headers and keys never reach logs.
+- Budgets: in-memory sliding window per source. NVD 5/30 s without key, 50/30 s with one (`nvd_budget`). Budgets are per process, which is correct under the single-worker design.
+- `scheduler/runner.py`: APScheduler 3.x `AsyncIOScheduler` (pinned `<4`, since 4.x has a different API). `Job(name, interval, func, dataset)`; every run writes a `sync_run` row (`running` → `ok` / `error`, with truncated error text); jobs overdue at start-up (no successful run within the interval) run once, staggered by `stagger_seconds` (default 30 s) per job index; jobs sharing a `dataset` are serialised with a lock and `max_instances=1` prevents same-job overlap; `running` rows left by a crash are closed as `interrupted` on start; a built-in daily `sync_run_prune` job deletes rows older than 30 days. Single worker is enforced by `__main__` (`workers=1`).
+- DB writes from jobs go through `asyncio.to_thread` so a busy SQLite writer cannot block the event loop; bulk connectors should do the same.
+- Verified: 40 tests passing (budget window and recovery, NVD limits, allow-list incl. http/lookalike/IP/userinfo URLs, redirect to other host, redirect loop, budget exhaustion makes no request, timeout, error sanitising, fan-out partial success, scheduler recording, overlap, stagger, run-on-start, crash recovery, pruning); ruff, mypy strict, Bandit clean.
+- **Open criterion:** "lookup is served from cache with a 'Source busy' status". The framework yields `SectionStatus.BUSY` when a budget is exhausted; the cache fallback itself belongs to the lookup service in TASK-007 and is verified there (TASK-007 criterion: stale/unavailable handling).
+
+---
+
+### TASK-006 — Web baseline and security controls
+
+| Field | Detail |
+|---|---|
+| Category | Security |
+| Status | Complete |
+| Priority | High |
+
+**Description:** Build the FastAPI application shell: base templates, vendored HTMX, the security headers and Content Security Policy (CSP), template auto-escaping, the allow-list sanitiser (nh3), input validation, per-IP request and cache-miss rate limiting, client-IP derivation (`CLIENT_IP_HEADER` + `TRUSTED_PROXIES`), friendly error pages, the JSON error format, `/healthz` and structured JSON logging. This covers Design-v1.md §6.1, §6.2, §9 and §12.3.
+
+**Motivation:** These security controls must exist before any upstream content is rendered.
+
+**Impact:** Security; consistency of all later pages.
+
+**Dependencies:** TASK-001, TASK-002.
+
+**Risks:** A strict CSP breaking HTMX. Mitigation: vendored HTMX, no inline scripts, and tests asserting the headers.
+
+**Acceptance Criteria:**
+- [x] All responses carry the CSP and headers specified in Design-v1.md §9, and no inline scripts are present.
+- [x] No external asset is loaded.
+- [x] The client-IP header is honoured only from `TRUSTED_PROXIES`, and spoofed headers from other addresses are ignored (tested).
+- [x] Exceeding the per-IP limits returns 429 with `Retry-After`.
+- [x] Hostile HTML and JavaScript in test content is rendered inert (tested).
+- [x] `/healthz` returns 200 or 503 according to process and DB checks.
+- [x] Logs are JSON on stdout and never contain API keys.
+- [x] Stack traces are never exposed.
+
+**Implementation Notes:**
+- Files: `config.py` (`Settings.from_env`, fail-fast validation), `logging_config.py` (JSON formatter + secret redaction), `web/app.py` (`create_app` factory; `/healthz`; static mount; docs/OpenAPI disabled), `web/security.py` (headers middleware), `web/ratelimit.py`, `web/clientip.py`, `web/sanitise.py`, `web/errors.py`, templates `base.html`/`error.html`, `static/app.css`, vendored `static/vendor/htmx.min.js`.
+- Vendored HTMX 2.0.11 (0BSD) from the npm tarball, with its sha512 verified against the registry; licence and provenance in `static/vendor/`. No CDN. `base.html` sets `htmx-config includeIndicatorStyles=false` so HTMX injects no inline `<style>` (which the CSP would block).
+- Security headers are applied by a pure-ASGI middleware (outermost, so 429s carry them) and also inside `error_response` because Starlette's 500 handler runs outside the middleware stack. CSP is exactly the §9 value: no `unsafe-inline`.
+- Client IP: socket peer by default. When `SECBRIEF_CLIENT_IP_HEADER` is set it is honoured only if the peer is in `SECBRIEF_TRUSTED_PROXIES`; for multi-value headers the right-most entry that is not itself a trusted proxy is used (earlier entries are client-controlled); malformed values fall back to the peer. Uvicorn's own `proxy_headers` is **disabled** (`__main__`), otherwise it would rewrite the peer from `X-Forwarded-For` for 127.0.0.1 and defeat this logic.
+- Limits: in-memory per-IP sliding windows (`RateLimiter`, reusing `Budget`), memory-bounded at 10,000 tracked clients. `/healthz` and `/static/` are exempt from the per-IP request limit (so the Docker healthcheck and asset loads cannot self-throttle a client). The cache-miss limit is exposed as `enforce_lookup_miss(request)` for the lookup service (TASK-007) to call only when an upstream fetch is needed; it is covered by a test route here.
+- Errors: HTML pages for browsers, JSON per §12.3 for `/api/*` and `/healthz`; validation errors return 400 (not FastAPI's 422) naming only the parameter, never the submitted value; unhandled errors return a generic 500 and the traceback goes to the server log only.
+- Sanitiser: `sanitise_html` / Jinja filter `vendor_html` (nh3 allow-list: a[href], p, br, ul, ol, li, code, pre, em, strong, b, i, blockquote; http/https/mailto only; rel noopener/noreferrer/nofollow). Bandit B704 suppressed on the single `Markup(...)` wrap of already-sanitised output, with the reason stated inline.
+- Logging: one JSON object per line on stdout (`log_config=None` so uvicorn uses it too); configured secrets (NVD key) are redacted from messages and tracebacks. Uvicorn access logging is off (design: IP is logged for rate limiting only).
+- Additions to the design's §13.2 variable list, for the TASK-019 README: `SECBRIEF_HOST` (bind address; code default `127.0.0.1`, the Docker image sets `0.0.0.0` since Compose publishes only to `127.0.0.1`). `SECBRIEF_PORT` is read in `__main__`. Remaining §13.2 variables are added to `Settings` by the tasks that use them.
+- Verified: 78 tests passing; ruff, mypy (strict), Bandit, pip-audit clean. In the real container: CSP and the other headers present on a 404 page; `Server` header absent; 70 requests with rotating spoofed `X-Forwarded-For` gave 60x404 + rest 429 (spoofing ignored); JSON 429 body with `Retry-After`; JSON logs on stdout.
+
+- **UI testing (real browser, Playwright against the running container):** 404 and 429 pages load with title/heading correct; HTMX 2.0.11 initialises under the strict CSP (`window.htmx` present); 0 inline `<script>`/`<style>` elements; all requests same-origin (page, `app.css`, `htmx.min.js`, favicon); no CSP violations in the console (only the intentional 404/429 resource messages); accessibility tree shows skip link, banner, main landmark and h1; at 375 px width there is no horizontal scroll and the 429 page (screenshot reviewed) renders with correct gutters and the live retry countdown. UI testing found one defect, a missing `/favicon.ico` producing a console 404 on every page; fixed with `static/favicon.svg` + `<link rel="icon">` and re-verified.
+- Browser UI checks are manual (Playwright MCP), not an automated suite in CI. An automated browser suite (Python Playwright in CI) is possible if you want one; not added because it was not in the approved task list.
+
+---
+
+
+### TASK-007 — CVE.org and NVD connectors, lookup service and CVE detail page
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | High |
+
+**Description:** Implement the CVE.org (CVE Services API) and NVD API 2.0 connectors, the lookup service (validation → cache TTL → parallel fan-out → merge → persist), the `/cve/{id}` page with progressive HTMX section loading, `/api/v1/cve/{id}`, and the dashboard lookup box. Resolve Placeholder P-01 for both sources.
+
+**Motivation:** This is the core of the CVE lookup capability.
+
+**Impact:** User experience; accuracy.
+
+**Dependencies:** TASK-005, TASK-006.
+
+**Risks:** NVD enrichment backlog. Mitigation: display the CNA score from CVE.org with a label showing which score is in use.
+
+**Acceptance Criteria:**
+- [ ] Invalid IDs return 400, and IDs not in the CVE List return 404 with a friendly page.
+- [ ] Cached results newer than `SECBRIEF_CVE_CACHE_TTL_HOURS` are served without upstream calls.
+- [ ] The page shows the description, CNA, dates, CVSS from both CNA and NVD (labelled), CWE and references, each with its source and retrieval time.
+- [ ] When an upstream fails, cached data is shown marked stale, or the section reads "Source unavailable".
+- [ ] `SECBRIEF_NVD_API_KEY` is used when set and never exposed.
+- [ ] P-01 is resolved for CVE.org and NVD: contracts confirmed, fixtures recorded, contract tests added.
+
+**Implementation Notes:**
+
+---
+
+### TASK-008 — KEV and EPSS sync, and the Exploited / Now Critical view
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | High |
+
+**Description:** Build the CISA KEV sync (every 6 hours) and the FIRST EPSS sync (daily bulk, per-CVE fallback) with bounded snapshot retention (Design-v1.md §7.3). Prefetch full records for newly added KEV CVEs. Build the `/exploited` view with three panels: recent KEV additions, older CVEs newly exploited (published more than 365 days before being added to KEV), and EPSS movers. Add KEV and EPSS sections to the CVE page, and `/api/v1/kev`. Resolve P-01 for KEV and EPSS.
+
+**Motivation:** Lets users see what is actively exploited, including older CVEs that have newly become critical.
+
+**Impact:** Security prioritisation.
+
+**Dependencies:** TASK-007.
+
+**Risks:** EPSS dataset size on a Pi. Mitigation: stream-parse the file and apply the retention bounds.
+
+**Acceptance Criteria:**
+- [ ] KEV fields (date added, due date, ransomware use, required action) appear on the CVE pages.
+- [ ] The three panels on `/exploited` follow `SECBRIEF_KEV_WINDOW_DAYS` and `SECBRIEF_EPSS_MOVER_THRESHOLD`.
+- [ ] EPSS snapshots are retained only within the §7.3 bounds and pruned daily.
+- [ ] KEV prefetch respects the global budgets.
+- [ ] P-01 is resolved for KEV and EPSS.
+
+**Implementation Notes:**
+
+---
+
+### TASK-009 — Lifecycle sync, EOL banner and appliance note
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | High |
+
+**Description:** Implement the endoflife.date sync and the `lifecycle-overrides.yaml` mechanism (repo default, replaceable from `/data`), the platform-to-lifecycle mapping, the EOL banner (FR-04) and the appliance-base note (FR-05) on CVE pages. Resolve Placeholder P-03 (Photon OS lifecycle source) and P-01 for endoflife.date.
+
+**Motivation:** Directs effort to upgrading an end-of-life OS instead of remediating CVEs individually.
+
+**Impact:** Security posture; decision quality.
+
+**Dependencies:** TASK-007.
+
+**Risks:** Product-name mismatches. Mitigation: a tested mapping table, with the raw vendor name always displayed.
+
+**Acceptance Criteria:**
+- [ ] EOL status is data-driven and never hard-coded.
+- [ ] Every override entry requires a vendor source URL, and entries without one are rejected at load time.
+- [ ] The EOL banner text and source link appear for any EOL affected platform.
+- [ ] The appliance note appears for all six Linux families.
+- [ ] P-03 is resolved and its outcome recorded in the Implementation Notes.
+- [ ] P-01 is resolved for endoflife.date.
+
+**Implementation Notes:**
+
+---
+
+### TASK-010 — MSRC connector (Windows remediation)
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | High |
+
+**Description:** Implement the MSRC connector, mapping affected products and builds, KBs, remediation types, and the mitigations, workarounds, FAQ and exploitation assessment text, displayed verbatim. Map MSRC product names to `platform` records. Resolve P-01 for MSRC.
+
+**Motivation:** Windows remediation is a primary use case.
+
+**Impact:** Reduces research time for Windows CVEs.
+
+**Dependencies:** TASK-007, TASK-009.
+
+**Risks:** Registry or config detail often appears only in linked KB articles. Mitigation: display the vendor text verbatim and always link the KB, with no inference.
+
+**Acceptance Criteria:**
+- [ ] For a known Windows CVE, the page lists affected products with their KB numbers and links.
+- [ ] Mitigations and workarounds are shown verbatim through the sanitiser.
+- [ ] Products with no remediation show the FR-03 message.
+- [ ] Windows products that have reached EOL show the EOL banner from TASK-009.
+- [ ] The raw MSRC product name is displayed alongside the mapped platform.
+- [ ] P-01 is resolved for MSRC.
+
+**Implementation Notes:**
+
+---
+
+### TASK-011 — Debian family connectors
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | High |
+
+**Description:** Build the Debian Security Tracker connector (daily bulk sync, streamed) and the Ubuntu per-CVE connector, and map Raspberry Pi OS to its Debian base release with the Pi-specific-packages note. Resolve P-01 for both sources.
+
+**Motivation:** Covers the primary Linux platforms (Ubuntu Server and Raspberry Pi OS).
+
+**Impact:** Linux remediation coverage.
+
+**Dependencies:** TASK-007, TASK-009.
+
+**Risks:** Debian bulk file size on a Pi. Mitigation: stream-parse it and upsert only changed rows.
+
+**Acceptance Criteria:**
+- [ ] For each Debian and Ubuntu release, the status and fixed package version are shown with a source link.
+- [ ] Raspberry Pi OS rows show the Debian base release and the tracking caveat.
+- [ ] The bulk sync stays within the §4.2 memory budget.
+- [ ] P-01 is resolved for Debian and Ubuntu.
+
+**Implementation Notes:**
+
+---
+
+### TASK-012 — Red Hat family connector
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Build the Red Hat Security Data API connector covering per-release status, errata, fixed packages and statements or mitigations. Show Rocky, Alma and Oracle Linux as RHEL rebuilds with links to each distro's errata. Resolve P-01.
+
+**Motivation:** Covers the Red Hat family, including appliance bases such as Nutanix.
+
+**Impact:** Linux remediation coverage.
+
+**Dependencies:** TASK-007, TASK-009.
+
+**Risks:** Visitors may assume a rebuild's errata are identical to RHEL's. Mitigation: explicit "rebuild of RHEL <release>" labelling plus each distro's own link.
+
+**Acceptance Criteria:**
+- [ ] RHEL per-release status, errata IDs and fixed packages are shown with source links.
+- [ ] Rocky, Alma and Oracle rows are labelled as rebuilds and link to their own errata.
+- [ ] P-01 is resolved for Red Hat.
+
+**Implementation Notes:**
+
+---
+
+### TASK-013 — SUSE, Photon OS, Alpine and Amazon Linux connectors
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Build the remaining four connectors per Design-v1.md §6.4: SUSE (per-CVE), and Photon OS, Alpine secdb and Amazon Linux ALAS (bulk daily). Resolve P-01 for each.
+
+**Motivation:** Completes the coverage of appliance-base families.
+
+**Impact:** Linux remediation coverage.
+
+**Dependencies:** TASK-007, TASK-009.
+
+**Risks:** Inconsistent data formats across sources. Mitigation: per-connector fixtures and contract tests. If a source cannot meet the design, raise it with the user and do not substitute another source.
+
+**Acceptance Criteria:**
+- [ ] Each family shows its per-release status and fixed versions with source links.
+- [ ] Each connector has fixtures and contract tests.
+- [ ] P-01 is resolved for all four, with any shortfall reported to the user.
+
+**Implementation Notes:**
+
+---
+
+### TASK-014 — News ingester
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | High |
+
+**Description:** Implement the ingester per Design-v1.md §6.5: conditional polling, plain-text sanitisation, 300-character descriptions, GUID/canonical-URL identity, update detection with the **Updated** tag, cross-source grouping, CVE ID extraction, retention purge and per-feed health. Create the seed `feeds.yaml` from §6.6, replaceable from `/data`. Resolve Placeholder P-02.
+
+**Motivation:** Provides the consolidated, trusted news source the user asked for.
+
+**Impact:** Situational awareness.
+
+**Dependencies:** TASK-005, TASK-006.
+
+**Risks:** Feeds with unstable GUIDs causing duplicates. Mitigation: the canonical-URL fallback plus tests.
+
+**Acceptance Criteria:**
+- [ ] Re-polling an unchanged feed creates no new rows.
+- [ ] A changed article updates in place, keeps its original published date and shows the Updated tag.
+- [ ] Items sharing a CVE ID, or with title similarity ≥ `SECBRIEF_NEWS_GROUP_SIMILARITY` within 72 hours, are grouped under "Also covered by".
+- [ ] Items older than `SECBRIEF_NEWS_RETENTION_DAYS` (default 360) are purged daily.
+- [ ] A feed failing for 24 hours is flagged on the status page, and the other feeds continue unaffected.
+- [ ] P-02 is resolved: every seed feed is validated, failures ship with `enabled: false`, and they are reported to the user.
+
+**Implementation Notes:**
+
+---
+
+### TASK-015 — News UI and filters
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Build the `/news` page and `/api/v1/news`. Each entry shows the headline, short description, source, date, region, category, Updated tag, "Also covered by" group and linked CVE IDs. Filters cover region, category, source and text, with pagination. Show top news on the dashboard.
+
+**Motivation:** Gives the user one consolidated view of security news.
+
+**Impact:** User experience.
+
+**Dependencies:** TASK-014.
+
+**Risks:** Low.
+
+**Acceptance Criteria:**
+- [ ] All the elements in the description render, and the page works without JavaScript.
+- [ ] Filters combine correctly and pagination is stable.
+- [ ] Each item links to the original article. Only the headline and description from the feed are displayed.
+
+**Implementation Notes:**
+
+---
+
+### TASK-016 — Full-text search
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Build `/search?q=` across cached CVEs and news using FTS5, with parameterised queries and a 200-character limit on the query.
+
+**Motivation:** Lets users find cached CVEs and news by keyword or product.
+
+**Impact:** User experience.
+
+**Dependencies:** TASK-007, TASK-014.
+
+**Risks:** FTS query-syntax injection. Mitigation: escape or tokenise user input before building queries.
+
+**Acceptance Criteria:**
+- [ ] Results are grouped as CVEs and News, and each links correctly.
+- [ ] FTS special characters in the input cannot cause errors or alter the query (tested).
+- [ ] Queries longer than 200 characters are rejected with 400.
+
+**Implementation Notes:**
+
+---
+
+### TASK-017 — Watchlist
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Build the browser-local watchlist per Design-v1.md §6.9: a star control on CVE pages, the `/watchlist` page, change detection through `/api/v1/cve/summary?ids=` (up to 50 IDs), mark-as-seen, and JSON export and import, all handled client-side.
+
+**Motivation:** Lets users track CVEs they're working on without accounts.
+
+**Impact:** User experience; no server-side personal data.
+
+**Dependencies:** TASK-008, TASK-009, TASK-010.
+
+**Risks:** Data is lost if the visitor clears their browser storage. Mitigation: export, plus a note on the page.
+
+**Acceptance Criteria:**
+- [ ] The watchlist is stored only in `localStorage` key `secbrief.watchlist.v1`, and no server-side storage is used.
+- [ ] Changes are highlighted until marked seen: KEV added, EPSS change ≥ threshold, new remediation, platform became EOL, or record modified.
+- [ ] Import validates the schema and ID format, and rejects files with more than 500 entries.
+- [ ] The summary endpoint rejects requests with more than 50 IDs.
+- [ ] The JavaScript complies with the CSP, with no inline scripts.
+
+**Implementation Notes:**
+
+---
+
+### TASK-018 — Sources status, About and attribution
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Build the `/sources` page and `/api/v1/sources/status`, the footer attribution, and the `/about` page with the source list, the NVD notice, the CVE trademark attribution and the disclaimer (Design-v1.md Appendix A).
+
+**Motivation:** Transparency, and compliance with the data sources' terms.
+
+**Impact:** Trust; compliance.
+
+**Dependencies:** TASK-005, TASK-014.
+
+**Risks:** Low.
+
+**Acceptance Criteria:**
+- [ ] Every source and feed shows its last success, status and last error.
+- [ ] The NVD notice, CVE trademark attribution and disclaimer appear exactly as in Appendix A.
+- [ ] The footer attribution appears on every page.
+
+**Implementation Notes:**
+
+---
+
+### TASK-019 — Operator documentation
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Write the full README: quick start, the environment variable reference (Design-v1.md §13.2), API key guidance (§13.3), the Cloudflare Tunnel reference deployment and alternative reverse proxies (documentation only, §13.1.1), backup and restore, the SSD recommendation for Raspberry Pi, and how to customise `feeds.yaml` and `lifecycle-overrides.yaml`.
+
+**Motivation:** Lets others self-host and modify the project.
+
+**Impact:** Adoption; supportability.
+
+**Dependencies:** TASK-003 to TASK-018.
+
+**Risks:** Documentation drifting from the code. Mitigation: the variable reference is checked against the code's configuration schema in CI.
+
+**Acceptance Criteria:**
+- [ ] All the sections in the description are present.
+- [ ] Every environment variable in the code is documented, and vice versa (CI check).
+- [ ] The README warns against publishing port 8080 directly.
+- [ ] No reverse proxy or tunnel configuration code is shipped.
+
+**Implementation Notes:**
+
+---
+
+### TASK-020 — v1.0.0 release and Raspberry Pi verification
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | High |
+
+**Description:** Verify the non-functional requirements on real Raspberry Pi hardware (arm64), run the full security test suite including the OWASP ZAP baseline scan, fix any blocking findings, and tag `v1.0.0`.
+
+**Motivation:** Confirms the design's performance and security targets are met before release.
+
+**Impact:** Release quality.
+
+**Dependencies:** All prior tasks.
+
+**Risks:** Budgets not met on Pi 4. Mitigation: profile, tune, and report shortfalls to the user before tagging.
+
+**Acceptance Criteria:**
+- [ ] On a Pi with 64-bit OS: memory ≤ 512 MB at steady state, idle CPU < 5%, cached CVE page ≤ 500 ms server time, uncached ≤ 15 s.
+- [ ] ZAP baseline scan, Trivy, Bandit and pip-audit show no unresolved high or critical findings.
+- [ ] All P-01, P-02 and P-03 outcomes are recorded.
+- [ ] `v1.0.0` is tagged and the images are published to GHCR.
+
+**Implementation Notes:**
+
+---
+
+## 4. Sequencing
+
+| Order | Task | Rationale | Depends on |
+|---|---|---|---|
+| 1 | TASK-001 | Base for all work | — |
+| 2 | TASK-002 | Persistence needed by every feature | 001 |
+| 3 | TASK-003 | Container and security boundary established early | 001 |
+| 4 | TASK-004 | Supply-chain checks active before feature code grows | 001, 003 |
+| 5 | TASK-005 | Shared connector, budget and scheduler mechanics | 002 |
+| 6 | TASK-006 | Security controls in place before any upstream content is rendered | 001, 002 |
+| 7 | TASK-007 | Core lookup; establishes the connector pattern | 005, 006 |
+| 8 | TASK-008 | Highest-value prioritisation data | 007 |
+| 9 | TASK-009 | Required by all remediation connectors for EOL and appliance flags | 007 |
+| 10 | TASK-010 | Windows is a primary platform | 007, 009 |
+| 11 | TASK-011 | Primary Linux platforms | 007, 009 |
+| 12 | TASK-014 | News is independent of remediation connectors; can start after 006 | 005, 006 |
+| 13 | TASK-015 | UI for the ingester | 014 |
+| 14 | TASK-012 | Secondary Linux family | 007, 009 |
+| 15 | TASK-013 | Remaining families | 007, 009 |
+| 16 | TASK-016 | Needs both CVE and news data | 007, 014 |
+| 17 | TASK-017 | Needs KEV, EOL and remediation data for change detection | 008, 009, 010 |
+| 18 | TASK-018 | Needs source and feed health data | 005, 014 |
+| 19 | TASK-019 | Documents the finished configuration surface | 003–018 |
+| 20 | TASK-020 | Release gate | All |
+
+**Parallelisation:**
+- TASK-014 and TASK-015 can run in parallel with TASK-008 to TASK-013 once TASK-006 is complete.
+- TASK-011, TASK-012 and TASK-013 are independent of each other.
+
+---
+
+## 5. Risks & Mitigations
+
+| Risk | Impact | Likelihood | Mitigation |
+|---|---|---|---|
+| An upstream source cannot meet the design (P-01) | Partial coverage | Medium | Stop and report to the user; never substitute an unapproved source; record in Implementation Notes |
+| Seed feeds fail validation (P-02) | Fewer news sources | Medium | Ship them disabled and report to the user for a replacement decision |
+| Pi resource budgets exceeded | Unusable on target hardware | Low–Medium | Streaming parsers, bounded retention, profiling in TASK-020 |
+| Scope creep during build | Delays; drift from design | Medium | Claude Code implements approved tasks only; new ideas go back to Improvements.md for approval |
+| Architectural gap discovered during build | Rework | Low | Raise with the user; resolve through Design-v2.md, never by editing Design-v1.md |
+| Security regression | Exposure of the public instance | Low | Security tasks first; CI gates; header and sanitisation tests |
+
+---
+
+## 6. Operating Notes
+
+- **Approval:** No task may be implemented until this document is approved by the user. Tasks added later require separate approval.
+- **Design authority:** Design-v1.md is locked. Conflicts between this document and Design-v1.md are resolved in favour of Design-v1.md and reported to the user.
+- **Placeholders:**
+  - P-01 (endpoint contracts) is resolved within each connector task: 007, 008, 009, 010, 011, 012 and 013.
+  - P-02 (feed URLs) is resolved in TASK-014.
+  - P-03 (Photon OS lifecycle) is resolved in TASK-009.
+- **Task closure:** Completed tasks are closed with `/close-task TASK-XXX` ("criteria met" or "override: [reason]") and moved to `Improvements-Archive.md`.
+- **Implementation Notes:** Claude Code records decisions, deviations and placeholder outcomes in each task's Implementation Notes before the task is marked Complete.

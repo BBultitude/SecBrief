@@ -1,0 +1,55 @@
+"""Environment configuration (Design-v1 §13.2). Invalid values fail fast at start-up."""
+
+import logging
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass
+from ipaddress import IPv4Network, IPv6Network, ip_network
+from pathlib import Path
+
+Network = IPv4Network | IPv6Network
+
+
+def _int(env: Mapping[str, str], name: str, default: int) -> int:
+    raw = env.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(f"{name} must be an integer") from None
+    if value < 1:
+        raise ValueError(f"{name} must be >= 1")
+    return value
+
+
+@dataclass(frozen=True)
+class Settings:
+    data_dir: Path = Path("/data")
+    rate_limit_per_min: int = 60
+    lookup_miss_limit_per_min: int = 10
+    client_ip_header: str = ""
+    trusted_proxies: tuple[Network, ...] = ()
+    log_level: str = "INFO"
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
+        env = os.environ if env is None else env
+        level = env.get("SECBRIEF_LOG_LEVEL", "INFO").strip().upper() or "INFO"
+        if level not in logging.getLevelNamesMapping() or level == "NOTSET":
+            raise ValueError("SECBRIEF_LOG_LEVEL must be a standard logging level")
+        proxies: list[Network] = []
+        for item in env.get("SECBRIEF_TRUSTED_PROXIES", "").split(","):
+            if item.strip():
+                try:
+                    proxies.append(ip_network(item.strip(), strict=False))
+                except ValueError:
+                    raise ValueError("SECBRIEF_TRUSTED_PROXIES must list IPs or CIDRs") from None
+        return cls(
+            data_dir=Path(env.get("SECBRIEF_DATA_DIR", "/data") or "/data"),
+            rate_limit_per_min=_int(env, "SECBRIEF_RATE_LIMIT_PER_MIN", 60),
+            lookup_miss_limit_per_min=_int(env, "SECBRIEF_LOOKUP_MISS_LIMIT_PER_MIN", 10),
+            client_ip_header=env.get("SECBRIEF_CLIENT_IP_HEADER", "").strip(),
+            trusted_proxies=tuple(proxies),
+            log_level=level,
+        )

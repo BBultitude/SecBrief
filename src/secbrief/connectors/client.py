@@ -1,0 +1,78 @@
+"""Outbound HTTP for connectors: HTTPS-only host allow-list, redirect validation,
+per-source budget and hard timeout. Users can never supply URLs (Design-v1 §9)."""
+
+import asyncio
+from collections.abc import Iterable, Mapping
+from types import TracebackType
+from urllib.parse import urljoin, urlsplit
+
+import httpx
+
+from secbrief.connectors.budget import Budget
+from secbrief.connectors.errors import HostNotAllowed, SourceBusy, UpstreamError
+
+DEFAULT_TIMEOUT_S = 10.0
+MAX_REDIRECTS = 5
+_REDIRECTS = {301, 302, 303, 307, 308}
+
+
+class UpstreamClient:
+    def __init__(
+        self,
+        source_id: str,
+        allowed_hosts: Iterable[str],
+        budget: Budget | None = None,
+        timeout_s: float = DEFAULT_TIMEOUT_S,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.source_id = source_id
+        self.allowed_hosts = frozenset(h.lower() for h in allowed_hosts)
+        self.budget = budget
+        self.timeout_s = timeout_s
+        self._http = httpx.AsyncClient(
+            timeout=timeout_s, follow_redirects=False, transport=transport
+        )
+
+    def _check(self, url: str) -> None:
+        parts = urlsplit(url)
+        if parts.scheme != "https" or (parts.hostname or "").lower() not in self.allowed_hosts:
+            raise HostNotAllowed(f"{self.source_id}: {parts.scheme}://{parts.hostname} not allowed")
+
+    async def get(
+        self,
+        url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        params: Mapping[str, str] | None = None,
+    ) -> httpx.Response:
+        """GET with allow-list, budget and timeout. Raises UpstreamError subclasses."""
+        for _ in range(MAX_REDIRECTS + 1):
+            self._check(url)
+            if self.budget is not None and not self.budget.try_acquire():
+                raise SourceBusy(f"{self.source_id}: request budget exhausted")
+            try:
+                async with asyncio.timeout(self.timeout_s):
+                    resp = await self._http.get(url, headers=headers, params=params)
+            except TimeoutError as exc:
+                raise UpstreamError(f"{self.source_id}: timed out after {self.timeout_s}s") from exc
+            except httpx.HTTPError as exc:
+                raise UpstreamError(f"{self.source_id}: {type(exc).__name__}") from exc
+            if resp.status_code in _REDIRECTS and "location" in resp.headers:
+                url, params = urljoin(url, resp.headers["location"]), None
+                continue
+            return resp
+        raise UpstreamError(f"{self.source_id}: too many redirects")
+
+    async def aclose(self) -> None:
+        await self._http.aclose()
+
+    async def __aenter__(self) -> "UpstreamClient":
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        await self.aclose()

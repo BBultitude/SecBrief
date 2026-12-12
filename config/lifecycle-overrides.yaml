@@ -1,0 +1,3 @@
+# Lifecycle overrides. Every entry requires a vendor source URL. Populated in TASK-009.
+# A file at /data/lifecycle-overrides.yaml replaces this one.
+overrides: []

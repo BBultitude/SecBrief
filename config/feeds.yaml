@@ -1,0 +1,2 @@
+# Seed news feeds. Populated in TASK-014. A file at /data/feeds.yaml fully replaces this one.
+feeds: []

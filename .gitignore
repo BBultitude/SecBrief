@@ -1,0 +1,32 @@
+# Secrets
+.env
+.env.*
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local data
+/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Editors / local tooling
+.vscode/
+.idea/
+.remember/
+**/HANDOFF.MD
+**/CLAUDE.md.playwright-mcp/

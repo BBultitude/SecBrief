@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ status }} {{ title }} · SecBrief{% endblock %}
+{% block content %}
+<h1>{{ status }} {{ title }}</h1>
+{% if detail %}<p>{{ detail }}</p>{% endif %}
+{% if retry_after %}<p>Please try again in {{ retry_after }} second{{ "s" if retry_after != 1 }}.</p>{% endif %}
+<p><a href="/">Back to the start page</a></p>
+{% endblock %}
