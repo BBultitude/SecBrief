@@ -699,7 +699,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Build the `/sources` page and `/api/v1/sources/status`, the footer attribution, and the `/about` page with the source list, the NVD notice, the CVE trademark attribution and the disclaimer (Design-v1.md Appendix A).
@@ -713,11 +713,18 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Low.
 
 **Acceptance Criteria:**
-- [ ] Every source and feed shows its last success, status and last error.
-- [ ] The NVD notice, CVE trademark attribution and disclaimer appear exactly as in Appendix A.
-- [ ] The footer attribution appears on every page.
+- [x] Every source and feed shows its last success, status and last error.
+- [x] The NVD notice, CVE trademark attribution and disclaimer appear exactly as in Appendix A.
+- [x] The footer attribution appears on every page.
 
 **Implementation Notes:**
+- **Pages and API:** `GET /sources` (server-rendered), `GET /api/v1/sources/status` (JSON), `GET /about`, and a footer on **every page** (including error pages, because they extend the base template) carrying the Appendix A sentence, with links to Sources and About. Code: `services/sources.py` (status model), `web/routes_sources.py`, `sources.html`, `about.html`, `base.html`.
+- **What the status page shows (FR-13):** three tables, each row with the source name linked to the provider, a text status, last success, last attempt (or the schedule) and last error. (1) *Looked up per CVE*: CVE.org, NVD, EPSS fallback, MSRC, Ubuntu, Red Hat, SUSE, Photon, from the per-CVE `cve_source` records. (2) *Scheduled datasets*: KEV, EPSS, lifecycle, Debian, Alpine, Amazon and news polling, from `sync_run`. (3) *News feeds*: every feed with region/category, from `news_source`, including the two shipped disabled. A banner says how many need attention. Statuses are words, not colour: **ok**, **degraded** (latest attempt failed but it worked recently: 24 h for lookups and feeds, two intervals for scheduled work), **failing** (no recent success), **stale** (last run worked but is more than two intervals overdue), **never** (not tried yet), **disabled**; a legend is on the page. Feeds use the 24-hour rule from Design-v1 §6.5; errors are the already-sanitised messages (status codes and exception types only, tested for no key or password strings). The internal "busy" marker is shown as "Request budget exhausted; cached data was shown instead".
+- **Schema (small, mine, logged):** `cve_source` held only the last *success*, so a failing source could not be told from an idle one. Migration `0007` adds a nullable `attempted_at` column to that additive table (rows written earlier fall back to the success time) and the lookup service now records it on every attempt, success or failure; a failure still leaves `retrieved_at` untouched (tested). To be ratified in Design-v2 with the rest of `cve_source`.
+- **About (FR-14, Appendix A):** the NVD notice, the CVE trademark line, the disclaimer and the news statement appear with the exact wording (tests compare the strings), plus a table of the 13 providers with what each is used for and a link to the provider's own terms or home page. **Link targets were each fetched and returned 200 before being used, and the page does not characterise any provider's licence beyond linking to it** (nothing is stated that I could not verify). It also gives the project licence (MIT) with a link to the repository and a privacy paragraph (no cookies, no analytics, IP used for rate limiting only, watchlist in the browser).
+- **Tests:** 28 new tests in `tests/test_sources.py` (every status rule for lookups, datasets and feeds including boundaries, NULL `attempted_at`, running rows ignored, poll interval from settings, JSON shape and https-only URLs, the lookup service recording attempts, both pages, the footer sentence on 11 different pages including 404 and 400 error pages, CSP and no inline script). Verified: 648 tests passing (+ 31 live contract tests); ruff, mypy strict, Bandit, pip-audit clean.
+- **UI testing (real browser, container with live data and the 0007 migration applied to the existing volume):** `/sources` showed 8 per-CVE sources, 7 datasets and 16 feeds with real history (for example Ubuntu "timed out after 10.0s", SUSE "timed out after 14.0s", NVD and MSRC budget-busy, the two disabled feeds), "No source currently needs attention", scrollable keyboard-focusable tables and no overflow at 375 px; `/about` showed all required texts and 13 https links with `noopener`; the footer was present; console clean. UI testing found the feed details printed twice and the raw "busy" marker; both were fixed.
+- **Known limits:** per-CVE health reflects the most recent lookups (it is "never" until someone looks something up); a source that has not been queried recently is shown by its last result rather than re-probed (the page never calls an upstream source); statuses are computed per request from small queries, which is cheap at this scale.
 
 ---
 

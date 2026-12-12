@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}About · SecBrief{% endblock %}
+{% block content %}
+<h1>About SecBrief</h1>
+<p>SecBrief is a self-hosted, open-source (MIT) tool that gives infrastructure engineers vendor-published CVE remediation and a consolidated security news view. It contains no AI-generated content, has no user accounts and stores no personal data on the server. Source code: <a href="https://github.com/BBultitude/SecBrief" rel="noopener noreferrer">github.com/BBultitude/SecBrief</a>.</p>
+
+<section aria-labelledby="disclaimer-h">
+  <h2 id="disclaimer-h">Disclaimer</h2>
+  <p class="notice">{{ disclaimer }}</p>
+</section>
+
+<section aria-labelledby="sources-h">
+  <h2 id="sources-h">Data sources and terms</h2>
+  <p>Every fact shown links back to its source. Each provider's own terms apply to its data; follow the links below. Live health is on the <a href="/sources">Sources</a> page.</p>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Data sources">
+  <table>
+    <thead><tr><th scope="col">Source</th><th scope="col">Used for</th><th scope="col">Provider's page</th></tr></thead>
+    <tbody>
+    {% for name, use, link_text, url in sources %}
+      <tr><th scope="row">{{ name }}</th><td>{{ use }}</td><td><a href="{{ url }}" rel="noopener noreferrer">{{ link_text }}</a></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section aria-labelledby="news-h">
+  <h2 id="news-h">News</h2>
+  <p>News items link to the original article. Only each feed's own headline and short description are stored and shown, as plain text. The feeds polled are listed on the <a href="/sources">Sources</a> page.</p>
+</section>
+
+<section aria-labelledby="attr-h">
+  <h2 id="attr-h">Attribution</h2>
+  <ul>
+    <li>{{ nvd_notice }}</li>
+    <li>{{ cve_trademark }}</li>
+    <li>Operating system lifecycle data is from endoflife.date; exploitation scores are from FIRST EPSS; known-exploited status is from the CISA KEV catalogue.</li>
+  </ul>
+</section>
+
+<section aria-labelledby="priv-h">
+  <h2 id="priv-h">Privacy</h2>
+  <p>This site sets no cookies and uses no analytics or tracking. The server uses your IP address only for rate limiting; log retention is up to the operator. Your watchlist is stored only in your own browser.</p>
+</section>
+{% endblock %}

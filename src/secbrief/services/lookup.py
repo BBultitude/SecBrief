@@ -277,8 +277,11 @@ class LookupService:
             "source_url": url,
             "status": "ok" if error is None else "error",
             "error": error,
+            "attempted_at": to_utc_iso(self._now()),
         }
-        update: dict[str, Any] = {k: values[k] for k in ("source_url", "status", "error")}
+        update: dict[str, Any] = {
+            k: values[k] for k in ("source_url", "status", "error", "attempted_at")
+        }
         if retrieved_at is not None:  # failures keep the previous successful retrieval time
             values["retrieved_at"] = update["retrieved_at"] = to_utc_iso(retrieved_at)
         conn.execute(
