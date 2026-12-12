@@ -20,7 +20,7 @@
 - **Codebase:** TASK-001 to TASK-019 and TASK-021, TASK-022, TASK-024, TASK-025 and TASK-026 built (13 upstream sources, 16 seed feeds all enabled, migrations `0001` to `0008`, 11 scheduled jobs). 776 tests plus 34 live contract tests; ruff, mypy strict and Bandit clean. Details: section 7 (snapshot as at the start of the Design-v2 work).
 - **Open work from v1:** TASK-003 and TASK-004 await an arm64 build, a Pi memory check and first live GitHub Actions results; TASK-020 (release gate) not started. TASK-021 (visual pass) complete.
 - **Architecture:** Design-v2.md (approved and locked 2026-12-12) ratifies every as-built deviation recorded in `Docs/Pending-Design-Changes.md` and adds four tasks: TASK-022 (product/keyword search and keyword watching), TASK-024 (dashboard KEV panel), TASK-025 (platform section presentation), TASK-026 (replacement feeds). TASK-023 (admin page) is declined.
-- **Design placeholders:** P-01, P-02, P-03 and P-05 (NVD keyword result ordering, resolved live in TASK-022) resolved. Open: P-04 (Pi measurements, TASK-020).
+- **Design placeholders:** P-01, P-02, P-03 and P-05 (NVD keyword result ordering, resolved live in TASK-022) resolved. P-04 (Pi measurements) measured 2026-12-12, see TASK-020.
 - **Release scope:** `v1.0.0` implements Design-v2 (user decision D13, 2026-12-12).
 
 ---
@@ -111,7 +111,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Security |
-| Status | In progress |
+| Status | Complete |
 | Priority | High |
 
 **Description:** Write the Dockerfile and `docker-compose.yml` per Design-v1.md §9 and §13: multi-architecture build (linux/arm64, linux/amd64), non-root user, read-only root filesystem, `/data` volume, dropped capabilities, `no-new-privileges`, healthcheck, and localhost-only port binding. No proxy, TLS or tunnel components are included.
@@ -125,12 +125,12 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Wheels missing for arm64. Mitigation: choose dependencies with arm64 wheels and verify the build in CI.
 
 **Acceptance Criteria:**
-- [ ] The image builds for both linux/arm64 and linux/amd64. *(amd64 verified; arm64 not verifiable locally, see notes)*
+- [x] The image builds for both linux/arm64 and linux/amd64. *(amd64 on the dev host; arm64 built natively on a Raspberry Pi 4 on 2026-12-12 by the user and running healthy. The CI multi-arch Buildx run is tracked under TASK-004.)*
 - [x] The container runs as a non-root user with a read-only root filesystem; only `/data` is writable.
 - [x] All capabilities are dropped and `no-new-privileges` is set in Compose.
 - [x] Compose publishes `127.0.0.1:8080:8080` by default.
 - [x] The healthcheck uses `/healthz`.
-- [ ] Steady-state memory is ≤ 512 MB, verified in TASK-020.
+- [x] Steady-state memory is ≤ 512 MB, verified in TASK-020 (Pi 4: peak 197.6 MiB).
 
 **Implementation Notes:**
 - Files: `Dockerfile` (multi-stage, `python:3.12-slim`, venv installed with `--require-hashes` from `requirements.txt`, uid 10001, `/data` volume, `python -m secbrief`), `docker-compose.yml`, `.dockerignore`.
@@ -141,6 +141,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - `docker compose` passes only `SECBRIEF_NVD_API_KEY` and `SECBRIEF_DISPLAY_TZ` for now; further variables are added as the tasks that introduce them land (documented in TASK-019). **Update (TASK-019):** Compose now passes every operator setting through (an empty value means the code default); only `SECBRIEF_DATA_DIR`, `SECBRIEF_HOST` and `SECBRIEF_PORT` are fixed by the image. Guarded by `tests/test_docs.py`.
 - Base image is pinned by tag (`python:3.12-slim`), not digest; Dependabot (TASK-004) tracks the base image.
 - **Status update 2026-12-12:** the image is now `python:3.13-slim` (Dependabot PR #1, verified in TASK-004's update note). Still open, and all of them need hardware or a live run rather than code: (1) the **arm64 build** (not verifiable on this x86-64 host; CI builds it with QEMU/Buildx once the workflow has run); (2) the **memory budget on a Raspberry Pi** (measured on x86-64: idle about 70-100 MiB, peak 197.5 MiB during the largest sync, well inside 512 MB; the Pi run is TASK-020).
+- **Update 2026-12-12 (TASK-020):** the user built the image on a Raspberry Pi 4 Model B (aarch64) with `docker build` from the repository and ran it with the Compose-equivalent hardening flags (read-only root, all capabilities dropped, `no-new-privileges`, bind-mounted data directory owned by uid 10001); it reports healthy and serves pages. This closes the two open criteria above. Measurements are in TASK-020.
 
 ---
 
@@ -163,8 +164,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Multi-arch builds under QEMU are slow. Mitigation: cache Buildx layers.
 
 **Acceptance Criteria:**
-- [ ] Pull requests run lint, type-check, unit tests, Bandit and `pip-audit`, and fail on findings. *(configured and statically validated; awaiting first live run)*
-- [ ] Pushes to `master` build the multi-arch image, run a Trivy scan (failing on critical findings) and push `ghcr.io/bbultitude/secbrief:edge`.
+- [x] Pull requests run lint, type-check, unit tests, Bandit and `pip-audit`, and fail on findings. *(live run seen 2026-12-12: `ci.yml` on the Dependabot pull request passed; every push to `master` also runs the same `checks` job on Python 3.12 and 3.13 through `image.yml`, all green)*
+- [x] Pushes to `master` build the multi-arch image, run a Trivy scan (failing on critical findings) and push `ghcr.io/bbultitude/secbrief:edge`. *(live runs seen 2026-12-12: the `image` job succeeded on the last runs; the published `edge` manifest has `linux/amd64` and `linux/arm64`; the package is public, an anonymous pull token and manifest request returned 200)*
 - [ ] Tags `vX.Y.Z` publish `:X.Y.Z` and `:latest`.
 - [x] Dependabot is configured for pip, GitHub Actions and the Docker base image.
 - [x] A weekly scheduled workflow runs the live contract tests (populated by the connector tasks).
@@ -180,6 +181,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - Maintenance note: Dependabot (`uv` ecosystem) updates `uv.lock`; the CI drift check then fails until `requirements.txt` / `requirements-dev.txt` are re-exported with the `uv export` commands in their headers.
 - **Open (needs a live run):** the three unchecked criteria cannot be confirmed until the repo is pushed to GitHub and the workflows run. Package `secbrief` on GHCR must also allow the repo's `GITHUB_TOKEN` to push (first push creates it; set package visibility to public if desired).
 - **Update after Dependabot PR #1 (base image bumped to Python 3.13):** CI now runs the checks on a 3.12 + 3.13 matrix (3.12 = supported minimum, 3.13 = shipped in the image). The 3.13 image was verified locally (builds, healthy, serves a live CVE page) and the full suite passes on 3.13.
+- **Live results read 2026-12-12 (TASK-020), from GitHub's public API without credentials:** `Image` push runs on `master` (latest `d26ef3f`, `4ee0b5c`, `d443ae5`) succeeded with `checks (3.12)`, `checks (3.13)` and `image` green; CodeQL runs passed; `ci.yml` has one run (the Dependabot PR, success). **Still open:** the tag criterion (`:X.Y.Z` and `:latest` only appear when `v1.0.0` is pushed; the registry currently lists only `edge`), and `contract.yml` has never run (its weekly schedule has not fired and it has not been started manually); the user can start it from the Actions tab (run workflow) so the first live contract run, including the new NVD keyword test, is seen. A Raspberry Pi `docker pull` of `:edge` was denied on 2026-12-12 although the package is public; the likely cause is a stale or invalid `ghcr.io` login in that Docker config (`docker logout ghcr.io`, then retry); not confirmed.
 
 ---
 
@@ -773,7 +775,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | In progress (Pi measurements done; security scans, CI results, tag and GHCR publish open) |
 | Priority | High |
 
 **Description:** Verify the non-functional requirements on real Raspberry Pi hardware (arm64), run the full security test suite including the OWASP ZAP baseline scan, fix any blocking findings, and tag `v1.0.0`.
@@ -787,13 +789,35 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Budgets not met on Pi 4. Mitigation: profile, tune, and report shortfalls to the user before tagging.
 
 **Acceptance Criteria:**
-- [ ] On a Pi with 64-bit OS: memory ≤ 512 MB at steady state, idle CPU < 5%, cached CVE page ≤ 500 ms server time, uncached ≤ 15 s.
+- [x] On a Pi with 64-bit OS: memory ≤ 512 MB at steady state, idle CPU < 5%, cached CVE page ≤ 500 ms server time, uncached ≤ 15 s.
 - [ ] ZAP baseline scan (including `/search`, `/search/section/nvd` and the `/api/v1/keyword` endpoints), Trivy, Bandit and pip-audit show no unresolved high or critical findings.
-- [ ] All P-01, P-02 and P-03 outcomes are recorded.
-- [ ] P-04 (Design-v2) resolved: Pi measurements recorded against Design-v2 §5.2; any shortfall reported to the user before tagging.
+- [x] All P-01, P-02 and P-03 outcomes are recorded. *(Design-v2 Appendix table, and the TASK-007 to TASK-013 notes)*
+- [x] P-04 (Design-v2) resolved: Pi measurements recorded against Design-v2 §5.2; any shortfall reported to the user before tagging.
 - [ ] `v1.0.0` is tagged and the images are published to GHCR.
 
 **Implementation Notes:**
+
+*In progress. Raspberry Pi verification (P-04) recorded 2026-12-12; the remaining criteria are listed at the end.*
+
+- **P-04: Raspberry Pi measurements against Design-v2 §5.2.** Taken by the user on a Raspberry Pi 4 Model B Rev 1.4, aarch64, 3.7 GiB RAM (about 1.8 GiB available alongside about 15 other containers), Docker with cgroup v2. Image built on the Pi from the repository (`secbrief:local`), run with `--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges`, data on an SSD bind mount (`/srv/sda1`), one Uvicorn worker, no NVD API key. Timings were taken on the Pi against its own LAN address, so they exclude network latency to a client and Cloudflare.
+
+| §5.2 budget | Measured | Result |
+|---|---|---|
+| Memory ≤ 512 MB at steady state | peak (`VmHWM` of the app process) 202,300 kB = 197.6 MiB, unchanged after about 20 minutes of uptime that included every start-up job; resident 149 to 153 MiB afterwards | Pass (x86 peak was 197.5 MiB) |
+| Idle CPU < 5% | 0.17 to 0.29% of one core across 14 idle samples (30 s and 60 s apart) | Pass |
+| Cached CVE page ≤ 500 ms | 80 to 91 ms (5 runs, HTTP 200); `/search?q=openssh` 150 ms | Pass |
+| Uncached CVE ≤ 15 s | 11.35 s (CVE-2023-4863, `?wait=1`, all sources, one run) | Pass; margin 3.6 s, **single sample** |
+| Uncached keyword search (new) | 1.72 s (`fortinet`); cached 13 ms | Pass (no budget stated; within the 15 s deadline) |
+
+- **Observations (not shortfalls):** (1) background syncs are not idle: CPU read 93% (one core) and 20% in the two samples taken while a scheduled job was running, then 0.2% once it finished; the first full set of syncs completed within about 5 minutes of start. (2) The uncached CVE time depends on the slowest upstreams (SUSE, Ubuntu), so it will vary from run to run; a Pi is not the cause of the slow part. (3) `docker stats` shows 0 B for memory on Raspberry Pi OS because the memory cgroup is disabled by default; the figures above come from `/proc/1/status` inside the container instead. (4) The Pi's published port conflicted with an existing service on 8080, so the host side was mapped to 8085; the container still listens on 8080 internally. No code change.
+- **Not measured / limits:** only one uncached CVE sample; the peak was read after about 20 minutes, not after several daily cycles (the largest job, the Debian sync, had run); load from concurrent visitors was not tested; the 512 MB budget was not enforced with a container memory limit.
+- **Security scans, 2026-12-12 (current code, fresh base image pull):**
+  - **Bandit** (`bandit -r src`): exit 0, no findings. **pip-audit** (`-r requirements.txt --no-deps --disable-pip`): no known vulnerabilities.
+  - **Trivy** (pinned `aquasec/trivy` 0.77.0 by digest, as in `image.yml`, but fed an image tarball instead of mounting the Docker socket; HIGH and CRITICAL, fixable and unfixable). **First scan:** 0 CRITICAL; 9 fixable HIGH in Debian packages (glibc `libc6`/`libc-bin` CVE-2026-136270; OpenSSL `libssl3t64`/`openssl`/`openssl-provider-legacy` CVE-2026-107494 and CVE-2026-124709; `libzstd1` CVE-2026-124851), 5 fixable HIGH in Python packages (msgpack 1.1.2, urllib3 2.7.0, setuptools 70.3.0) which were pip's own vendored copies, not application dependencies (the app uses `httpx`), and 47 unfixable HIGH in Debian packages. The CI gate (fixable CRITICAL) passed throughout; the HIGH findings are outside that gate but inside this task's criterion.
+  - **Fix (Dockerfile, no design change):** the runtime stage now runs `apt-get upgrade` (Debian security updates that the `python:3.13-slim` base had not picked up yet; the fresh pull still carried them) and removes pip, setuptools and wheel from both the builder venv and the runtime image (nothing installs packages at run time; `HEALTHCHECK` and the app use the standard library and installed packages only). **Rescan: 0 CRITICAL, 0 fixable HIGH, 0 Python findings.** The rebuilt image started healthy under the full hardening flags (read-only root, `--cap-drop ALL`, `no-new-privileges`, named data volume), served `/healthz` and `/`, and `tests/test_docs.py` still passes. Not yet rebuilt on arm64 or the Pi with this change (CI builds both architectures on the next push; the Pi needs `git pull` and a rebuild).
+  - **Remaining 47 HIGH findings (11 distinct CVEs), no Debian fix exists yet, recorded as accepted until one does:** util-linux family (`mount`, `login`, `bsdutils`, `libmount1`, `libblkid1`, `libuuid1`, `libsmartcols1`, `liblastlog2-2`; e.g. CVE-2026-76642, restricted bind-mount and `nsenter`/`X-mount` issues), `libacl1` (CVE-2026-54369 symlink traversal), `libncursesw6`/`libtinfo6`/`ncurses-*` (CVE-2025-69720 buffer overflow), `libsqlite3-0` (three CVEs, e.g. CVE-2026-119373 crafted session changeset), `libsystemd0`/`libudev1` (CVE-2026-16742 systemd-homed), `perl-base` (CVE-2026-9538 Archive::Tar). Why accepted: the container runs as uid 10001 with all capabilities dropped, a read-only root filesystem and `no-new-privileges`, so the mount, `nsenter`, `login`, systemd and Perl issues need privileges, tools or services that are neither present nor reachable; the SQLite session-changeset feature is not used (the app builds queries with bound parameters on its own database, never loads external databases or changesets). Dependabot and the weekly base image refresh will bring fixes; re-run Trivy before tagging.
+  - **ZAP baseline: not yet run.** The pull of the ZAP image failed with "no space left on device" and briefly filled `/var` on this host (12 GB volume, other workloads present). The space I had used was freed straight away (my scan container, volume and images; `/var` back to 74%); about 2 GB of my own scratch files remain in `/var/tmp/secbrief-claude-run` and need the user to delete them before ZAP is retried (see the commands given to the user).
+- **Remaining for TASK-020:** (a) the ZAP baseline scan including `/search`, `/search/section/nvd` and the `/api/v1/keyword` endpoints, with any blocking findings fixed; (b) a re-run of Trivy after the user's next push so CI and the published image reflect the Dockerfile change (and an arm64 rebuild on the Pi); (c) the first live `contract.yml` run and the tag-publish check (see TASK-004); (d) the user tags `v1.0.0` and pushes, after which the images are published to GHCR.
 
 ---
 

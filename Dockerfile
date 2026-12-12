@@ -3,7 +3,8 @@ FROM python:3.13-slim AS builder
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /opt/venv
 COPY requirements.txt /tmp/requirements.txt
-RUN /opt/venv/bin/pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt
+RUN /opt/venv/bin/pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt \
+    && /opt/venv/bin/pip uninstall -y pip setuptools
 
 FROM python:3.13-slim
 ENV PATH="/opt/venv/bin:$PATH" \
@@ -12,7 +13,13 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     SECBRIEF_DATA_DIR=/data \
     SECBRIEF_HOST=0.0.0.0
-RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin secbrief \
+# Apply Debian security updates that the base image has not picked up yet, and drop pip: nothing installs
+# packages at run time, and pip's vendored copies of urllib3/msgpack only add scanner findings and attack surface.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m pip uninstall -y pip setuptools wheel \
+    && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin secbrief \
     && mkdir /data && chown 10001:10001 /data
 COPY --from=builder /opt/venv /opt/venv
 WORKDIR /app
