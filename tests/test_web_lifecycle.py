@@ -19,7 +19,8 @@ from secbrief.web.app import create_app
 @pytest.fixture
 def up() -> Upstream:
     u = Upstream()
-    u.ubuntu_status = 404  # these tests seed their own platforms; keep Ubuntu's real data out
+    u.ubuntu_status = 404  # these tests seed their own platforms; keep real distro data out
+    u.redhat_status = 404
     return u
 
 

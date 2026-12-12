@@ -417,8 +417,12 @@ class LookupService:
                             "source_id": sid, "source_url": r.url, "retrieved_at": stamp,
                         }
                     )  # fmt: skip
+        adv_rows = [
+            {"cve_id": cid, "source_id": sid, "kind": a.kind, "ordinal": i, "text": a.text}
+            for i, a in enumerate(rec.advisories)
+        ]
         self._write_platform_data(
-            rec, rec.family, rec.owned_products, statuses, remediations, vendor_names, []
+            rec, rec.family, rec.owned_products, statuses, remediations, vendor_names, adv_rows
         )
 
     def _record_failure(self, cve_id: str, source_id: str, url: str, error: str) -> None:

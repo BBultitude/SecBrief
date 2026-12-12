@@ -99,3 +99,4 @@ class PlatformFindings(Record):
     owned_products: frozenset[str]  # platform.product values this source is responsible for
     found: bool  # False: the source has no entry for this CVE (not an error)
     findings: tuple[Finding, ...]
+    advisories: tuple["Advisory", ...] = ()  # CVE-level vendor text (mitigation, statement)

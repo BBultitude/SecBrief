@@ -1,7 +1,9 @@
 {% from "_macros.html" import source_note with context %}
 {% set ms = v.sources.get("msrc") %}
 {# platform.product values each distro source is responsible for, and its page label #}
-{% set distro = (("debian", "Debian Security Tracker", ("Debian", "Raspberry Pi OS")), ("ubuntu", "Ubuntu Security", ("Ubuntu",))) %}
+{% set distro = (("debian", "Debian Security Tracker", ("Debian", "Raspberry Pi OS")), ("ubuntu", "Ubuntu Security", ("Ubuntu",)), ("redhat", "Red Hat Security Data", ("Red Hat Enterprise Linux", "Rocky Linux", "AlmaLinux", "Oracle Linux"))) %}
+{# vendor text sources: label shown in headings, and whether the text is plain (not HTML) #}
+{% set vendors = (("msrc", "Microsoft", false), ("redhat", "Red Hat", true)) %}
 {% macro lc_link(p) %}{% if p.source_url.startswith("https://") %}<a href="{{ p.source_url }}" rel="noopener noreferrer">Lifecycle source</a>{% else %}Lifecycle source unavailable{% endif %}{% endmacro %}
 <section id="platforms" aria-labelledby="platforms-h">
   <h2 id="platforms-h">Affected platforms and remediation</h2>
@@ -18,12 +20,12 @@
         {% if r.type == "kb" %}
         <li>{% if safe %}<a href="{{ r.source_url }}" rel="noopener noreferrer">{{ "KB" ~ r.kb_number if r.kb_number and r.kb_number.isdigit() else r.kb_number }}</a>{% else %}{{ r.kb_number }}{% endif %}{% if r.fixed_version %} · fixed in build {{ r.fixed_version }}{% endif %}{% if r.text %} · {{ r.text }}{% endif %}</li>
         {% else %}
-        <li>{% if r.text %}{{ r.text }}{% endif %}{% if r.fixed_version %} · fixed in version {% if safe %}<a href="{{ r.source_url }}" rel="noopener noreferrer">{{ r.fixed_version }}</a>{% else %}{{ r.fixed_version }}{% endif %}{% endif %}</li>
+        <li>{% if r.fixed_version %}{% if r.text %}{{ r.text }} · {% endif %}fixed in version {% if safe %}<a href="{{ r.source_url }}" rel="noopener noreferrer">{{ r.fixed_version }}</a>{% else %}{{ r.fixed_version }}{% endif %}{% elif safe %}<a href="{{ r.source_url }}" rel="noopener noreferrer">{{ r.text or "Vendor page" }}</a>{% else %}{{ r.text }}{% endif %}</li>
         {% endif %}
         {% endfor %}
       </ul>
       {% elif p.status in ("affected", "will_not_fix", "under_investigation") %}
-      {% set src = ms if p.family == "windows" else v.sources.get("ubuntu" if p.product == "Ubuntu" else "debian") %}
+      {% set src = ms if p.family == "windows" else v.sources.get("redhat" if p.family == "redhat" else ("ubuntu" if p.product == "Ubuntu" else "debian")) %}
       {% if src and src.status == "ok" %}<p>No vendor remediation published (as of {{ src.retrieved_at|local_time }}).</p>{% endif %}
       {% endif %}
       {% if p.is_eol and p.status == "not_affected" %}
@@ -54,13 +56,16 @@
   <p>{{ label }} has no entry for this CVE.</p>
   {% endif %}
   {% endfor %}
-  {% for kind, title in (("exploitability", "Microsoft exploitability assessment"), ("mitigation", "Mitigations (Microsoft)"), ("workaround", "Workarounds (Microsoft)"), ("faq", "FAQ (Microsoft)")) %}
-    {% set items = v.advisories|selectattr("kind", "equalto", kind)|list %}
+  {% for sid, vendor, plain in vendors %}
+  {% for kind, title in (("exploitability", vendor ~ " exploitability assessment"), ("mitigation", "Mitigations (" ~ vendor ~ ")"), ("workaround", "Workarounds (" ~ vendor ~ ")"), ("statement", "Statement (" ~ vendor ~ ")"), ("faq", "FAQ (" ~ vendor ~ ")")) %}
+    {% set items = v.advisories|selectattr("source_id", "equalto", sid)|selectattr("kind", "equalto", kind)|list %}
     {% if items %}
     <h3>{{ title }}</h3>
-    {% for a in items %}<div class="vendor-text">{% if kind == "exploitability" %}<p>{{ a.text }}</p>{% else %}{{ a.text|vendor_html }}{% endif %}</div>{% endfor %}
+    {% for a in items %}<div class="vendor-text">{% if kind == "exploitability" %}<p>{{ a.text }}</p>{% elif plain %}<p class="desc">{{ a.text }}</p>{% else %}{{ a.text|vendor_html }}{% endif %}</div>{% endfor %}
     {% endif %}
   {% endfor %}
+  {% endfor %}
+  {% if v.platforms|selectattr("product", "equalto", "Red Hat Enterprise Linux")|list %}<p class="source">{{ RHEL_STREAMS_TEXT }}</p>{% endif %}
   {{ source_note(ms, "Microsoft MSRC") }}
   {% for sid, label, products in distro %}{% if v.sources.get(sid) %}{{ source_note(v.sources.get(sid), label) }}{% endif %}{% endfor %}
 </section>

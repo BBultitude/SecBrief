@@ -95,6 +95,23 @@ UBUNTU_RELEASES = {
     "stonking": "26.10",
 }
 
+# Rebuilds of RHEL: the major releases each distro offers (checked against endoflife.date in the
+# tests) and where it publishes its own errata. Rebuild errata are not imported (Design-v1 §6.4).
+REBUILD_RELEASES = {
+    "Rocky Linux": frozenset({"8", "9", "10"}),
+    "AlmaLinux": frozenset({"8", "9", "10"}),
+    "Oracle Linux": frozenset({"6", "7", "8", "9", "10"}),
+}
+REBUILD_ERRATA = {
+    "Rocky Linux": "https://errata.rockylinux.org/",
+    "AlmaLinux": "https://errata.almalinux.org/",
+    "Oracle Linux": "https://linux.oracle.com/errata/",
+}
+RHEL_STREAMS_TEXT = (
+    "Red Hat's layered and extended-support streams (EUS, AUS, E4S, TUS, SAP Solutions) and "
+    "layered products (OpenShift, JBoss) are not listed here; see Red Hat's CVE page."
+)
+
 EOL_TEXT = (
     "This OS no longer receives security updates. "
     "Upgrading is recommended over remediating individual CVEs."

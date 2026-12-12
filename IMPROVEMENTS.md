@@ -474,7 +474,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Build the Red Hat Security Data API connector covering per-release status, errata, fixed packages and statements or mitigations. Show Rocky, Alma and Oracle Linux as RHEL rebuilds with links to each distro's errata. Resolve P-01.
@@ -488,11 +488,20 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Visitors may assume a rebuild's errata are identical to RHEL's. Mitigation: explicit "rebuild of RHEL <release>" labelling plus each distro's own link.
 
 **Acceptance Criteria:**
-- [ ] RHEL per-release status, errata IDs and fixed packages are shown with source links.
-- [ ] Rocky, Alma and Oracle rows are labelled as rebuilds and link to their own errata.
-- [ ] P-01 is resolved for Red Hat.
+- [x] RHEL per-release status, errata IDs and fixed packages are shown with source links.
+- [x] Rocky, Alma and Oracle rows are labelled as rebuilds and link to their own errata.
+- [x] P-01 is resolved for Red Hat.
 
 **Implementation Notes:**
+- **P-01 resolved for Red Hat** (live, 2026-12-12, no key): `GET https://access.redhat.com/hydra/rest/securitydata/cve/{CVE}.json` (about 0.3 s). Fields used: `affected_release[]` (`product_name`, `advisory` RHSA/RHBA, `package` NEVRA, `release_date`, `cpe`), `package_state[]` (`product_name`, `fix_state`, `package_name`), `mitigation` (`{value, lang}`) and `statement` (text). An unknown CVE is HTTP 404 (body is a JSON-encoded string, so only the status is used). Observed `fix_state` values: Not affected, Affected, Will not fix, Out of support scope (also Fix deferred / New / Under investigation are mapped). Each fix appears once per CPE (`/a:` and `/o:`), so rows are de-duplicated. Real responses for three CVEs and a 404 are in `tests/fixtures/redhat/`; a live contract test is in `tests/contract/test_redhat_live.py` (weekly job).
+- **Scope decision (reported, not in the design):** the API returns many rows that are not RHEL "releases": layered/extended streams ("Red Hat Enterprise Linux 8.6 Extended Update Support", "...Update Services for SAP Solutions", AUS/E4S/TUS) and layered products (OpenShift, JBoss, Ceph). Only the base releases `Red Hat Enterprise Linux N` (N = 6, 7, 8, 9, 10) are listed, which matches the lifecycle model and keeps the page readable (a single CVE can carry 30+ stream rows). The page states what is omitted ("Red Hat's layered and extended-support streams ... are not listed here; see Red Hat's CVE page") with a link to Red Hat's page in the source line.
+- **Components:** `connectors/redhat.py` (`parse_redhat`, `RedHatConnector`, self-imposed 30 requests/minute budget because Red Hat publishes no limit), shared `PlatformFindings` storage (family `redhat`; the record now also carries CVE-level `advisories`), `services/platforms.py` (`REBUILD_RELEASES`, `REBUILD_ERRATA`, `RHEL_STREAMS_TEXT`), template changes (package-fix lines with a link to the RHSA, vendor text grouped per source, per-source empty state and source line).
+- **Per release:** package states and fixes are combined into one platform status with the least reassuring winning (affected, under investigation, will not fix, unknown, fixed, not affected); every package's line is listed. Fixes show the advisory, release date and fixed package, linked to `https://access.redhat.com/errata/<advisory>` (that URL pattern was checked live). RHEL 6 and 7 get the EOL banner from the lifecycle data; a not-affected EOL release gets the neutral line.
+- **Rebuilds (Rocky, AlmaLinux, Oracle Linux):** for each RHEL major that has findings, a row per distro that offers that major (Rocky/Alma 8-10, Oracle 6-10; checked against the endoflife.date data in a test) labelled "rebuild of RHEL N (Red Hat status: ...)" with a pointer to the distro's own errata page (`errata.rockylinux.org`, `errata.almalinux.org`, `linux.oracle.com/errata/`; all returned 200). **No status is claimed for a rebuild** (`unknown`): Red Hat's status is shown only as context, because rebuild errata lag and can differ, which is the risk this task names. Rebuild errata are not ingested (Design-v1 §6.4). Oracle's per-CVE page exists only for CVEs Oracle fixed (404 for e.g. Log4Shell), so the errata index is linked instead. Each rebuild row gets its own lifecycle and appliance notes (Oracle 6/7 correctly show EOL).
+- **Schema change (small, mine, logged):** Red Hat's `statement` text had no home in `cve_advisory.kind`; migration `0005` rebuilds that additive table (from migration 0003) with an extra `statement` kind, copying existing rows (tested: existing rows kept, new kind accepted, an unknown kind rejected). To be ratified in Design-v2 with the rest of the advisory table. Red Hat text is plain text (shown escaped with line breaks kept), Microsoft text stays sanitised HTML; the page titles are per vendor ("Mitigations (Red Hat)", "Statement (Red Hat)").
+- **Tests:** 27 new tests in `tests/test_redhat.py` (real responses: not affected everywhere, fixed with advisory and link, mixed and end-of-support states, duplicate CPE rows, streams and other products excluded, every `fix_state` mapping, malformed rows, rebuild rows and their tables against endoflife data, vendor text, connector request/404/failures, migration 0005, storage replace-not-duplicate, coexistence with another family, page output including the escaped statement, outage isolation, API). Test mock serves Red Hat. Verified: 509 tests passing (+ 27 live contract tests); ruff, mypy strict, Bandit, pip-audit clean.
+- **UI testing (real browser, container with live Red Hat, Debian, Ubuntu, MSRC data):** CVE-2024-6387 listed RHEL 6/7/8/10 not affected (6 and 7 with the neutral end-of-support line) and RHEL 9 fixed by RHSA-2024:4312 with the linked package; Rocky/Alma/Oracle rows for each major with "unknown" status and the pointer text; Oracle 6/7 EOL banners; Red Hat mitigation and statement; the streams note; a source line per source; migration 0005 applied to the existing volume; console clean; no overflow at 375 px (screenshot reviewed).
+- **Known limits:** the page for a CVE that every family reports on is long (29 platform rows for CVE-2024-6387) and repeats the appliance note on each Linux row, both for TASK-021; EUS/E4S/etc. streams are not shown; Red Hat severity ("Important") and its CVSS are not displayed (CVSS stays CNA/NVD per TASK-007).
 
 ---
 

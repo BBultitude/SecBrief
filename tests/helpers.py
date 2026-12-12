@@ -44,6 +44,8 @@ class Upstream:
         self.eol_status: dict[str, int] = {}  # slug -> forced HTTP status
         self.eol_body: dict[str, bytes] = {}  # slug -> replacement response body
         self.nvd_delay = 0.0
+        self.redhat_status: int | None = None
+        self.redhat_body: dict[str, bytes] = {}  # CVE -> replacement body
         self.ubuntu_status: int | None = None
         self.ubuntu_body: dict[str, bytes] = {}  # CVE -> replacement body
         self.debian_body: bytes = b"{}"
@@ -62,6 +64,17 @@ class Upstream:
             return httpx.Response(
                 404, content=(FIX / "cve_org/CVE-2099-99999.404.json").read_bytes()
             )
+        if req.url.host == "access.redhat.com":
+            self.calls["redhat"] += 1
+            if self.redhat_status:
+                return httpx.Response(self.redhat_status)
+            cve = req.url.path.rsplit("/", 1)[1].removesuffix(".json")
+            if cve in self.redhat_body:
+                return httpx.Response(200, content=self.redhat_body[cve])
+            p = FIX / f"redhat/{cve}.json"
+            if p.exists():
+                return httpx.Response(200, content=p.read_bytes())
+            return httpx.Response(404, content=(FIX / "redhat/CVE-2099-0001.404.json").read_bytes())
         if req.url.host == "ubuntu.com":
             self.calls["ubuntu"] += 1
             if self.ubuntu_status:

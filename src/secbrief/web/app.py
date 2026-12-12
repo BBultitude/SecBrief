@@ -22,6 +22,7 @@ from secbrief.connectors.kev import KevConnector
 from secbrief.connectors.lifecycle import LifecycleConnector, load_overrides, overrides_path
 from secbrief.connectors.msrc import MsrcConnector, msrc_budget
 from secbrief.connectors.nvd import NvdConnector
+from secbrief.connectors.redhat import RedHatConnector, redhat_budget
 from secbrief.connectors.ubuntu import UbuntuConnector, ubuntu_budget
 from secbrief.news.feeds import feeds_path, load_feeds
 from secbrief.news.ingester import NewsIngester, build_client
@@ -29,7 +30,12 @@ from secbrief.news.store import NewsStore
 from secbrief.scheduler.runner import Scheduler
 from secbrief.services.jobs import register_jobs
 from secbrief.services.lookup import LookupService
-from secbrief.services.platforms import APPLIANCE_TEXT, EOL_TEXT, RASPBERRY_PI_TEXT
+from secbrief.services.platforms import (
+    APPLIANCE_TEXT,
+    EOL_TEXT,
+    RASPBERRY_PI_TEXT,
+    RHEL_STREAMS_TEXT,
+)
 from secbrief.storage.datasets import Datasets
 from secbrief.storage.db import open_db
 from secbrief.storage.debian import DebianStore
@@ -69,6 +75,7 @@ def create_app(
             "nvd": NvdConnector.build_client(nvd_budget(settings.nvd_api_key), transport=transport),
             "msrc": MsrcConnector.build_client(msrc_budget(), transport=transport),
             "ubuntu": UbuntuConnector.build_client(ubuntu_budget(), transport=transport),
+            "redhat": RedHatConnector.build_client(redhat_budget(), transport=transport),
             "debian": DebianTrackerConnector.build_client(transport=transport),
             "epss": EpssConnector.build_client(transport=transport),
             "epss_bulk": EpssBulkConnector.build_client(transport=transport),
@@ -84,6 +91,7 @@ def create_app(
                 MsrcConnector(clients["msrc"]),
                 DebianCveConnector(debian),
                 UbuntuConnector(clients["ubuntu"]),
+                RedHatConnector(clients["redhat"]),
                 EpssConnector(clients["epss"], datasets),
             ],
             ttl=timedelta(hours=settings.cve_cache_ttl_hours),
@@ -126,7 +134,10 @@ def create_app(
     templates = Jinja2Templates(directory=WEB_DIR / "templates")  # autoescape on for .html
     templates.env.filters["vendor_html"] = vendor_html
     templates.env.globals.update(
-        EOL_TEXT=EOL_TEXT, APPLIANCE_TEXT=APPLIANCE_TEXT, RASPBERRY_PI_TEXT=RASPBERRY_PI_TEXT
+        EOL_TEXT=EOL_TEXT,
+        APPLIANCE_TEXT=APPLIANCE_TEXT,
+        RASPBERRY_PI_TEXT=RASPBERRY_PI_TEXT,
+        RHEL_STREAMS_TEXT=RHEL_STREAMS_TEXT,
     )
     tz = ZoneInfo(settings.display_tz)
     templates.env.filters["local_time"] = lambda d: (
