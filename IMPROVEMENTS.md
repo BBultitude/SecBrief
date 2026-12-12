@@ -17,7 +17,7 @@
 
 ## 2. Summary of Current State
 
-- **Codebase:** TASK-001 to TASK-019 built (13 upstream sources, 16 seed feeds with 14 enabled, migrations `0001` to `0007`, 10 scheduled jobs). 659 tests plus 31 live contract tests pass; ruff, mypy strict, Bandit and pip-audit clean. Details: section 7.
+- **Codebase:** TASK-001 to TASK-019, TASK-024, TASK-025 and TASK-026 built (13 upstream sources, 16 seed feeds all enabled, migrations `0001` to `0007` (`0008` added by TASK-022 Stage A), 11 scheduled jobs). 764 tests plus 34 live contract tests; ruff, mypy strict and Bandit clean. Details: section 7 (snapshot as at the start of the Design-v2 work).
 - **Open work from v1:** TASK-003 and TASK-004 await an arm64 build, a Pi memory check and first live GitHub Actions results; TASK-020 (release gate) and TASK-021 (visual pass) not started.
 - **Architecture:** Design-v2.md (approved and locked 2026-12-12) ratifies every as-built deviation recorded in `Docs/Pending-Design-Changes.md` and adds four tasks: TASK-022 (product/keyword search and keyword watching), TASK-024 (dashboard KEV panel), TASK-025 (platform section presentation), TASK-026 (replacement feeds). TASK-023 (admin page) is declined.
 - **Design placeholders:** P-01, P-02 and P-03 resolved. Open: P-04 (Pi measurements, TASK-020) and P-05 (NVD keyword result ordering, TASK-022).
@@ -834,7 +834,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | In progress (Stage A, server side, complete; Stage B, watchlist, not started) |
 | Priority | Medium |
 
 **Description:** Implement Design-v2 FR-15, §7.9, §7.10, §8.5, §9 (migration `0008`) and §13: a keyword search service using NVD `keywordSearch` with a cache (`keyword_query`, `keyword_hit`), a progressive "Matching CVEs (NVD keyword search)" section on `/search` (`/search/section/nvd`, `?wait=1`), JSON endpoints `/api/v1/keyword` and `/api/v1/keyword/summary`, the `keyword_prune` job, two new settings (`SECBRIEF_KEYWORD_CACHE_TTL_HOURS`, `SECBRIEF_KEYWORD_QUERIES_PER_HOUR`), and keyword watching in the watchlist with the `secbrief.watchlist.v2` key and the v1→v2 migration.
@@ -853,20 +853,34 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - P-05 (NVD ordering/page size) differs from the interim assumption. Mitigation: confirm before recording fixtures; report any difference to the user before proceeding.
 
 **Acceptance Criteria:**
-- [ ] P-05 resolved against live NVD and recorded in Implementation Notes.
-- [ ] Keyword eligibility rules (2–64 characters, ≤ 4 words, allowed characters) enforced; ineligible input skips the NVD section with an explanation and returns 400 on the JSON endpoints; hostile input cannot alter the upstream request (tested).
-- [ ] An eligible keyword returns up to the newest 200 CVEs with NVD's total, each linking to `/cve/{id}`, with the disclosure text.
-- [ ] Repeated searches within the TTL make no NVD request; an NVD failure serves stored hits marked stale, or an unavailable message.
-- [ ] NVD budget, keyword sub-budget and per-IP uncached limit apply and are tested; concurrent requests for one keyword share one upstream call.
-- [ ] Migration `0008` creates `keyword_query` and `keyword_hit` only; downgrade drops them only.
-- [ ] `keyword_prune` removes keywords unused for 30 days and enforces the 5,000-keyword bound.
+- [x] P-05 resolved against live NVD and recorded in Implementation Notes.
+- [x] Keyword eligibility rules (2–64 characters, ≤ 4 words, allowed characters) enforced; ineligible input skips the NVD section with an explanation and returns 400 on the JSON endpoints; hostile input cannot alter the upstream request (tested).
+- [x] An eligible keyword returns up to the newest 200 CVEs with NVD's total, each linking to `/cve/{id}`, with the disclosure text.
+- [x] Repeated searches within the TTL make no NVD request; an NVD failure serves stored hits marked stale, or an unavailable message.
+- [x] NVD budget, keyword sub-budget and per-IP uncached limit apply and are tested; concurrent requests for one keyword share one upstream call.
+- [x] Migration `0008` creates `keyword_query` and `keyword_hit` only; downgrade drops them only.
+- [x] `keyword_prune` removes keywords unused for 30 days and enforces the 5,000-keyword bound.
 - [ ] Watchlist: keywords can be added and removed (≤ 20); new matching CVEs are highlighted until marked seen; up to 3 stale keywords refreshed per visit; summary endpoint is read-only (tested).
 - [ ] v1→v2 migration: converts v1 data, verifies the write, removes v1; on write failure keeps v1 and reports it; only one key exists afterwards (tested in the Node suite).
 - [ ] Import accepts v1 and v2 files with validation; export writes v2.
-- [ ] Live contract test for the keyword query added to the weekly job.
-- [ ] README configuration table, Compose pass-through and `tests/test_docs.py` updated.
+- [x] Live contract test for the keyword query added to the weekly job.
+- [x] README configuration table, Compose pass-through and `tests/test_docs.py` updated.
 
 **Implementation Notes:**
+
+*Stage A (server side) — complete 2026-12-12. Stage B (watchlist v2: keywords, `secbrief.watchlist.v2`, migration, import/export, Node tests) is not started; its criteria stay unticked.*
+
+- **P-05 resolved live (no API key):** NVD returns keyword results oldest first by `published`; `resultsPerPage` accepts at least 2,000. For "apache" (4,674 results) `startIndex=4474&resultsPerPage=200` returns the newest 200 (2026-11-25 to 2026-12-11); "meraki" has 15. The interim design assumption holds, so no design change: one request gives the total, and when it exceeds 200 a second request at `total − 200` fetches the newest 200. Both go through the shared NVD client (NVD budget applies).
+- **Built:** `keyword.py` (eligibility), `connectors/nvd_keyword.py`, `storage/keywords.py`, `services/keyword.py`, `web/routes_keyword.py`, `partials/keyword.html`, migration `0008`, `keyword_prune` job (daily, dataset `keyword`), settings `SECBRIEF_KEYWORD_CACHE_TTL_HOURS` (6) and `SECBRIEF_KEYWORD_QUERIES_PER_HOUR` (60) with README, Compose and `tests/test_docs.py` updated. `/search` shows an NVD section loaded by HTMX (`/search/section/nvd?q=`), or inline with `?wait=1`.
+- **Judgement calls to confirm (none changes the architecture):**
+  1. Migration `0008` has a working `downgrade()` that drops only its two tables. Earlier migrations do not support downgrade; this task's acceptance criterion requires it.
+  2. Stored description per hit is capped at 1,000 characters (the page shows 240).
+  3. `keyword_hit`'s primary key `(keyword, cve_id)` serves lookups by keyword, so there is no separate index.
+  4. `/api/v1/keyword/summary` takes repeated `k=` parameters (the CVE summary uses comma-separated `ids=`), as Design-v2 §8.5 specifies.
+  5. `/api/v1/keyword` returns 503 when NVD fails and nothing is stored (the design lists 400, 429 and 200 only; 503 mirrors `/api/v1/cve/{id}`). On the page, a per-IP limit hit shows the stored results or a "busy" message rather than an error page.
+- **Tests:** 64 new tests in `tests/test_keyword.py` (eligibility incl. hostile strings; connector on real fixtures, two-step apache request at `startIndex=4474`, hostile input never reaches the upstream request; service TTL, stale-while-error, 5-minute back-off, coalescing, sub-budget, NVD budget, deadline; prune 30 days and 5,000 cap; API and page; migration down; prune job run). Suite: 764 passed, 34 live contract tests (new `tests/contract/test_nvd_keyword_live.py`, run once live: passed); ruff, mypy strict and Bandit clean.
+- **Real browser (Playwright, live NVD, production app):** `/search?q=meraki` and `q=apache` load the section through HTMX (15 results; "Showing the newest 200 of 4674"), `?wait=1` renders the same without HTMX, `q=a b c d e` shows the explanation and no section; at 1280 px and 375 px no horizontal overflow, no inline scripts, no external requests, console clean.
+- **Not yet verified:** ZAP against the keyword endpoints (TASK-020); behaviour on a Pi.
 
 ---
 
@@ -889,7 +903,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | Low |
 
 **Description:** Add the panel Design-v2 FR-16 / §13.1 specifies for `GET /`: the latest 10 KEV additions (CVE id, vendor and product, date added, link to `/cve/{id}`) from the data `/exploited` already uses, with a link to `/exploited` and the same "may be out of date" notice.
@@ -903,13 +917,19 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Minimal. Dashboard query cost. Mitigation: indexed read on `kev(date_added)`, no upstream call.
 
 **Acceptance Criteria:**
-- [ ] The dashboard shows the latest 10 KEV additions with links to their CVE pages.
-- [ ] An empty or unsynced catalogue shows an honest message (not "none listed").
-- [ ] The stale notice appears when KEV is older than twice its interval.
-- [ ] No upstream call is made by the dashboard (tested).
-- [ ] Works without JavaScript; CSP unchanged.
+- [x] The dashboard shows the latest 10 KEV additions with links to their CVE pages.
+- [x] An empty or unsynced catalogue shows an honest message (not "none listed").
+- [x] The stale notice appears when KEV is older than twice its interval.
+- [x] No upstream call is made by the dashboard (tested).
+- [x] Works without JavaScript; CSP unchanged.
 
 **Implementation Notes:**
+- Reuses `Datasets.kev_since(date.min, 10)` (indexed on `kev(date_added)`) and the `/exploited` staleness rule (12 h = 2x the KEV interval). New helper `latest_kev(request)` in `web/routes_exploited.py`, called from the `/` route in `web/routes_cve.py`; panel markup in `templates/index.html` between the lookup box and the news (Design-v2 FR-16 order). Stored data only: a test asserts the dashboard makes no upstream call.
+- States: never synced ("The KEV catalogue has not been synced yet" plus the "may be out of date: it has not been synced yet" notice), synced but empty ("No KEV entries are stored"), stale ("KEV data may be out of date"). The table sits in the same keyboard-focusable scroll region used elsewhere; the panel links to `/exploited`.
+- Tests: 3 new in `tests/test_web_exploited.py` (honest empty/unsynced states, 10 newest first with links and the 12-row limit, stale notice).
+- **Observed, not changed:** `sync_run` is only written when the KEV job finishes, and the job includes the 50-CVE prefetch, so after a cold start the "not synced yet" notice stays until the prefetch ends (several minutes with slow upstreams). `/exploited` behaves the same way. Raised for a possible later change (record the KEV sync separately from the prefetch); not part of this task.
+- **UI testing (real browser, production app with live CISA data):** unsynced state rendered honestly; 10 rows newest first (2026-12-11 down to 2026-12-09), links to `/cve/{id}` and `/exploited`; heading order lookup, KEV panel, news; table region has `tabindex=0`, `role=region` and a label; no inline scripts or styles, no external requests, console clean; no page-level horizontal overflow at 375 px (the table scrolls inside its region and clips the date column, left for TASK-021). Not browser-verified: the panel in its fully "synced" state (unit-tested only), because the first KEV job was still running its prefetch.
+- **Verified:** 663 tests pass at this point; ruff, mypy strict and Bandit clean.
 
 ---
 
@@ -918,7 +938,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Implement Design-v2 §7.11 and FR-04/FR-05 on the CVE page platforms section: group platforms by family (Windows, Debian family, Red Hat family, SUSE, Photon OS, Alpine, Amazon Linux), each with its own source line and empty state; show the appliance note once per Linux family; show friendly release display names from a tested code mapping table (raw name as fallback; raw vendor product name stays visible); keep the neutral `not_affected` EOL line and the upgrade banner per FR-04. Styling is left to TASK-021.
@@ -932,13 +952,18 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Display-name mapping errors. Mitigation: a test checks every release produced by the connectors and lifecycle data has either a mapping or a deliberate raw fallback; raw vendor names remain on screen.
 
 **Acceptance Criteria:**
-- [ ] Platforms are grouped by family in a fixed order, with per-family source line and empty state.
-- [ ] The appliance note appears once per Linux family, not per row.
-- [ ] Friendly display names are shown for all mapped releases; unmapped releases show the raw name; tests cover Windows, Debian, Ubuntu, RHEL, SUSE, Photon, Alpine and Amazon names.
-- [ ] FR-04 behaviour unchanged: upgrade banner for EOL platforms, neutral line for `not_affected` EOL platforms.
-- [ ] `?wait=1` and HTMX paths render identically; the full test suite passes.
+- [x] Platforms are grouped by family in a fixed order, with per-family source line and empty state.
+- [x] The appliance note appears once per Linux family, not per row.
+- [x] Friendly display names are shown for all mapped releases; unmapped releases show the raw name; tests cover Windows, Debian, Ubuntu, RHEL, SUSE, Photon, Alpine and Amazon names.
+- [x] FR-04 behaviour unchanged: upgrade banner for EOL platforms, neutral line for `not_affected` EOL platforms.
+- [x] `?wait=1` and HTMX paths render identically; the full test suite passes.
 
 **Implementation Notes:**
+- `services/platforms.py`: `display_name(family, product, release)`, `FAMILY_ORDER` and `FAMILY_LABELS`, registered as Jinja globals in `web/app.py`. Mapped: Windows client (`11-24h2` -> "Windows 11 24H2", `10-1507`, `7-sp1`, `8.1`), Windows Server (`2008-r2-sp1` -> "Windows Server 2008 R2 SP1", `2012-r2`, `23h2-ac` -> "(Annual Channel)", `*-sac` -> "(Semi-Annual Channel)"), SLES (`15.6` -> "SUSE Linux Enterprise Server 15 SP6", `.0` -> no SP, `LTSS` kept), and the Debian codename for Debian and Raspberry Pi OS ("Debian 12 (bookworm)") from the existing `DEBIAN_RELEASES` table. Everything else, and anything unmapped, keeps the raw `product release`. **Judgement call:** no Ubuntu codenames or "LTS" labels, because the existing table is incomplete and a wrong label is the risk this task names. Where the friendly name differs from the raw one, a "Release identifier: ..." line keeps the raw release visible; Windows keeps its "Vendor product names" line.
+- `templates/partials/platforms.html` rewritten around fixed-order family groups (Windows, Debian family, Red Hat family, SUSE, Photon OS, Alpine Linux, Amazon Linux). A group appears when it has rows or one of its sources has a recorded status, so every family shows its own source line and empty state ("<source> has no entry for this CVE", or Microsoft's "lists no Windows products"). A platform whose family is outside the fixed list lands in an "Other platforms" group instead of disappearing. Family notes moved into their group: appliance note and Raspberry Pi note once each, RHEL streams, SUSE scope, Alpine and Amazon fixes-only notes. FR-04 is unchanged: upgrade banner per EOL row, neutral line for `not_affected` EOL rows, Enterprise/Education edition note. The vendor text sections (mitigations, workarounds, FAQ, exploitability) are unchanged and follow the groups. JSON API unchanged. Row order within a group is still the database order (family, product, release as text), not natural version order.
+- Tests: new `tests/test_platform_display.py` (32: table per family, raw fallbacks, and a data-driven check that every release produced from the recorded MSRC fixtures, every SLES release in the endoflife fixture and every Debian codename is mapped); 5 new tests in `tests/test_web_lifecycle.py` (fixed group order, notes once per family, friendly name with raw identifier, EOL banner and neutral line inside groups, `?wait=1` and the HTMX section render the same platforms). Four existing assertions changed for the intended presentation: `test_msrc` (Windows 11 24H2), `test_linux_families` (two SLES names), `test_distro` (Raspberry Pi note count 3 -> 1).
+- **UI testing (real browser, production app with live data):** CVE-2024-6387 now shows 65 rows in 7 groups with 6 appliance notes (previously one per row); CVE-2017-0144 shows the friendly Windows names with raw identifiers, the vendor product names, KB links and the EOL banners; no overflow at 375 px, no inline scripts or styles, no external requests, console clean. The HTMX progressive path was not exercised in the browser (covered by the render-parity test).
+- **Verified:** 700 tests pass; ruff, mypy strict and Bandit clean.
 
 ---
 
@@ -947,7 +972,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Fix |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Replace the two seed feeds that ship disabled (MSRC Blog, CSO Online Australia) with the replacements approved in Design-v2 §7.6: *MSRC Security Update Guide* (`https://api.msrc.microsoft.com/update-guide/rss`, Global, Vendor) and *CSO Online* (`https://www.csoonline.com/feed/`, Global, News). Update `config/feeds.yaml`, the About/sources listing where feeds are named, and the README.
@@ -961,13 +986,19 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** A replacement fails validation, or the MSRC feed's size (~3 MB) or entry count approaches the 5 MB / 300-entry caps. Mitigation: validate live; a failing feed ships `enabled: false` with a comment and is reported to the user (Design-v2 §7.6 rule); no cap is raised without approval.
 
 **Acceptance Criteria:**
-- [ ] Both feeds validated live from the build environment, or shipped disabled with the reason recorded and reported.
-- [ ] The two retired entries are removed from `config/feeds.yaml` (stored articles from them are unaffected: removed feeds are disabled, never deleted).
-- [ ] Recorded fixtures and live contract tests exist for each enabled replacement.
-- [ ] Outbound allow-list includes the new hosts only through the enabled feed list (no code allow-list change).
-- [ ] README feed list and `tests/test_docs.py` pass.
+- [x] Both feeds validated live from the build environment, or shipped disabled with the reason recorded and reported.
+- [x] The two retired entries are removed from `config/feeds.yaml` (stored articles from them are unaffected: removed feeds are disabled, never deleted).
+- [x] Recorded fixtures and live contract tests exist for each enabled replacement.
+- [x] Outbound allow-list includes the new hosts only through the enabled feed list (no code allow-list change).
+- [x] README feed list and `tests/test_docs.py` pass.
 
 **Implementation Notes:**
+- Both feeds validated live on 2026-12-12 and ship **enabled**: CSO Online (`https://www.csoonline.com/feed/`): HTTP 200, 185 KB, 20 items, parses with the project parser; MSRC Security Update Guide (`https://api.msrc.microsoft.com/update-guide/rss`): HTTP 200, 3.4 MB (under the 5 MB cap), about 5,950 items spanning roughly three months.
+- **MSRC is a per-CVE firehose, not an article feed.** Each item is one CVE revision ("CVE-... Remote Code Execution Vulnerability") with the revision note as its description. The ingester reads only the newest 300 entries per poll (`MAX_ENTRIES`); no cap was raised. Expect many CVE-only rows in `/news` (Vendor category), cross-source grouping by CVE with other coverage, and possible "Updated" tags on revised CVEs. User decision (2026-12-12): ship it enabled as Design-v2 §7.6 specifies and review the behaviour; an operator can disable it in `/data/feeds.yaml` (noted in the shipped file's header comment).
+- `config/feeds.yaml`: `msrc-blog` and `cso-australia` removed (stored articles are unaffected: removed feeds are disabled, never deleted); `msrc-update-guide` (Global, Vendor) and `csoonline` (Global, News) added; 16 feeds, all enabled. The outbound allow-list changes only through the enabled feed list (no code change).
+- Fixtures and tests: new `tests/fixtures/news/msrc-update-guide.xml` (a real response trimmed to 8 items) with a parse test; the CSO Online fixture already existed (`cso-noguid.xml`, a recorded response from that feed). `tests/test_news.py` now expects 16 enabled feeds and the two new ids. The live contract test (`tests/contract/test_news_live.py`) runs over every enabled seed feed, so it covers both; 16 live feed tests pass. README, About and Sources pages did not name the retired feeds (the README has no feed list), so no change; `tests/test_docs.py` passes.
+- **Not verified:** `/news` in a real browser with these two feeds polling live (the dashboard did show live news from the other feeds). The MSRC volume is the thing to watch.
+- **Verified:** 660 tests pass at this point; ruff clean.
 
 ---
 

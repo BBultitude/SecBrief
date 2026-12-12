@@ -25,6 +25,7 @@ from secbrief.connectors.kev import KevConnector
 from secbrief.connectors.lifecycle import LifecycleConnector, load_overrides, overrides_path
 from secbrief.connectors.msrc import MsrcConnector, msrc_budget
 from secbrief.connectors.nvd import NvdConnector
+from secbrief.connectors.nvd_keyword import NvdKeywordConnector
 from secbrief.connectors.photon import PhotonConnector, photon_budget
 from secbrief.connectors.redhat import RedHatConnector, redhat_budget
 from secbrief.connectors.suse import SUSE_TIMEOUT_S, SuseConnector, suse_budget
@@ -34,6 +35,7 @@ from secbrief.news.ingester import NewsIngester, build_client
 from secbrief.news.store import NewsStore
 from secbrief.scheduler.runner import Scheduler
 from secbrief.services.jobs import register_jobs
+from secbrief.services.keyword import KeywordService
 from secbrief.services.lookup import LookupService
 from secbrief.services.platforms import (
     ALPINE_NOTE_TEXT,
@@ -52,11 +54,13 @@ from secbrief.storage.amazon import AmazonStore
 from secbrief.storage.datasets import Datasets
 from secbrief.storage.db import open_db
 from secbrief.storage.debian import DebianStore
+from secbrief.storage.keywords import KeywordStore
 from secbrief.storage.lifecycle import LifecycleStore
 from secbrief.web.errors import register_error_handlers
 from secbrief.web.ratelimit import RateLimiter, RateLimitMiddleware
 from secbrief.web.routes_cve import router as cve_router
 from secbrief.web.routes_exploited import router as exploited_router
+from secbrief.web.routes_keyword import router as keyword_router
 from secbrief.web.routes_news import router as news_router
 from secbrief.web.routes_search import router as search_router
 from secbrief.web.routes_sources import router as sources_router
@@ -122,6 +126,13 @@ def create_app(
             ],
             ttl=timedelta(hours=settings.cve_cache_ttl_hours),
         )
+        keyword_store = KeywordStore(app.state.engine)
+        app.state.keywords = KeywordService(
+            keyword_store,
+            NvdKeywordConnector(clients["nvd"], settings.nvd_api_key),
+            timedelta(hours=settings.keyword_cache_ttl_hours),
+            settings.keyword_queries_per_hour,
+        )
         news_store = NewsStore(app.state.engine)
         app.state.news_store = news_store
         app.state.news = news = NewsIngester(
@@ -149,6 +160,7 @@ def create_app(
                 news_store=news_store,
                 news_poll_minutes=settings.news_poll_minutes,
                 news_retention_days=settings.news_retention_days,
+                keyword_store=keyword_store,
             )
             scheduler.start()
         yield
@@ -188,6 +200,7 @@ def create_app(
     app.add_middleware(SecurityHeadersMiddleware)
     app.include_router(cve_router)
     app.include_router(exploited_router)
+    app.include_router(keyword_router)
     app.include_router(news_router)
     app.include_router(search_router)
     app.include_router(sources_router)

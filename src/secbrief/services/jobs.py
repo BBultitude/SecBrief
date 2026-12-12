@@ -19,6 +19,7 @@ from secbrief.storage.alpine import ALPINE_JOB
 from secbrief.storage.amazon import AMAZON_JOB
 from secbrief.storage.datasets import EPSS_JOB, KEV_JOB, Datasets
 from secbrief.storage.debian import DEBIAN_JOB
+from secbrief.storage.keywords import KEYWORD_PRUNE_JOB, KeywordStore
 from secbrief.storage.lifecycle import LIFECYCLE_JOB
 
 log = logging.getLogger("secbrief.jobs")
@@ -63,6 +64,7 @@ def register_jobs(
     news_store: NewsStore | None = None,
     news_poll_minutes: int = 30,
     news_retention_days: int = 360,
+    keyword_store: KeywordStore | None = None,
 ) -> None:
     async def kev_job() -> int:
         changed = await kev.sync()
@@ -90,3 +92,9 @@ def register_jobs(
             Job(NEWS_POLL_JOB, timedelta(minutes=news_poll_minutes), news.poll, dataset="news")
         )
         scheduler.add(Job(NEWS_PURGE_JOB, timedelta(days=1), purge_news, dataset="news"))
+    if keyword_store is not None:
+
+        async def prune_keywords() -> int:
+            return await asyncio.to_thread(keyword_store.prune, datetime.now(UTC))
+
+        scheduler.add(Job(KEYWORD_PRUNE_JOB, timedelta(days=1), prune_keywords, dataset="keyword"))

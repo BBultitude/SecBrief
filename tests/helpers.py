@@ -46,6 +46,9 @@ class Upstream:
         self.eol_status: dict[str, int] = {}  # slug -> forced HTTP status
         self.eol_body: dict[str, bytes] = {}  # slug -> replacement response body
         self.nvd_delay = 0.0
+        self.keyword_requests: list[
+            dict[str, str]
+        ] = []  # query parameters of each NVD keyword call
         self.suse_status: int | None = None
         self.suse_body: dict[str, bytes] = {}  # CVE -> replacement body
         self.photon_status: int | None = None
@@ -207,6 +210,8 @@ class Upstream:
             if not p.exists():
                 p = FIX / "epss/CVE-2099-99999.json"  # recorded real "no score" response
             return httpx.Response(200, content=p.read_bytes())
+        if "keywordSearch" in req.url.params:
+            return await self._nvd_keyword(req)
         self.calls["nvd"] += 1
         await asyncio.sleep(self.nvd_delay)
         if self.nvd_status:
@@ -214,6 +219,25 @@ class Upstream:
         return httpx.Response(
             200, content=(FIX / f"nvd/{req.url.params['cveId']}.json").read_bytes()
         )
+
+    async def _nvd_keyword(self, req: httpx.Request) -> httpx.Response:
+        """Recorded real NVD keyword responses: meraki (15 hits), apache (4,674 hits: first page and
+        newest page, trimmed), anything else = no matches."""
+        self.calls["nvd_keyword"] += 1
+        self.keyword_requests.append(dict(req.url.params))
+        await asyncio.sleep(self.nvd_delay)
+        if self.nvd_status:
+            return httpx.Response(self.nvd_status)
+        kw = req.url.params["keywordSearch"].lower()
+        if kw == "apache":
+            name = (
+                "keyword_apache_tail"
+                if int(req.url.params.get("startIndex", 0))
+                else "keyword_apache_first"
+            )
+        else:
+            name = {"meraki": "keyword_meraki"}.get(kw, "keyword_none")
+        return httpx.Response(200, content=(FIX / f"nvd/{name}.json").read_bytes())
 
 
 def seed_debian(engine: Any, path: Path | None = None) -> None:

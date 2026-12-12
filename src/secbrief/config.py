@@ -46,6 +46,8 @@ class Settings:
     trusted_proxies: tuple[Network, ...] = ()
     log_level: str = "INFO"
     cve_cache_ttl_hours: int = 24
+    keyword_cache_ttl_hours: int = 6
+    keyword_queries_per_hour: int = 60
     display_tz: str = "UTC"
     kev_window_days: int = 30
     epss_mover_threshold: float = 0.1
@@ -80,6 +82,8 @@ class Settings:
             trusted_proxies=tuple(proxies),
             log_level=level,
             cve_cache_ttl_hours=_int(env, "SECBRIEF_CVE_CACHE_TTL_HOURS", 24),
+            keyword_cache_ttl_hours=_int(env, "SECBRIEF_KEYWORD_CACHE_TTL_HOURS", 6),
+            keyword_queries_per_hour=_int(env, "SECBRIEF_KEYWORD_QUERIES_PER_HOUR", 60),
             display_tz=tz,
             kev_window_days=_int(env, "SECBRIEF_KEV_WINDOW_DAYS", 30),
             epss_mover_threshold=_float(env, "SECBRIEF_EPSS_MOVER_THRESHOLD", 0.1),

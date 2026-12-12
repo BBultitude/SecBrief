@@ -16,6 +16,7 @@ TABLES = {
     "lifecycle", "kev", "epss_latest", "epss_snapshot", "news_source", "news_item",
     "news_group", "news_item_cve", "sync_run", "cve_source", "cve_cwe", "cve_advisory",
     "affected_vendor_product", "debian_tracker", "alpine_secfixes", "amazon_alas",
+    "keyword_query", "keyword_hit",
 }  # fmt: skip
 
 
@@ -167,7 +168,7 @@ def test_migrate_is_idempotent(engine: Engine) -> None:
     migrate(engine)
     migrate(engine)
     with engine.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0007"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0008"
 
 
 def test_reopen_existing_database(tmp_path: Path) -> None:

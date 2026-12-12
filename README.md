@@ -65,6 +65,8 @@ then run `docker compose up -d` again to apply them. An empty value means "use t
 | `SECBRIEF_NEWS_POLL_MINUTES` | `30` | How often each news feed is checked. |
 | `SECBRIEF_NEWS_GROUP_SIMILARITY` | `0.6` | How similar two headlines from different outlets must be (0 to 1, exclusive of 0) to be grouped as "Also covered by". Lower groups more. |
 | `SECBRIEF_CVE_CACHE_TTL_HOURS` | `24` | How long a stored CVE record is considered fresh before it is refreshed from the sources. |
+| `SECBRIEF_KEYWORD_CACHE_TTL_HOURS` | `6` | How long stored product/keyword search results are considered fresh before NVD is asked again. |
+| `SECBRIEF_KEYWORD_QUERIES_PER_HOUR` | `60` | Most keyword searches sent to NVD per hour, in total. Counts against the same NVD allowance as CVE lookups. |
 | `SECBRIEF_KEV_WINDOW_DAYS` | `30` | Window for the "added to KEV recently" list on the Exploited page. |
 | `SECBRIEF_EPSS_MOVER_THRESHOLD` | `0.1` | Minimum EPSS change that counts as a "mover" and as a watchlist change (0 to 1, exclusive of 0). |
 | `SECBRIEF_RATE_LIMIT_PER_MIN` | `60` | Per-client-IP request limit (health checks and static files are exempt). |

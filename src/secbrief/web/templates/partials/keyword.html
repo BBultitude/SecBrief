@@ -1,0 +1,25 @@
+<section id="nvd-keyword" aria-labelledby="nvd-kw-h">
+  <h2 id="nvd-kw-h">NVD keyword matches{% if kv.total_results is not none %} ({{ kv.total_results }}){% endif %}</h2>
+  <p class="source">Keyword matches from NVD descriptions — may include unrelated CVEs and miss CVEs that do not name the product.</p>
+  {% if kv.hits %}
+  <ul class="results">
+    {% for h in kv.hits %}
+    <li>
+      <a href="/cve/{{ h.cve_id }}"><strong>{{ h.cve_id }}</strong></a>
+      {% if h.published %}<span class="source"> · published {{ h.published|local_time }}</span>{% endif %}
+      {% if h.description %}<p>{{ h.description|truncate(240, True, "…") }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if kv.total_results and kv.total_results > kv.hits|length %}<p class="source">Showing the newest {{ kv.hits|length }} of {{ kv.total_results }}. Add more words to narrow the search.</p>{% endif %}
+  {% elif kv.has_data %}<p>NVD has no CVE whose description matches "{{ kv.keyword }}".</p>
+  {% elif kv.problem == "busy" %}<p>NVD searches are busy right now. Try again in a minute.</p>
+  {% else %}<p>NVD keyword search is unavailable right now. Try again in a few minutes.</p>
+  {% endif %}
+  <p class="source">
+    {% if kv.problem == "busy" and kv.has_data %}Source busy — showing results from {{ kv.retrieved_at|local_time }}.
+    {% elif kv.problem and kv.has_data %}Source unavailable — showing results from {{ kv.retrieved_at|local_time }}.
+    {% elif kv.has_data %}Retrieved {{ kv.retrieved_at|local_time }}.{% endif %}
+    <a href="{{ kv.source_url }}" rel="noopener noreferrer">Search NVD for "{{ kv.keyword }}"</a>
+  </p>
+</section>

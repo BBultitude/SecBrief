@@ -19,3 +19,11 @@ Real responses recorded 2026-12-12 (CVE.org CVE Services API and NVD API 2.0), u
 ## endoflife.date (recorded 2026-12-12)
 
 `endoflife/*.json`: unmodified responses from `https://endoflife.date/api/v1/products/{slug}` for every product the platform mapping uses.
+
+## NVD keyword search (recorded 2026-12-12, no key)
+
+`nvd/keyword_*.json`: real responses from `https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=...&resultsPerPage=200`.
+- `keyword_meraki.json`: complete (15 results, ordered oldest first by `published`).
+- `keyword_apache_first.json` (`startIndex=0`) and `keyword_apache_tail.json` (`startIndex=4474`, the newest 200 of 4,674): trimmed to 4 records each; `resultsPerPage` adjusted, `totalResults` and `startIndex` are real.
+- `keyword_none.json`: a keyword with no matches (`totalResults: 0`).
+
