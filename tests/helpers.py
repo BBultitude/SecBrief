@@ -40,6 +40,8 @@ class Upstream:
         self.kev_etag = '"v1"'
         self.kev_status: int | None = None
         self.epss_gz: bytes = b""
+        self.eol_status: dict[str, int] = {}  # slug -> forced HTTP status
+        self.eol_body: dict[str, bytes] = {}  # slug -> replacement response body
         self.nvd_delay = 0.0
 
     async def __call__(self, req: httpx.Request) -> httpx.Response:
@@ -53,6 +55,17 @@ class Upstream:
                 return httpx.Response(200, content=p.read_bytes())
             return httpx.Response(
                 404, content=(FIX / "cve_org/CVE-2099-99999.404.json").read_bytes()
+            )
+        if req.url.host == "endoflife.date":
+            slug = req.url.path.rsplit("/", 1)[1]
+            self.calls["eol"] += 1
+            if slug in self.eol_status:
+                return httpx.Response(self.eol_status[slug])
+            if slug in self.eol_body:
+                return httpx.Response(200, content=self.eol_body[slug])
+            p = FIX / f"endoflife/{slug}.json"
+            return (
+                httpx.Response(200, content=p.read_bytes()) if p.exists() else httpx.Response(404)
             )
         if req.url.host == "www.cisa.gov":
             self.calls["kev"] += 1

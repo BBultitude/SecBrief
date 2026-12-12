@@ -1,0 +1,163 @@
+import json
+import re
+from collections.abc import Iterator
+from html import unescape
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from helpers import FIX, LOG4J, Upstream, make_client
+from sqlalchemy import Engine, text
+
+from secbrief.config import Settings
+from secbrief.connectors.lifecycle import OverridesError, parse_product
+from secbrief.services.platforms import APPLIANCE_TEXT, EOL_TEXT
+from secbrief.storage.lifecycle import LifecycleStore
+from secbrief.web.app import create_app
+
+
+@pytest.fixture
+def up() -> Upstream:
+    return Upstream()
+
+
+@pytest.fixture
+def client(tmp_path: Path, up: Upstream) -> Iterator[TestClient]:
+    yield from make_client(tmp_path, up)
+
+
+def seed(c: TestClient, *platforms: tuple[str, str, str, str]) -> None:
+    """Cache the CVE, load real lifecycle data for the products used, and mark platforms affected."""
+    assert c.get(f"/cve/{LOG4J}?wait=1").status_code == 200
+    engine: Engine = c.app.state.engine  # type: ignore[attr-defined]
+    store = LifecycleStore(engine)
+    for slug in ("debian", "windows-server", "photon"):
+        store.upsert(parse_product(json.loads((FIX / f"endoflife/{slug}.json").read_text())))
+    ids = [
+        (store.ensure_platform(f, p, r), st) for f, p, r, st in platforms
+    ]  # own transactions first
+    with engine.begin() as conn:
+        for pid, status in ids:
+            conn.execute(
+                text("INSERT INTO affected_platform VALUES (:c,:p,:s)"),
+                {"c": LOG4J, "p": pid, "s": status},
+            )
+
+
+def section(html: str) -> str:
+    """The platforms section as text a user would read (HTML entities decoded)."""
+    return unescape(html.split('id="platforms-h"')[1].split("</section>")[0])
+
+
+def test_no_platforms_means_no_section(client: TestClient) -> None:
+    assert 'id="platforms-h"' not in client.get(f"/cve/{LOG4J}?wait=1").text
+
+
+def test_eol_banner_with_exact_text_and_vendor_source_link(client: TestClient) -> None:
+    seed(client, ("debian", "Debian", "11", "affected"))
+    sec = section(client.get(f"/cve/{LOG4J}").text)
+    assert "Debian 11" in sec and "(affected)" in sec
+    assert EOL_TEXT in sec and "This OS no longer receives security updates." in sec
+    assert "Upgrading is recommended over remediating individual CVEs." in sec
+    assert "Security support ended 2026-08-31" in sec
+    assert re.search(
+        r'<a href="https://wiki\.debian\.org/DebianReleases"[^>]*>Lifecycle source</a>', sec
+    )
+
+
+def test_eol_platform_not_affected_by_this_cve_gets_no_upgrade_banner(client: TestClient) -> None:
+    seed(
+        client,
+        ("debian", "Debian", "11", "not_affected"),
+        ("debian", "Debian", "10", "will_not_fix"),
+    )
+    sec = section(client.get(f"/cve/{LOG4J}").text)
+    not_affected = sec.split("Debian 11")[1].split("</li>")[0]
+    assert "Security support ended 2026-08-31; this CVE does not affect it" in not_affected
+    assert EOL_TEXT not in not_affected and "End of life." not in not_affected
+    will_not_fix = sec.split("Debian 10")[1].split("</li>")[0]
+    assert EOL_TEXT in will_not_fix  # still affected, so the advice applies
+
+
+def test_supported_release_shows_end_date_not_a_banner(client: TestClient) -> None:
+    seed(client, ("debian", "Debian", "12", "fixed"))
+    sec = section(client.get(f"/cve/{LOG4J}").text)
+    assert "Security support until 2028-06-30" in sec and "(fixed)" in sec
+    assert EOL_TEXT not in sec and "End of life." not in sec
+
+
+def test_supported_release_without_end_date(client: TestClient) -> None:
+    seed(client, ("photon", "Photon OS", "5.0", "affected"))
+    sec = section(client.get(f"/cve/{LOG4J}").text)
+    assert "Currently supported (no end date published)" in sec and EOL_TEXT not in sec
+
+
+def test_appliance_note_for_linux_families_but_not_windows(client: TestClient) -> None:
+    seed(client, ("debian", "Debian", "12", "affected"), ("photon", "Photon OS", "4.0", "affected"),
+         ("windows", "Windows Server", "2022", "affected"))  # fmt: skip
+    sec = section(client.get(f"/cve/{LOG4J}").text)
+    assert sec.count(APPLIANCE_TEXT) == 2  # Debian + Photon, not Windows
+    windows = sec.split("Windows Server 2022")[1].split("</li>")[0]
+    assert APPLIANCE_TEXT not in windows and "Security support until 2031-10-14" in windows
+
+
+def test_unmapped_platform_is_listed_without_lifecycle_claims(client: TestClient) -> None:
+    seed(client, ("debian", "Mystery OS", "7", "unknown"))
+    sec = section(client.get(f"/cve/{LOG4J}").text)
+    assert (
+        "Mystery OS 7" in sec and "Lifecycle source" not in sec and "supported" not in sec.lower()
+    )
+    assert EOL_TEXT not in sec
+
+
+def test_eol_is_derived_from_dates_not_only_the_stored_flag(client: TestClient) -> None:
+    seed(client, ("debian", "Debian", "12", "affected"))
+    engine: Engine = client.app.state.engine  # type: ignore[attr-defined]
+    with engine.begin() as c:  # the stored flag is stale (0) but the security date has passed
+        c.execute(
+            text(
+                "UPDATE lifecycle SET is_eol=0, security_end='2020-01-01' WHERE product='debian' AND release='12'"
+            )
+        )
+    assert EOL_TEXT in client.get(f"/cve/{LOG4J}").text
+
+
+def test_hostile_platform_text_is_escaped(client: TestClient) -> None:
+    seed(client, ("debian", "<script>alert(1)</script>", "<b>1</b>", "affected"))
+    html = client.get(f"/cve/{LOG4J}").text
+    assert "<script>alert" not in html and "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+
+
+def test_api_unaffected_by_lifecycle_section(client: TestClient) -> None:
+    seed(client, ("debian", "Debian", "11", "affected"))
+    assert client.get(f"/api/v1/cve/{LOG4J}").status_code == 200
+
+
+# --- start-up validation and schedule -----------------------------------------------------------
+def test_invalid_overrides_file_stops_startup_with_a_clear_error(tmp_path: Path) -> None:
+    (tmp_path / "lifecycle-overrides.yaml").write_text("overrides:\n  - {product: p, release: '1'}")
+    with (
+        pytest.raises(OverridesError, match="source_url"),
+        TestClient(create_app(Settings(data_dir=tmp_path))),
+    ):
+        pass
+
+
+def test_valid_custom_overrides_file_starts_fine(tmp_path: Path, up: Upstream) -> None:
+    (tmp_path / "lifecycle-overrides.yaml").write_text(
+        "overrides:\n  - {product: photon, release: '6.0', source_url: https://vendor.example.com/x}"
+    )
+    for c in make_client(tmp_path, up):
+        assert c.get("/healthz").status_code == 200
+
+
+def test_a_tampered_source_url_is_never_rendered_as_a_link(client: TestClient) -> None:
+    """Defence in depth: even if a bad URL reached the database, the page must not link it."""
+    seed(client, ("debian", "Debian", "11", "affected"), ("debian", "Debian", "12", "affected"))
+    engine: Engine = client.app.state.engine  # type: ignore[attr-defined]
+    with engine.begin() as c:
+        c.execute(
+            text("UPDATE lifecycle SET source_url='javascript:alert(1)' WHERE product='debian'")
+        )
+    html = client.get(f"/cve/{LOG4J}").text
+    assert 'href="javascript:' not in html and html.count("Lifecycle source unavailable") == 2

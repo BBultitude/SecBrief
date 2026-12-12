@@ -29,6 +29,7 @@ from secbrief.connectors.errors import CveNotFound, SourceBusy, UpstreamError
 from secbrief.connectors.records import CanonicalCve, Metric, NvdEnrichment
 from secbrief.storage.datasets import EPSS_JOB, KEV_JOB, Datasets
 from secbrief.storage.db import reflect_tables
+from secbrief.storage.lifecycle import LifecycleStore
 from secbrief.storage.timeutil import to_utc_iso
 
 log = logging.getLogger("secbrief.lookup")
@@ -78,6 +79,7 @@ class CveView:
     synced: dict[str, datetime | None] = field(
         default_factory=dict
     )  # last OK bulk sync per dataset
+    platforms: list[dict[str, Any]] = field(default_factory=list)  # affected platforms + lifecycle
 
     @property
     def stale(self) -> bool:
@@ -128,6 +130,7 @@ class LookupService:
         self._deadline_s = deadline_s
         self._t = reflect_tables(engine).tables
         self._datasets = Datasets(engine)
+        self._lifecycle = LifecycleStore(engine)
         self._attempts: dict[tuple[str, str], datetime] = {}
         self._locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
 
@@ -171,6 +174,7 @@ class LookupService:
                 .all()
             )
         return CveView(
+            platforms=self._lifecycle.platforms_for_cve(cve_id),
             kev=self._datasets.kev_entry(cve_id),
             epss=self._datasets.epss_entry(cve_id),
             synced={

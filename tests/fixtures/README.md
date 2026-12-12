@@ -15,3 +15,7 @@ Real responses recorded 2026-12-12 (CVE.org CVE Services API and NVD API 2.0), u
 - `kev/sample.json`: real CISA KEV catalogue, trimmed to a handful of entries (header fields real, `count` adjusted).
 - `epss/sample.csv`: first lines of the real EPSS bulk file (uncompressed; tests gzip it). 
 - `epss/CVE-*.json`: real FIRST EPSS API responses (one known CVE, one unknown).
+
+## endoflife.date (recorded 2026-12-12)
+
+`endoflife/*.json`: unmodified responses from `https://endoflife.date/api/v1/products/{slug}` for every product the platform mapping uses.

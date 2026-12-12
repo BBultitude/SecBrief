@@ -63,6 +63,30 @@
   {% else %}{{ dataset_note("FIRST EPSS", "https://www.first.org/epss/", v.synced.epss) }}{% endif %}
 </section>
 
+{% if v.platforms %}
+<section aria-labelledby="platforms-h">
+  <h2 id="platforms-h">Affected platforms</h2>
+  <ul class="platforms">
+  {% for p in v.platforms %}
+    <li>
+      <strong>{{ p.product }} {{ p.release }}</strong> <span class="status">({{ p.status|replace("_", " ") }})</span>
+      {% if p.is_eol and p.status == "not_affected" %}
+      {# The upgrade advice only applies to a CVE that actually affects the platform. #}
+      <p class="source">Security support ended {{ p.security_end or "(date unknown)" }}; this CVE does not affect it. · {% if p.source_url.startswith("https://") %}<a href="{{ p.source_url }}" rel="noopener noreferrer">Lifecycle source</a>{% else %}Lifecycle source unavailable{% endif %}</p>
+      {% elif p.is_eol %}
+      <p class="notice eol"><strong>End of life.</strong> {{ EOL_TEXT }}{% if p.security_end %} Security support ended {{ p.security_end }}.{% endif %} {% if p.source_url.startswith("https://") %}<a href="{{ p.source_url }}" rel="noopener noreferrer">Lifecycle source</a>{% else %}Lifecycle source unavailable{% endif %}</p>
+      {% elif p.has_lifecycle and p.security_end %}
+      <p class="source">Security support until {{ p.security_end }} · {% if p.source_url.startswith("https://") %}<a href="{{ p.source_url }}" rel="noopener noreferrer">Lifecycle source</a>{% else %}Lifecycle source unavailable{% endif %}</p>
+      {% elif p.has_lifecycle %}
+      <p class="source">Currently supported (no end date published) · {% if p.source_url.startswith("https://") %}<a href="{{ p.source_url }}" rel="noopener noreferrer">Lifecycle source</a>{% else %}Lifecycle source unavailable{% endif %}</p>
+      {% endif %}
+      {% if p.is_appliance_base %}<p class="notice appliance">{{ APPLIANCE_TEXT }}</p>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 {% if cna_cwes %}
 <section aria-labelledby="cwe-h"><h2 id="cwe-h">Weaknesses (CNA)</h2>{{ cwe_list(cna_cwes) }}{{ source_note(v.sources.get("cve.org"), "CVE.org") }}</section>
 {% endif %}

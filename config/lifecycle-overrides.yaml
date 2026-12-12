@@ -1,3 +1,20 @@
-# Lifecycle overrides. Every entry requires a vendor source URL. Populated in TASK-009.
-# A file at /data/lifecycle-overrides.yaml replaces this one.
+# Lifecycle overrides (Design-v1 §6.4): lifecycle dates for products or releases that
+# endoflife.date does not cover, or that you need to correct. An entry replaces the
+# endoflife.date data for the same product + release.
+#
+# Every entry REQUIRES `product`, `release` and `source_url` (the vendor's https lifecycle page).
+# An invalid file is rejected as a whole, with every problem listed, and is not applied.
+# Quote `release` values ("3.10" is not 3.1). Dates are YYYY-MM-DD.
+#
+# `product` is the endoflife.date slug used by the platform mapping (see
+# src/secbrief/services/platforms.py), e.g. photon, debian, windows-server.
+#
+# A copy at /data/lifecycle-overrides.yaml replaces this file entirely.
+#
+# overrides:
+#   - product: photon
+#     release: "6.0"
+#     support_end: 2030-01-31
+#     security_end: 2030-01-31
+#     source_url: https://example.vendor.com/lifecycle
 overrides: []

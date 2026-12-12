@@ -11,12 +11,14 @@ import secbrief.services.jobs as jobs
 from secbrief.connectors.cveorg import CveOrgConnector
 from secbrief.connectors.epss import EpssBulkConnector
 from secbrief.connectors.kev import KevConnector
+from secbrief.connectors.lifecycle import LifecycleConnector
 from secbrief.connectors.nvd import NvdConnector
 from secbrief.scheduler.runner import Scheduler
 from secbrief.services.jobs import prefetch_new_kev, register_jobs
 from secbrief.services.lookup import LookupService
 from secbrief.storage.datasets import Datasets
 from secbrief.storage.db import open_db
+from secbrief.storage.lifecycle import LifecycleStore
 
 TODAY = datetime.now(UTC).date()
 RECENT = TODAY.isoformat()
@@ -93,6 +95,11 @@ async def test_scheduled_jobs_end_to_end(engine: Engine, up: Upstream) -> None:
         sched,
         KevConnector(KevConnector.build_client(transport=t), ds),
         EpssBulkConnector(EpssBulkConnector.build_client(transport=t), ds),
+        LifecycleConnector(
+            LifecycleConnector.build_client(transport=t),
+            LifecycleStore(engine),
+            Path("/nonexistent"),
+        ),
         ds,
         lookup,
         30,
@@ -133,6 +140,11 @@ async def test_failing_job_is_recorded_not_raised(engine: Engine, up: Upstream) 
         sched,
         KevConnector(KevConnector.build_client(transport=t), ds),
         EpssBulkConnector(EpssBulkConnector.build_client(transport=t), ds),
+        LifecycleConnector(
+            LifecycleConnector.build_client(transport=t),
+            LifecycleStore(engine),
+            Path("/nonexistent"),
+        ),
         ds,
         lookup_for(engine, up),
         30,
@@ -153,6 +165,11 @@ def test_job_schedule_matches_the_design(engine: Engine, up: Upstream) -> None:
         sched,
         KevConnector(KevConnector.build_client(transport=t), ds),
         EpssBulkConnector(EpssBulkConnector.build_client(transport=t), ds),
+        LifecycleConnector(
+            LifecycleConnector.build_client(transport=t),
+            LifecycleStore(engine),
+            Path("/nonexistent"),
+        ),
         ds,
         lookup_for(engine, up),
         30,

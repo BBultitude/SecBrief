@@ -18,12 +18,15 @@ from secbrief.connectors.budget import nvd_budget
 from secbrief.connectors.cveorg import CveOrgConnector
 from secbrief.connectors.epss import EpssBulkConnector, EpssConnector
 from secbrief.connectors.kev import KevConnector
+from secbrief.connectors.lifecycle import LifecycleConnector, load_overrides, overrides_path
 from secbrief.connectors.nvd import NvdConnector
 from secbrief.scheduler.runner import Scheduler
 from secbrief.services.jobs import register_jobs
 from secbrief.services.lookup import LookupService
+from secbrief.services.platforms import APPLIANCE_TEXT, EOL_TEXT
 from secbrief.storage.datasets import Datasets
 from secbrief.storage.db import open_db
+from secbrief.storage.lifecycle import LifecycleStore
 from secbrief.web.errors import register_error_handlers
 from secbrief.web.ratelimit import RateLimiter, RateLimitMiddleware
 from secbrief.web.routes_cve import router as cve_router
@@ -46,6 +49,9 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        load_overrides(
+            overrides_path(settings.data_dir)
+        )  # an invalid overrides file stops start-up
         app.state.engine = open_db(settings.data_dir)
         datasets = app.state.datasets = Datasets(app.state.engine)
         clients = {
@@ -54,6 +60,7 @@ def create_app(
             "epss": EpssConnector.build_client(transport=transport),
             "epss_bulk": EpssBulkConnector.build_client(transport=transport),
             "kev": KevConnector.build_client(transport=transport),
+            "eol": LifecycleConnector.build_client(transport=transport),
         }
         app.state.lookup = lookup = LookupService(
             app.state.engine,
@@ -70,6 +77,9 @@ def create_app(
                 scheduler,
                 KevConnector(clients["kev"], datasets),
                 EpssBulkConnector(clients["epss_bulk"], datasets),
+                LifecycleConnector(
+                    clients["eol"], LifecycleStore(app.state.engine), settings.data_dir
+                ),
                 datasets,
                 lookup,
                 settings.kev_window_days,
@@ -88,6 +98,7 @@ def create_app(
     app.state.miss_limiter = RateLimiter(settings.lookup_miss_limit_per_min)
     templates = Jinja2Templates(directory=WEB_DIR / "templates")  # autoescape on for .html
     templates.env.filters["vendor_html"] = vendor_html
+    templates.env.globals.update(EOL_TEXT=EOL_TEXT, APPLIANCE_TEXT=APPLIANCE_TEXT)
     tz = ZoneInfo(settings.display_tz)
     templates.env.filters["local_time"] = lambda d: (
         d.astimezone(tz).strftime("%Y-%m-%d %H:%M %Z") if isinstance(d, datetime) else ""

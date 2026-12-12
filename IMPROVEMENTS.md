@@ -354,7 +354,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | High |
 
 **Description:** Implement the endoflife.date sync and the `lifecycle-overrides.yaml` mechanism (repo default, replaceable from `/data`), the platform-to-lifecycle mapping, the EOL banner (FR-04) and the appliance-base note (FR-05) on CVE pages. Resolve Placeholder P-03 (Photon OS lifecycle source) and P-01 for endoflife.date.
@@ -368,14 +368,24 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Product-name mismatches. Mitigation: a tested mapping table, with the raw vendor name always displayed.
 
 **Acceptance Criteria:**
-- [ ] EOL status is data-driven and never hard-coded.
-- [ ] Every override entry requires a vendor source URL, and entries without one are rejected at load time.
-- [ ] The EOL banner text and source link appear for any EOL affected platform.
-- [ ] The appliance note appears for all six Linux families.
-- [ ] P-03 is resolved and its outcome recorded in the Implementation Notes.
-- [ ] P-01 is resolved for endoflife.date.
+- [x] EOL status is data-driven and never hard-coded.
+- [x] Every override entry requires a vendor source URL, and entries without one are rejected at load time.
+- [x] The EOL banner text and source link appear for any EOL affected platform.
+- [x] The appliance note appears for all six Linux families.
+- [x] P-03 is resolved and its outcome recorded in the Implementation Notes.
+- [x] P-01 is resolved for endoflife.date.
 
 **Implementation Notes:**
+- **P-03 resolved:** Photon OS **is** covered by endoflife.date (`photon`: releases 1.0 to 5.0, vendor policy link = VMware's Photon announcement), so no override is needed for it; `config/lifecycle-overrides.yaml` ships empty with a documented example. **P-01 resolved for endoflife.date** against the live v1 API (`GET https://endoflife.date/api/v1/products/{slug}`, no key): fields used are `result.name`, `links.releasePolicy` (vendor page, falling back to `links.html`), and per release `name`, `eolFrom` (security-support end), `eoasFrom` (active-support end), `isEol`. Real responses for all 13 products are in `tests/fixtures/endoflife/`; live contract tests (weekly job) check three products' shape and that every mapped slug still exists.
+- **Components:** `services/platforms.py` (the tested mapping table `PRODUCT_SLUGS`: canonical `platform.product` per family to endoflife slug; `lifecycle_key`; appliance families; the exact FR-04/FR-05 texts), `storage/lifecycle.py` (`LifecycleStore`: stable-id upsert, prune, `link_platforms`, `ensure_platform` for the remediation connectors to call, `platforms_for_cve`), `connectors/lifecycle.py` (`parse_product`, `load_overrides`, `LifecycleConnector`), daily `lifecycle_sync` job (own dataset), CVE page "Affected platforms" section.
+- **Release naming convention for the remediation connectors (TASK-010 to 013):** `platform.product` must be a key in `PRODUCT_SLUGS` and `platform.release` must equal the endoflife.date release name exactly (e.g. Windows Server `2022`, `2012-r2`; Debian `12`; Ubuntu `24.04`; RHEL `9`; SLES `15.6`; Photon `4.0`; Alpine `3.20`; Amazon Linux `2023`/`2`; Windows client releases use endoflife's names such as `11-24h2-w`, which TASK-010's MSRC mapping must produce). Raspberry Pi OS uses its Debian base release number and resolves to Debian's lifecycle. Unmapped platforms are listed with no lifecycle claims. A new product needs one line in `PRODUCT_SLUGS` (and an override entry if endoflife.date lacks it).
+- **EOL is data-driven, never hard-coded:** stored at sync time from the source flag or security-end date, and also re-derived at read time from the stored date so a date passing between daily syncs takes effect immediately (tested). The 'security end' used is endoflife's `eolFrom`, which for Debian is the end of LTS support (Debian's own security team ends earlier, shown by `eoasFrom`).
+- **Overrides:** an entry needs `product`, `release` (quoted string), and an https vendor `source_url`; unknown keys, bad dates, non-https URLs and non-quoted releases are rejected, with every problem listed. An invalid file is rejected **as a whole** and the app **refuses to start** (validated in the lifespan) and the sync fails before any network call, so a bad file is never half-applied. A file in `/data` replaces the shipped default. **Judgement call (design is silent): an override replaces the endoflife.date row for the same product + release**, and removing it restores the synced data (both tested); tell me if overrides should only fill gaps instead.
+- **Sync behaviour:** 13 products, one request each, sequential. If some products fail, the others are stored, the failed products' existing rows are kept (not pruned) and the job is recorded as an error naming them. Releases that vanish upstream are removed. Row ids are stable so platform links survive.
+- **Judgement call on FR-04:** the "upgrade instead of remediating" banner is shown for every status except `not_affected`; a not-affected EOL platform gets a neutral "Security support ended …; this CVE does not affect it" line, because the upgrade advice is irrelevant to a CVE that does not touch it. The appliance note (FR-05) is family-based and shown for all six Linux families regardless of status, as specified.
+- **Platforms section only appears when `affected_platform` rows exist.** Those rows are created by the remediation connectors (TASK-010 to 013), so until then it is exercised with rows created through the real `ensure_platform` path.
+- **Verified:** 283 tests passing (+ 8 live contract tests); ruff, mypy strict, Bandit, pip-audit clean. Live run: the production app synced all 13 products (252 releases, job `ok`; e.g. Photon 3.0 correctly EOL since 2025-10-02, Alpine 3.20 EOL since 2026-04-01).
+- **UI testing (real browser, live data):** seven platforms on a real CVE page rendered correctly: three upgrade banners with the exact FR-04 text, security-end dates and vendor policy links (Debian 11, Photon 3.0, Windows Server 2012 R2); supported releases show "Security support until …" with a link; five appliance notes (Debian, Raspberry Pi OS, Photon x2, Alpine) and none for Windows; Raspberry Pi OS 12 resolved to Debian 12's lifecycle; console clean; no overflow. UI testing is what exposed the not-affected banner problem above.
 
 ---
 
@@ -696,6 +706,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Priority | Medium |
 
 **Description:** One coherent visual design for the whole site, done after the functional tasks are complete: design tokens (colour, type scale, spacing) in `app.css`, light and dark themes (`prefers-color-scheme`), consistent page layout, navigation, tables, severity/KEV indicators that do not rely on colour alone, refined error and empty states, and a polished dashboard. No functional behaviour changes.
+
+**Chosen direction (user, 2026-12-12):** a dark, bold-typography style: near-black background, very large bold sans-serif headings with one accent-coloured word, small uppercase monospace section labels, rounded cards with thin borders and soft coloured glows, a restrained accent palette (red, blue, purple, orange) mapped to categories (for example severity, KEV, EPSS, lifecycle), dark tables, chips for tags, generous spacing, "heading left, intro right" section layout. Reference mock: https://images-workbench.99static.com/wnoZ0PFOmuof7DhE-MjexJh6ofw=/99designs-contests-attachments/165/165857/attachment_165857825 . Take the style only: no third-party logo, name, copy or imagery. No external fonts or assets (CSP); system or self-hosted fonts only.
 
 **Motivation:** The user asked for function and data first, then a single end-to-end visual pass so the finished product looks designed rather than incrementally styled.
 

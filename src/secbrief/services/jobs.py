@@ -7,9 +7,11 @@ from datetime import UTC, datetime, timedelta
 from secbrief.connectors.epss import EpssBulkConnector
 from secbrief.connectors.errors import CveNotFound
 from secbrief.connectors.kev import KevConnector
+from secbrief.connectors.lifecycle import LifecycleConnector
 from secbrief.scheduler.runner import Job, Scheduler
 from secbrief.services.lookup import CanonicalUnavailable, LookupService
 from secbrief.storage.datasets import EPSS_JOB, KEV_JOB, Datasets
+from secbrief.storage.lifecycle import LIFECYCLE_JOB
 
 log = logging.getLogger("secbrief.jobs")
 PREFETCH_CAP = 50  # per KEV sync: bounds upstream use on a large catalogue change
@@ -41,6 +43,7 @@ def register_jobs(
     scheduler: Scheduler,
     kev: KevConnector,
     epss: EpssBulkConnector,
+    lifecycle: LifecycleConnector,
     datasets: Datasets,
     lookup: LookupService,
     window_days: int,
@@ -55,4 +58,5 @@ def register_jobs(
 
     scheduler.add(Job(KEV_JOB, timedelta(hours=6), kev_job, dataset="kev"))
     scheduler.add(Job(EPSS_JOB, timedelta(days=1), epss.sync, dataset="epss"))
+    scheduler.add(Job(LIFECYCLE_JOB, timedelta(days=1), lifecycle.sync, dataset="lifecycle"))
     scheduler.add(Job("epss_prune", timedelta(days=1), prune_job, dataset="epss"))
