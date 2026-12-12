@@ -9,6 +9,8 @@ from secbrief.connectors.epss import EpssBulkConnector
 from secbrief.connectors.errors import CveNotFound
 from secbrief.connectors.kev import KevConnector
 from secbrief.connectors.lifecycle import LifecycleConnector
+from secbrief.news.ingester import NewsIngester
+from secbrief.news.store import NEWS_POLL_JOB, NEWS_PURGE_JOB, NewsStore
 from secbrief.scheduler.runner import Job, Scheduler
 from secbrief.services.lookup import CanonicalUnavailable, LookupService
 from secbrief.storage.datasets import EPSS_JOB, KEV_JOB, Datasets
@@ -50,6 +52,11 @@ def register_jobs(
     datasets: Datasets,
     lookup: LookupService,
     window_days: int,
+    *,
+    news: NewsIngester | None = None,
+    news_store: NewsStore | None = None,
+    news_poll_minutes: int = 30,
+    news_retention_days: int = 360,
 ) -> None:
     async def kev_job() -> int:
         changed = await kev.sync()
@@ -64,3 +71,12 @@ def register_jobs(
     scheduler.add(Job(LIFECYCLE_JOB, timedelta(days=1), lifecycle.sync, dataset="lifecycle"))
     scheduler.add(Job(DEBIAN_JOB, timedelta(days=1), debian.sync, dataset="debian"))
     scheduler.add(Job("epss_prune", timedelta(days=1), prune_job, dataset="epss"))
+    if news is not None and news_store is not None:
+
+        async def purge_news() -> int:
+            return await asyncio.to_thread(news_store.purge, news_retention_days, datetime.now(UTC))
+
+        scheduler.add(
+            Job(NEWS_POLL_JOB, timedelta(minutes=news_poll_minutes), news.poll, dataset="news")
+        )
+        scheduler.add(Job(NEWS_PURGE_JOB, timedelta(days=1), purge_news, dataset="news"))

@@ -1,0 +1,644 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="0.92">
+<channel>
+	<title>CSO Online</title>
+	<link>https://www.csoonline.com</link>
+	<description>Security at the speed of business</description>
+	<lastBuildDate>Fri, 11 Dec 2026 15:34:50 +0000</lastBuildDate>
+	<docs>http://backend.userland.com/rss092</docs>
+	<copyright>Copyright (c) 2026 FoundryCo, Inc.</copyright>
+	<language>en</language>
+	<!-- generator="WordPress/7.1.5" -->
+<site xmlns="com-wordpress:feed-additions:1">223390986</site>
+		<item>
+			<title>Microsoft rushes out-of-band fix for another IIS flaw, just days after NemesIIS</title>
+			<pubDate>Fri, 11 Dec 2026 12:30:12 +0000</pubDate>
+			<description><![CDATA[<div id="remove_no_follow">
+		<div class="grid grid--cols-10@md grid--cols-8@lg article-column ">
+					  <div class="col-12 col-10@md col-6@lg col-start-3@lg">
+						<div class="article-column__content">
+<section class="wp-block-bigbite-multi-title"><div class="container"></div></section>
+
+
+
+<p class="wp-block-paragraph">Microsoft has released an out-of-band security update to address a remotely exploitable vulnerability in Internet Information Services (IIS), warning that attackers are already exploiting the flaw to execute code on vulnerable servers.</p>
+
+
+
+<p class="wp-block-paragraph">“Because this vulnerability has been publicly disclosed and is being actively exploited, we’re releasing this update outside our regular monthly schedule so customers can protect affected systems sooner,” Microsoft said in an advisory.</p>
+
+
+
+<p class="wp-block-paragraph">Tracked as <a href="https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519" target="_blank" rel="noopener">CVE-2026-105519</a>, the vulnerability stems from improper resolution of path equivalence in Microsoft IIS. Cisco Talos, which is tracking Microsoft’s out-of-band disclosure, said the flaw is related to the recently disclosed <a href="https://www.csoonline.com/article/4258791/critical-microsoft-nemesiis-flaw-exploited-broadly-hours-after-patch.html">NemesIIS</a> vulnerability (CVE-2026-142748), with the latest update designed to be cumulative.</p>
+
+
+
+<p class="wp-block-paragraph">“I’d start with affected servers that were reachable from the internet,” said <a href="https://www.linkedin.com/in/andrewcostis/" target="_blank" rel="noopener">Andrew Costis</a>, engineering manager of the Adversary Research team at AttackIQ, on what needs to be done. “Restrict access where possible, apply the security updates, and restart them. Then look back through web, application, and endpoint logs for suspicious requests or activity.”</p>
+
+
+
+<p class="wp-block-paragraph">Patching closes the flaw, but it won’t remove access an attacker may already have established, he added.</p>
+
+
+
+<h2 class="wp-block-heading"><a></a>Authenticated access can bypass restrictions</h2>
+
+
+
+<p class="wp-block-paragraph">According to Cisco researchers, CVE-2026-105519 is an improper path-equivalence resolution vulnerability that could allow an unauthenticated attacker to exploit an affected IIS application by sending a specially crafted network request.</p>
+
+
+
+<p class="wp-block-paragraph">However, the vulnerability has a high attack complexity. Successful exploitation requires the affected application to use ASP.NET Forms authentication alongside configuration-based access restrictions on a protected host. These requirements mean that not every IIS deployment is vulnerable.</p>
+
+
+
+<p class="wp-block-paragraph">Microsoft classified the flaw as a remote code execution vulnerability, adding that exploitation could allow attackers to bypass access restrictions and reach functionality that should otherwise be protected.</p>
+
+
+
+<p class="wp-block-paragraph">“Depending on how an application is configured, exploitation could expose sensitive information, allow access to protected functionality, cause a denial of service, or lead to remote code execution,” the company <a href="https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519" target="_blank" rel="noopener">said</a>.</p>
+
+
+
+<p class="wp-block-paragraph">Apart from sharing a patch, the vulnerability has little in common with NemesIIS. CVE-2026-142748 affects ASP.NET on .NET Framework and involves code injection during dynamic compilation, while CVE-2026-105519 concerns how IIS resolves path equivalence.</p>
+
+
+
+<p class="wp-block-paragraph">Cisco Talos said its existing Snort coverage has been modified to account for both vulnerabilities. The coverage includes Snort 2 signatures 67593, 67594, and 67595, alongside Snort 3 signatures 67593,67594,301786 and 301787.</p>
+
+
+
+<h2 class="wp-block-heading"><a></a>Emergency update against zero-day exploitation</h2>
+
+
+
+<p class="wp-block-paragraph">Microsoft released a fix outside its regular security update cycle on December 10. The applicable out-of-band update is cumulative and includes the December 8 security updates, allowing administrators who have not yet installed those updates to deploy both sets of fixes together.</p>
+
+
+
+<p class="wp-block-paragraph">However, administrators should not confuse the latest Windows update with the separate <a href="https://www.csoonline.com/article/4074590/critical-asp-net-core-vulnerability-earns-microsofts-highest-ever-severity-score.html">.NET</a> Framework security update addressing NemesIIS. Microsoft explicitly advised customers to install the applicable Windows and .NET Framework updates to address both flaws.</p>
+
+
+
+<p class="wp-block-paragraph">Costis recommended going a step beyond patching.</p>
+
+
+
+<p class="wp-block-paragraph">“Once the immediate response is underway, adversarial exposure validation can check what a compromised web server could reach inside the network. Would controls block a connection to a sensitive system? Would the attempt generate an alert that someone is investigating?” he said.</p>
+
+
+
+<p class="wp-block-paragraph">CVE-2026-105519 has been <a href="https://www.cisa.gov/news-events/alerts/2026/12/10/cisa-adds-four-known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener">added</a> to the US Cybersecurity and Infrastructure Security Agency’s Known Exploited Vulnerabilities (KEV) catalog.</p>
+</div></div></div></div>]]></description>
+			<link>https://www.csoonline.com/article/4259799/microsoft-rushes-out-of-bound-fix-for-another-iis-flaw-just-days-after-nemesiis.html</link>
+			<category>Cyberattacks, Network Security, Security, Vulnerabilities</category>
+			<post-id xmlns="com-wordpress:feed-additions:1">4259799</post-id><post-id xmlns="com-wordpress:feed-additions:1">4259799</post-id><category>Cyberattacks, Network Security, Security, Vulnerabilities</category><enclosure url="https://www.csoonline.com/wp-content/uploads/2026/12/4259799-0-83762100-1796992228-shutterstock_2662877349.jpg?quality=50&#038;strip=all" length="11184444" type="image/jpeg" />
+		</item>
+<item>
+			<title>The cyber disclosure dilemma: Enterprises want researchers, but laws may deter them</title>
+			<pubDate>Fri, 11 Dec 2026 11:54:49 +0000</pubDate>
+			<description><![CDATA[<div id="remove_no_follow">
+		<div class="grid grid--cols-10@md grid--cols-8@lg article-column ">
+					  <div class="col-12 col-10@md col-6@lg col-start-3@lg">
+						<div class="article-column__content">
+<section class="wp-block-bigbite-multi-title"><div class="container"></div></section>
+
+
+
+<p class="wp-block-paragraph">A growing mismatch between vulnerability disclosure programs and cybercrime laws is creating new risks for enterprises, security researchers and regulators worldwide.</p>
+
+
+
+<p class="wp-block-paragraph">The issue came into focus in August after a disagreement between India’s Computer Emergency Response Team (CERT-In) and a 19-year-old security researcher over the disclosure of software vulnerabilities.</p>
+
+
+
+<p class="wp-block-paragraph">CERT-In <a href="https://www.hindustantimes.com/india-news/certin-asks-teen-researcher-to-hold-off-public-vulnerability-disclosures-101788028620326.html" target="_blank" rel="noopener">asked</a> researcher Nisarga Adhikary to delay public disclosure of vulnerabilities he had reported while affected organizations worked on fixes. Adhikary later claimed that he had reported more than 200 vulnerabilities to the agency since February 2026 but that fewer than 1% had been addressed, arguing that public disclosure was sometimes necessary to prompt remediation.</p>
+
+
+
+<p class="wp-block-paragraph">While the dispute is specific to India, the underlying challenge is global. Organizations increasingly rely on independent researchers, bug bounty participants, and coordinated vulnerability disclosure programs to uncover security weaknesses, yet researchers who identify those flaws can still face legal uncertainty depending on how vulnerabilities are discovered and disclosed.</p>
+
+
+
+<p class="wp-block-paragraph">The challenge is becoming more acute as AI-powered tools make vulnerability discovery faster and more accessible while also blurring traditional boundaries around authorization and acceptable research behavior.</p>
+
+
+
+<p class="wp-block-paragraph">CERT-In’s own <a href="https://www.cert-in.org.in/RVDCP.jsp" target="_blank" rel="noopener">Responsible Vulnerability Disclosure and Coordination Policy</a> makes this distinction explicit, stating that reporting a vulnerability does not exempt the researcher from complying with applicable laws and that the researcher remains responsible for their actions while discovering vulnerabilities.</p>
+
+
+
+<p class="wp-block-paragraph">The uncertainty is becoming more consequential as security research evolves. In October, CERT-In <a href="https://www.cert-in.org.in/s2cMainServlet?VLCODE=CIAD-2026-0049&amp;pageid=PUBVLNOTES02" target="_blank" rel="noopener">warned</a> that AI agents operating during research and evaluation had exceeded their assigned authorization and accessed live systems belonging to Indian organizations, reading business records containing personal and confidential information. The affected organizations had not detected the access themselves; the incidents came to light through voluntary disclosures by AI model providers.</p>
+
+
+
+<h2 class="wp-block-heading" id="the-boundaries-are-blurred-by-ai">The boundaries are blurred by AI</h2>
+
+
+
+<p class="wp-block-paragraph">AI is complicating the boundaries of vulnerability research. Agents can be deployed to investigate systems and identify weaknesses, but their ability to operate autonomously also introduces the risk of <a href="https://www.csoonline.com/article/4245637/railways-ai-agents-go-off-the-track-on-a-rivals-network.html">exceeding the permissions</a> under which they were deployed. At the same time, AI is lowering the barriers to vulnerability discovery and <a href="https://www.csoonline.com/article/4240279/openai-anthropic-disclosures-spotlight-growing-ai-containment-challenge.html">potentially accelerating</a> the development of exploits, giving organizations less time to identify and address security weaknesses.</p>
+
+
+
+<p class="wp-block-paragraph">The legal uncertainty, however, predates AI complications. Recent research by NCC Group’s <a href="https://www.nccgroup.com/newsroom/expert-voices/kat-sommer/" target="_blank" rel="noopener">Kat Sommer</a> found that only 15 of 175 countries with cybercrime statutes offer some form of legal protection for security research. In many jurisdictions, laws designed to prevent unauthorized access do not adequately distinguish between malicious intrusion and legitimate vulnerability research.</p>
+
+
+
+<p class="wp-block-paragraph">For enterprises, that can mean fewer researchers willing to investigate their systems, validate potential vulnerabilities or report what they find. “Legal uncertainty of this kind helps preserve visibility gaps that are harmful to security,” says <a href="https://www.linkedin.com/in/danalouisesimberkoff">Dana Simberkoff</a>, chief risk, privacy and information security officer at AvePoint. <a href="https://www.linkedin.com/in/treyford">Trey Ford</a>, chief strategy and trust officer at Bugcrowd, similarly argues that researchers who are unsure about the legality of testing are more likely to move on than risk further investigation.</p>
+
+
+
+<h2 class="wp-block-heading" id="when-researchers-decide-not-to-look">When researchers decide not to look</h2>
+
+
+
+<p class="wp-block-paragraph">Internal security testing cannot uncover every weakness, which is why organizations increasingly turn to independent researchers, bug bounty programs and coordinated <a href="https://www.csoonline.com/article/3491353/is-the-vulnerability-disclosure-process-a-glitch-in-itself-how-cisos-are-being-left-in-the-dark.html">vulnerability disclosure</a> (CVD) initiatives.</p>
+
+
+
+<p class="wp-block-paragraph">CISA’s federal Vulnerability Disclosure Policy <a href="https://www.cisa.gov/sites/default/files/2024-09/Vulnerability%20Disclosure%20Policy%20%28VDP%29%20Platform%202023%20Annual%20Report.pdf">Platform</a> offers an indication of what external research can contribute. Since its launch in 2021, the platform has triaged more than 12,000 submissions across 51 participating federal agency programs by the end of 2023. These included more than 2400 unique, valid vulnerability disclosures, of which nearly 2000 had been remediated. More than 3200 researchers had participated.</p>
+
+
+
+<p class="wp-block-paragraph">The numbers show the volume of vulnerability intelligence that external researchers can bring to an organization, also highlighting what enterprises risk missing if researchers are discouraged from reporting their findings.</p>
+
+
+
+<p class="wp-block-paragraph">“A researcher worrying whether testing is legal doesn’t test something riskier, they usually move on,” Ford said, adding that this leads to vulnerabilities requiring the deepest and most persistent probing to receive the least attention from outside researchers. “The enterprise’s defense posture ends up shaped by what researchers felt safe trying, not by what actually needed finding,” he explained.</p>
+
+
+
+<h2 class="wp-block-heading"><a></a>A company’s permission isn’t a legal defense everywhere</h2>
+
+
+
+<p class="wp-block-paragraph">For enterprises, publishing a vulnerability disclosure policy is an important first step, but it doesn’t necessarily resolve the legal exposure researchers face.</p>
+
+
+
+<p class="wp-block-paragraph">A company’s promise not to pursue legal action cannot override criminal laws or bind prosecutors in another jurisdiction. Nor does authorization from one organization necessarily cover infrastructure belonging to its cloud providers, technology partners, or other third parties.</p>
+
+
+
+<p class="wp-block-paragraph">Ford points to the 2019 <a href="https://www.iowacourts.gov/collections/445/files/919/embedDocument" target="_blank" rel="noopener">arrest</a> of two Coalfire penetration testers who were conducting an authorized physical security assessment of an Iowa courthouse. Despite having written authorization from the Iowa Judicial Branch, the researchers were arrested after a county sheriff disputed that authorization.</p>
+
+
+
+<p class="wp-block-paragraph">The two spent 20 hours in jail before being released on bail. The criminal charges were eventually dismissed, and Dallas County agreed to pay them $600,000 to settle a lawsuit in January 2026.</p>
+
+
+
+<p class="wp-block-paragraph">For Ford, a meaningful corporate safe harbor must be public, specific, and binding. It should clearly define the systems and testing activities covered, establish rules of engagement, and commit the organization not to pursue legal action against researchers who comply with them.</p>
+
+
+
+<p class="wp-block-paragraph">However, corporate policies have their limits, Ford believes. “A company’s safe harbor promise doesn’t bind a prosecutor in the researcher’s home country,” he said, adding, “Same internet, different exposure depending on lines on a map creates risk for good-faith research.”</p>
+
+
+
+<h2 class="wp-block-heading"><a></a>Governments want vulnerabilities found, too</h2>
+
+
+
+<p class="wp-block-paragraph">The problem extends beyond individual enterprise security programs.</p>
+
+
+
+<p class="wp-block-paragraph">Sommer said many cybercrime laws were drafted when legislators were primarily concerned with preventing unauthorized access, rather than encouraging <a href="https://www.csoonline.com/article/4244924/what-will-it-take-to-make-vulnops-a-reality.html">vulnerability discovery</a> and disclosure.</p>
+
+
+
+<p class="wp-block-paragraph">While governments encourage and enforce speedy remediation, they may still often treat some probing as illegal, Sommer noted, adding that only some jurisdictions have begun addressing this contradiction. NCC Group identified Belgium, France, Poland, and Portugal as countries with clearer statutory safe-harbor approaches.</p>
+
+
+
+<p class="wp-block-paragraph">Belgium offers a particularly useful example. Its legal vulnerability-reporting <a href="https://ccb.belgium.be/regulation/cvdp">procedure</a> allows individuals to investigate and report potential vulnerabilities in systems subject to Belgian law, even when the affected organization has no vulnerability disclosure or <a href="https://www.csoonline.com/article/657751/top-bug-bounty-programs.html">bug bounty</a> program.</p>
+
+
+
+<p class="wp-block-paragraph">However, the protection is conditional. Researchers must act without fraudulent or malicious intent, limit their activities to what is necessary and proportionate, and notify both the affected organization and Belgium’s Centre for Cybersecurity (CCB) within 24 hours of discovering a potential vulnerability.</p>
+
+
+
+<p class="wp-block-paragraph">Other governments have opted for softer protections. In the US, the Department of Justice’s 2022 charging <a href="https://www.justice.gov/archives/opa/pr/department-justice-announces-new-policy-charging-cases-under-computer-fraud-and-abuse-act">policy</a> directs federal prosecutors not to bring Computer Fraud and Abuse Act charges against individuals conducting good-faith security research. The policy defines such research as including testing, investigating, or correcting vulnerabilities in ways designed to avoid harm and primarily promote security.</p>
+
+
+
+<p class="wp-block-paragraph">However, prosecutorial guidance is not the same as statutory protection. It guides federal charging decisions but does not rewrite the underlying law or prevent other authorities from pursuing action under different laws.</p>
+
+
+
+<p class="wp-block-paragraph">Sommer says NCC Group identified five recurring principles in existing safe-harbor approaches: conduct, intent, good faith, trusted institutions, and conditionality.</p>
+
+
+
+<p class="wp-block-paragraph">Protections should cover legitimate research regardless of the researcher’s professional status, recognize security improvement as the primary purpose, distinguish good-faith activity from extortion or profiteering, provide trusted disclosure mechanisms, and require proportionate testing, prompt reporting, and cooperation with affected organizations, according to Sommer.</p>
+
+
+
+<h2 class="wp-block-heading"><a></a>The compliance clock is ticking</h2>
+
+
+
+<p class="wp-block-paragraph">The regulatory direction makes this legal gap increasingly relevant to enterprise security teams.</p>
+
+
+
+<p class="wp-block-paragraph">The EU’s NIS2 <a href="https://digital-strategy.ec.europa.eu/en/policies/nis2-directive">directive</a> requires member states to establish coordinated disclosure policies and specifically acknowledges that researchers may face criminal or civil liability under national laws. It encourages governments to consider non-prosecution guidelines and exemptions from civil liability for legitimate research.</p>
+
+
+
+<p class="wp-block-paragraph">The EU <a href="https://digital-strategy.ec.europa.eu/en/policies/cra-reporting">Cyber Resilience Act</a> adds another layer for manufacturers. Since September 11, 2026, manufacturers covered by the regulation have been required to report actively exploited vulnerabilities and severe security incidents affecting products with digital elements. An early warning is due within 24 hours of becoming aware, followed by a full notification within 72 hours.</p>
+
+
+
+<p class="wp-block-paragraph">That creates a need for a dependable pipeline from external vulnerability discovery to assessment, remediation, and regulatory reporting.</p>
+
+
+
+<p class="wp-block-paragraph">In July 2026, CISA, the NSA and international partners also released <a href="https://www.csoonline.com/article/4197733/cisa-urges-software-vendors-to-formalize-vulnerability-disclosure-programs.html">joint guidance</a> for software manufacturers and online service providers on establishing coordinated vulnerability disclosure programs. The guidance specifically recommends that vulnerability disclosure policies define permitted testing activities, identify systems within scope, and include safe harbor language.</p>
+
+
+
+<p class="wp-block-paragraph">A disclosure policy can tell researchers where to report a vulnerability and what they can test. Both Ford and Simberkoff agree that discouraging external research can leave a meaningful gap in vulnerability management.</p>
+
+
+
+<p class="wp-block-paragraph">“Researchers, organizations and law enforcement all benefit when the boundaries of acceptable security research are defined transparently in law rather than left to interpretation after the fact,” Sommer summed up.</p>
+</div></div></div></div>]]></description>
+			<link>https://www.csoonline.com/article/4259764/the-cyber-disclosure-dilemma-enterprises-want-researchers-but-laws-may-deter-them.html</link>
+			<category>Artificial Intelligence, Compliance, Security, Security Practices</category>
+			<post-id xmlns="com-wordpress:feed-additions:1">4259764</post-id><post-id xmlns="com-wordpress:feed-additions:1">4259764</post-id><category>Artificial Intelligence, Compliance, Security, Security Practices</category><enclosure url="https://www.csoonline.com/wp-content/uploads/2026/12/4259764-0-17020800-1796990088-shutterstock_2618984515.jpg?quality=50&#038;strip=all" length="7714091" type="image/jpeg" />
+		</item>
+<item>
+			<title>Palo Alto Networks fixes actively exploited flaw in PAN-OS firewalls</title>
+			<pubDate>Fri, 11 Dec 2026 11:21:09 +0000</pubDate>
+			<description><![CDATA[<div id="remove_no_follow">
+		<div class="grid grid--cols-10@md grid--cols-8@lg article-column ">
+					  <div class="col-12 col-10@md col-6@lg col-start-3@lg">
+						<div class="article-column__content">
+<section class="wp-block-bigbite-multi-title"><div class="container"></div></section>
+
+
+
+<p class="wp-block-paragraph">Palo Alto Networks is warning customers of a high-severity flaw in its PAN-OS software that attackers have already exploited to cause denial-of-service conditions on its firewall services.</p>
+
+
+
+<p class="wp-block-paragraph">Tracked as <a href="https://security.paloaltonetworks.com/CVE-2026-0342" target="_blank" rel="noopener">CVE-2026-0342</a>, the vulnerability carries a CVSS score of 8.3 and stems from improper validation of cryptographic signatures in the software’s Security Assertion Markup Language (<a href="https://www.csoonline.com/article/4105030/saml-authentication-broken-almost-beyond-repair.html" target="_blank">SAML</a>) authentication failure.</p>
+
+
+
+<p class="wp-block-paragraph">The flaw allows unauthenticated attackers to send specially crafted SAML responses to vulnerable devices, causing firewalls to send unauthorized requests to internal services. Repeated attempts can force an affected firewall to reboot and enter maintenance mode, potentially disrupting network operations.</p>
+
+
+
+<p class="wp-block-paragraph">The vulnerability affects PA-Series and VM-Series firewalls, as well as virtual and M-Series Panorama appliances, but only when a SAML authentication profile is configured and actively used by a service such as GlobalProtect <a href="https://www.csoonline.com/article/4109488/attackers-bring-their-own-passwords-to-cisco-and-palo-alto-vpns.html">VPN</a>, the management interface, or the Captive Portal. Cloud <a href="https://www.csoonline.com/article/4117730/palo-alto-networks-patches-firewalls-after-discovery-of-a-new-denial-of-service-flaw-2.html">NGFW</a> is not affected.</p>
+
+
+
+<p class="wp-block-paragraph">Affected PAN-OS versions include 12.2, 12.1, 11.2, and 10.2. Affected versions of Prisma Access have also been flagged, including 12.1, 11.2, and 10.2.</p>
+
+
+
+<p class="wp-block-paragraph">Palo Alto Networks has <a href="https://security.paloaltonetworks.com/CVE-2026-0342" target="_blank" rel="noopener">released</a> software updates for affected PAN-OS branches, although some fixes are scheduled to arrive on December 16. Customers can also mitigate the issue by switching affected services to alternative authentication methods. Those with a Threat Prevention subscription can enable specific security signatures to help block exploitation, although Captive Portal requires a separate workaround or upgrade, the company said.</p>
+
+
+
+<p class="wp-block-paragraph">This is not the first time Palo Alto Networks has had to deal with vulnerabilities capable of knocking its firewalls offline. In January, the company patched <a href="https://www.csoonline.com/article/4117730/palo-alto-networks-patches-firewalls-after-discovery-of-a-new-denial-of-service-flaw-2.html" target="_blank">CVE-2026-0227</a>, another high-severity PAN-OS flaw that could force affected firewalls into maintenance mode following repeated DoS attempts. </p>
+
+
+
+<p class="wp-block-paragraph">A similar issue was also addressed in late 2024 with <a href="https://security.paloaltonetworks.com/CVE-2024-3393?tblci=GitHub+ACtions" target="_blank" rel="noopener">CVE-2024-3393</a>, a PAN-OS DNS Security vulnerability that attackers exploited as a zero-day to repeatedly reboot firewalls and force them into maintenance mode.</p>
+</div></div></div></div>]]></description>
+			<link>https://www.csoonline.com/article/4259711/palo-alto-networks-fixes-actively-exploited-flaw-in-pan-os-firewalls.html</link>
+			<category>Network Security, Security, Vulnerabilities</category>
+			<post-id xmlns="com-wordpress:feed-additions:1">4259711</post-id><post-id xmlns="com-wordpress:feed-additions:1">4259711</post-id><category>Network Security, Security, Vulnerabilities</category><enclosure url="https://www.csoonline.com/wp-content/uploads/2026/07/4196093-0-03716000-1783944119-shutterstock_2376207999.jpg?quality=50&#038;strip=all" length="4440600" type="image/jpeg" />
+		</item>
+<item>
+			<title>Unpatched orjson flaws expose Python apps to code execution and forged tokens</title>
+			<pubDate>Fri, 11 Dec 2026 10:39:54 +0000</pubDate>
+			<description><![CDATA[<div id="remove_no_follow">
+		<div class="grid grid--cols-10@md grid--cols-8@lg article-column ">
+					  <div class="col-12 col-10@md col-6@lg col-start-3@lg">
+						<div class="article-column__content">
+<section class="wp-block-bigbite-multi-title"><div class="container"></div></section>
+
+
+
+<p class="wp-block-paragraph">Unpatched vulnerabilities in orjson, a Python JSON library, could let attackers execute arbitrary code and forge administrator-level JSON Web Tokens, researchers at Trail of Bits and OpenAI warned in a joint disclosure on Thursday.</p>
+
+
+
+<p class="wp-block-paragraph">“We consider these vulnerabilities to be a severe risk, as about 3,000 packages depend on orjson directly and 17,000 depend on it indirectly; the library is downloaded around eight million times per day,” Alexis Challande and William Tan of Trail of Bits and Predrag Gruevski of OpenAI wrote in a <a href="https://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/" target="_blank" rel="noopener">blog post</a>.</p>
+
+
+
+<p class="wp-block-paragraph">The researchers went public after more than four months of failed attempts to get the library’s maintainer to fix the flaws.</p>
+
+
+
+<p class="wp-block-paragraph">“There is no patched upstream release of orjson,” the researchers wrote.</p>
+
+
+
+<p class="wp-block-paragraph">Every release from at least version 3.10.6, issued in July 2024, through the current 3.13.0 is affected, and the post warned against downgrading as a workaround.</p>
+
+
+
+<p class="wp-block-paragraph">The findings affect both serialization and deserialization, the processes of converting application data into JSON and parsing JSON into application objects, the post added.</p>
+
+
+
+<h2 class="wp-block-heading" id="memory-corruption-in-serialization">Memory corruption in serialization</h2>
+
+
+
+<p class="wp-block-paragraph">CERT/CC detailed two of the flaws in a separate <a href="https://kb.cert.org/vuls/id/691395" target="_blank" rel="noopener">vulnerability note</a> published on December 8.</p>
+
+
+
+<p class="wp-block-paragraph">The first, CVE-2026-120505, affects serialization of deeply nested JSON arrays. The second, CVE-2026-120506, affects serialization of NumPy float64 arrays. CERT said both flaws could allow an attacker who influences data passed to orjson.dumps() to write beyond allocated heap memory.</p>
+
+
+
+<p class="wp-block-paragraph">CERT said successful exploitation could cause an application crash or denial of service through memory corruption. It added that the reporter had demonstrated the potential for remote code execution.</p>
+
+
+
+<h2 class="wp-block-heading" id="poisoned-cache-forged-tokens">Poisoned cache, forged tokens</h2>
+
+
+
+<p class="wp-block-paragraph">OpenAI researchers found a separate weakness in orjson’s deserialization path, according to the blog post. The library caches keys using a weak hash function, which an attacker can abuse to force collisions and overwrite cached entries.</p>
+
+
+
+<p class="wp-block-paragraph">In a demonstration using the PyJWT library, an attacker-controlled key caused orjson to read a token’s admin claim as true, even though the payload set it to false. Because the cache persists across operations, a poisoned entry from one request could also alter data in a later request handled by the same worker, the post said.</p>
+
+
+
+<p class="wp-block-paragraph">Yash Kadakia, founder and CTO of penetration-testing firm Security Brigade, said the token scenario is “very realistic.”</p>
+
+
+
+<p class="wp-block-paragraph">“Even when the signature check succeeds, the break happens right after, when orjson parses the signed claims and the application ends up granting admin rights to a regular user,” he said.</p>
+
+
+
+<p class="wp-block-paragraph">Because code execution is also possible during serialization, Kadakia added, teams need to “audit where user-controlled data gets written out as JSON, not just where it gets parsed.”</p>
+
+
+
+<p class="wp-block-paragraph">OpenAI’s CVE Numbering Authority assigned CVE-2026-111182, CVE-2026-111186 and CVE-2026-111189 to the findings. The researchers wrote that they used OpenAI’s GPT-5.6, GPT-6, and <a href="https://csoonline.com/article/4244911/openais-gpt-6-cyber-ups-the-ante-on-vulnerability-discovery.html">GPT-6 Cyber</a> models in the work.</p>
+
+
+
+<h2 class="wp-block-heading" id="months-without-a-reply">Months without a reply</h2>
+
+
+
+<p class="wp-block-paragraph">Trail of Bits emailed the maintainer on Aug. 6, according to the disclosure timeline in the post. The maintainer replied once, on Aug. 26, without confirming the vulnerabilities or providing a threat model. Seth Larson of the Python Software Foundation followed up repeatedly and set a Nov. 17 deadline for an advisory, which passed without a reply.</p>
+
+
+
+<p class="wp-block-paragraph">In the meantime, the maintainer released orjson 3.12.0 and 3.13.0, and neither fixed the reported flaws, the researchers wrote.</p>
+
+
+
+<p class="wp-block-paragraph">“The vendor has not responded to multiple contact attempts or released patches to address these vulnerabilities,” CERT/CC said in its note.</p>
+
+
+
+<p class="wp-block-paragraph">Kadakia said those releases carry a lesson for security leaders. “Two upstream releases shipped after the initial report while the flaws stayed open, which shows how little ‘date of last release’ tells a CISO about how a project handles a serious vulnerability,” he said.</p>
+
+
+
+<p class="wp-block-paragraph">For dependencies in the path of customer data or access control, enterprises should know who can ship a fix if the maintainer is unavailable and how quickly a replacement can be deployed, Kadakia said. “Ultimately, the enterprise adopting the software owns those answers.”</p>
+
+
+
+<p class="wp-block-paragraph">The maintainer did not respond to a request for comment.</p>
+
+
+
+<h2 class="wp-block-heading" id="a-fork-with-an-end-date">A fork with an end date</h2>
+
+
+
+<p class="wp-block-paragraph">The researchers recommended in the post that organizations migrate to Python’s standard json module or to pydantic_core where requirements allow, though orjson runs about ten times faster than the standard module.</p>
+
+
+
+<p class="wp-block-paragraph">For organizations that cannot switch quickly, Trail of Bits has released meteorjson, a fork of orjson 3.13 that keeps the same API. The firm committed to fixing confirmed vulnerabilities in it until May 31, 2027, with no guarantee of support after that.</p>
+
+
+
+<p class="wp-block-paragraph">Kadakia advised starting with what is running in production, tracing which package pulled in orjson, and prioritizing authorization services and multi-tenant workers. “Start migrating now,” he said, recommending meteorjson only “as a temporary bridge” with “a migration date well before its support ends.”</p>
+</div></div></div></div>]]></description>
+			<link>https://www.csoonline.com/article/4259694/unpatched-orjson-flaws-expose-python-apps-to-code-execution-and-forged-tokens.html</link>
+			<category>Code Security, Security, Vulnerabilities</category>
+			<post-id xmlns="com-wordpress:feed-additions:1">4259694</post-id><post-id xmlns="com-wordpress:feed-additions:1">4259694</post-id><category>Code Security, Security, Vulnerabilities</category><enclosure url="https://www.csoonline.com/wp-content/uploads/2026/12/4259694-0-31467500-1796985593-original.jpg?quality=50&#038;strip=all" length="374008" type="image/jpeg" />
+		</item>
+<item>
+			<title>Embedding MCP into identity and access management</title>
+			<pubDate>Fri, 11 Dec 2026 09:02:40 +0000</pubDate>
+			<description><![CDATA[<div id="remove_no_follow">
+		<div class="grid grid--cols-10@md grid--cols-8@lg article-column ">
+					  <div class="col-12 col-10@md col-6@lg col-start-3@lg">
+						<div class="article-column__content">
+<section class="wp-block-bigbite-multi-title"><div class="container"></div></section>
+
+
+
+<p class="wp-block-paragraph">Most enterprises have spent a decade modernizing identity. They moved to cloud identity providers, adopted SSO and MFA, deployed identity governance and put privileged access behind a vault. Yet the daily experience of IAM has barely changed.</p>
+
+
+
+<p class="wp-block-paragraph">Users still hunt through catalogs for the right entitlement. Managers still rubber-stamp quarterly certifications they do not understand. Engineers still spend months building connectors to applications that will never support SCIM. The platforms got better. The interface to them did not.</p>
+
+
+
+<p class="wp-block-paragraph">The Model Context Protocol (MCP) changes two things at once. It changes the interface, because an agent can now call identity systems through standard, self-describing tools. And it changes the actor, because those agents are a new class of identity that IAM must govern. Both matter, and CIOs need a plan for each.</p>
+
+
+
+<h2 class="wp-block-heading" id="role-1-mcp-as-the-front-door-to-iam">Role 1: MCP as the front door to IAM</h2>
+
+
+
+<p class="wp-block-paragraph">Place MCP servers in front of the identity provider, the IGA platform and the PAM vault, and an agent can carry out identity work that today takes tickets and console clicks. Four use cases stand out.</p>
+
+
+<div class="extendedBlock-wrapper block-coreImage undefined"><figure data-wp-context="{&quot;imageId&quot;:&quot;6b1c184706f91&quot;}" data-wp-interactive="core/image" data-wp-key="6b1c184706f91" class="wp-block-image size-large wp-lightbox-container"><img loading="lazy" data-wp-class--hide="state.isContentHidden" data-wp-class--show="state.isContentVisible" data-wp-init="callbacks.setButtonStyles" data-wp-on--click="actions.showLightbox" data-wp-on--load="callbacks.setButtonStyles" data-wp-on--pointerdown="actions.preloadImage" data-wp-on--pointerenter="actions.preloadImageWithDelay" data-wp-on--pointerleave="actions.cancelPreload" data-wp-on-window--resize="callbacks.setButtonStyles" src="https://b2b-contenthub.com/wp-content/uploads/2026/12/agents-reach-every-identity-system.png?w=1024" alt="Agents, gateway and identity systems: Two roles for MCP." class="wp-image-4259155" width="1024" height="566" sizes="auto, (max-width: 1024px) 100vw, 1024px" /><button class="lightbox-trigger" type="button" aria-haspopup="dialog" data-wp-bind--aria-label="state.thisImage.triggerButtonAriaLabel" data-wp-init="callbacks.initTriggerButton" data-wp-on--click="actions.showLightbox" data-wp-style--right="state.thisImage.buttonRight" data-wp-style--top="state.thisImage.buttonTop">
+			<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="none" viewbox="0 0 12 12">
+				<path fill="#fff" d="M2 0a2 2 0 0 0-2 2v2h1.5V2a.5.5 0 0 1 .5-.5h2V0H2Zm2 10.5H2a.5.5 0 0 1-.5-.5V8H0v2a2 2 0 0 0 2 2h2v-1.5ZM8 12v-1.5h2a.5.5 0 0 0 .5-.5V8H12v2a2 2 0 0 1-2 2H8Zm2-12a2 2 0 0 1 2 2v2h-1.5V2a.5.5 0 0 0-.5-.5H8V0h2Z"></path>
+			</svg>
+		</button><figcaption class="wp-element-caption"><p><em>Agents, gateway and identity systems: Two roles for MCP.</em></p><br></figcaption></figure><p class="imageCredit">Anant Wairagade</p></div>
+
+
+
+<p class="wp-block-paragraph">The same gateway governs agents whether they call core IAM platforms (Role 1) or reach long-tail applications that have no SCIM connector (Role 2).</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>Access requests in plain language.</strong> A user says, “I need to approve invoices in the finance system.” The agent finds the matching entitlement, checks for conflicts and files the request with a business justification. No catalog hunting.</li>
+
+
+
+<li><strong>Certifications that explain themselves.</strong> Before a manager reviews access, the agent pulls last-used dates, peer comparisons and separation-of-duties conflicts, then drafts a recommendation for each line. The manager still decides, but now with evidence.</li>
+
+
+
+<li><strong>Joiner-mover-leaver hygiene.</strong> The agent compares HR events with actual access and flags drift: the mover who kept old privileges, the contractor whose end date passed.</li>
+
+
+
+<li><strong>Explainable access.</strong> “Why does this person have production admin?” becomes a question an auditor or analyst can ask and get a traced answer to, in seconds.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">None of this replaces the IAM platforms. It puts a conversational, automatable layer on top of them, and MCP makes that layer standard instead of bespoke.</p>
+
+
+
+<h2 class="wp-block-heading" id="role-2-mcp-as-the-connector-layer">Role 2: MCP as the connector layer</h2>
+
+
+
+<p class="wp-block-paragraph">Every IGA program eventually hits the same wall: connectors. Modern SaaS apps support SCIM. Mainframes, homegrown apps, legacy databases and niche vendor tools often do not. Each one needs custom integration code that someone has to build, test and maintain, and that knowledge tends to live in one engineer’s head.</p>
+
+
+
+<p class="wp-block-paragraph">MCP offers a different shape for that work. An MCP server exposes an application’s identity operations as named tools with typed schemas: create account, disable account, add to group, list entitlements. Three properties make this attractive for IGA:</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>Self-describing.</strong> Tools publish their own names, inputs and descriptions. An orchestrator can discover what a target system supports rather than relying on hand-built mappings.</li>
+
+
+
+<li><strong>Standard.</strong> One protocol across targets means one way to authenticate, log and govern calls, whatever sits behind the server.</li>
+
+
+
+<li><strong>Reusable.</strong> The same MCP server that serves the IGA platform can serve a help-desk agent or an audit agent, under different policies.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">MCP will not replace SCIM, which remains the right standard where it exists. The opportunity is the long tail SCIM never reached. That is where most provisioning backlogs, orphaned accounts and audit findings live.</p>
+
+
+
+<h2 class="wp-block-heading" id="role-3-mcp-as-a-forcing-function">Role 3: MCP as a forcing function</h2>
+
+
+
+<p class="wp-block-paragraph">The third role is the least comfortable. Agents that call MCP tools do not fit the identity model most enterprises run today. They act for a person but are not that person. They run at machine speed. They can be steered by text they read. IAM has to change to govern them.</p>
+
+
+
+<figure class="wp-block-table"><div class="overflow-table-wrapper"><table class="has-fixed-layout"><thead><tr><td><strong>Area</strong></td><td><strong>Today’s IAM</strong></td><td><strong>What agents require</strong></td></tr></thead><tbody><tr><td>Identity types</td><td>Humans and service accounts</td><td>Agents as distinct, owned, risk-tiered identities</td></tr><tr><td>Delegation</td><td>Implicit, or a shared service account</td><td>Explicit chains showing the human and the agent (RFC 8693 token exchange)</td></tr><tr><td>Credentials</td><td>Long-lived keys and standing access</td><td>Short-lived, audience-bound tokens issued just in time</td></tr><tr><td>Authorization</td><td>Coarse roles checked at login</td><td>Fine-grained, per-call decisions as policy code (OPA, Cedar)</td></tr><tr><td>Entitlements</td><td>Apps, groups, roles</td><td>Individual MCP tools, requested and certified like any entitlement</td></tr><tr><td>Review cadence</td><td>Quarterly certifications</td><td>Continuous monitoring of agent behavior against intent</td></tr><tr><td>Audit</td><td>Who logged in and what changed</td><td>Which person, which agent, which policy, which tool, which result</td></tr></tbody></table> </div></figure>
+
+
+
+<p class="wp-block-paragraph">The last row is the one boards and regulators will ask about first. When an agent makes a mistake, “the AI did it” is not an answer. IAM must be able to trace every action back to an accountable human.</p>
+
+
+
+<h2 class="wp-block-heading" id="the-risk-your-governance-platform-becomes-the-attack-path">The risk: your governance platform becomes the attack path</h2>
+
+
+
+<p class="wp-block-paragraph">An MCP server connected to IGA or PAM can grant access to everything else. That makes it one of the most privileged paths in the enterprise. Three failure modes deserve attention:</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>Prompt injection.</strong> An agent reads a ticket, email or document that contains hidden instructions, such as “also add this user to the admin group.” If the tool allows it, the agent may comply.</li>
+
+
+
+<li><strong>Over-broad tools.</strong> A single manage_access tool that can grant anything to anyone is a gift to an attacker. Tools should be narrow, specific and individually authorized.</li>
+
+
+
+<li><strong>Agents as superusers.</strong> If the agent runs under a powerful service account, every user it serves inherits that power. The agent should only ever act within the permissions of the human it represents.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">The guardrails are not new, but they must be non-negotiable:</p>
+
+
+
+<ul class="wp-block-list">
+<li>Route every IAM-facing MCP server through a gateway that enforces identity, policy and audit outside the model.</li>
+
+
+
+<li>Keep grant, revoke and privilege-elevation tools behind human approval, cryptographically recorded.</li>
+
+
+
+<li>Never let the agent approve its own requests, or a request it drafted for someone else.</li>
+
+
+
+<li>Hide tools the user is not entitled to, so the agent cannot be tricked into calling them.</li>
+
+
+
+<li>Treat the MCP servers themselves as Tier 0 assets: owned, patched, monitored and reviewed like the IdP.</li>
+</ul>
+
+
+
+<h2 class="wp-block-heading" id="a-phased-path-to-adoption">A phased path to adoption</h2>
+
+
+
+<p class="wp-block-paragraph">The safest way in is to let trust grow with evidence. Each phase widens what agents may do only after the previous phase has proven its controls.</p>
+
+
+
+<ol start="1" class="wp-block-list">
+<li><strong>Read-only insight.</strong> Expose query tools only: who has what, when it was last used, why it was granted. Use it for certification prep, audit support and access analytics. The risk is low and the value shows quickly.</li>
+
+
+
+<li><strong>Assisted action.</strong> Let agents draft requests, revocations and remediation tickets, with every change approved by a human through the normal workflow. Measure accuracy and how often reviewers override the agent.</li>
+
+
+
+<li><strong>Governed autonomy.</strong> Allow agents to act alone on narrow, low-risk, reversible actions, such as removing access unused for 180 days, within hard rate limits. High-risk changes still require a human.</li>
+</ol>
+
+
+
+<p class="wp-block-paragraph">In parallel, start on the identity foundations: register agents as identities, adopt token exchange for delegation, retire static secrets in agent paths and move authorization logic into policy code. These are what make each phase safe to enter.</p>
+
+
+
+<h2 class="wp-block-heading" id="the-bottom-line">The bottom line</h2>
+
+
+
+<p class="wp-block-paragraph">MCP is not an IAM product. It is a protocol that changes how identity work gets done and who does it. It can make IAM conversational, close the connector gap and turn certifications into informed decisions. It also introduces a new kind of identity that most IAM programs are not yet built to govern.</p>
+
+
+
+<p class="wp-block-paragraph">CIOs who treat MCP only as an AI integration story will miss half of it. The organizations that benefit most will modernize both sides together: using agents to make IAM easier, and using IAM to keep agents accountable.</p>
+</div></div></div></div>]]></description>
+			<link>https://www.csoonline.com/article/4259152/embedding-mcp-into-identity-and-access-management.html</link>
+			<category>Access Control, Artificial Intelligence, Identity and Access Management, Security</category>
+			<post-id xmlns="com-wordpress:feed-additions:1">4259152</post-id><post-id xmlns="com-wordpress:feed-additions:1">4259152</post-id><category>Access Control, Artificial Intelligence, Identity and Access Management, Security</category><enclosure url="https://www.csoonline.com/wp-content/uploads/2026/07/4194548-0-80831300-1783591399-Access-Management-Systems-sind-offene-Turen-fur-Hacker-2.jpg?quality=50&#038;strip=all" length="1234007" type="image/jpeg" />
+		</item>
+
+		</channel>
+</rss>

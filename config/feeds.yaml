@@ -1,2 +1,35 @@
-# Seed news feeds. Populated in TASK-014. A file at /data/feeds.yaml fully replaces this one.
-feeds: []
+# Seed news feeds (Design-v1 §6.5/§6.6). A file at /data/feeds.yaml fully replaces this one.
+# Restart the container after changing it: the outbound host allow-list is built at start-up.
+#
+# Every feed needs: id (lower-case letters, digits, hyphens; unique), name, url (https), region
+# (AU or Global) and category. `enabled` defaults to true. An invalid file is rejected as a whole
+# (every problem listed) and the app refuses to start. Redirects are followed only within the
+# hosts of the enabled feeds listed here, so use each feed's final https URL.
+#
+# URLs were verified from the build environment on 2026-12-12 (P-02). Two differ from the design:
+# the Google blog feed now lives on feeds.feedburner.com (its old URL redirects to plain http,
+# which is refused) and the iTnews Security feed is category ID 32 on the iTnews RSS endpoint.
+feeds:
+  - {id: acsc-alerts, name: ACSC Alerts, url: "https://www.cyber.gov.au/rss/alerts", region: AU, category: Government advisory}
+  - {id: acsc-advisories, name: ACSC Advisories, url: "https://www.cyber.gov.au/rss/advisories", region: AU, category: Government advisory}
+  - {id: acsc-news, name: ACSC News, url: "https://www.cyber.gov.au/rss/news", region: AU, category: Government advisory}
+  - {id: itnews-security, name: iTnews Security, url: "https://www.itnews.com.au/RSS/rss.ashx?type=Category&ID=32", region: AU, category: News}
+  - {id: cyberdaily, name: Cyber Daily, url: "https://www.cyberdaily.au/news?format=feed&type=rss", region: AU, category: News}
+  - {id: cisa-advisories, name: CISA Cybersecurity Advisories, url: "https://www.cisa.gov/cybersecurity-advisories/all.xml", region: Global, category: Government advisory}
+  - {id: bleepingcomputer, name: BleepingComputer, url: "https://www.bleepingcomputer.com/feed/", region: Global, category: News}
+  - {id: thehackernews, name: The Hacker News, url: "https://feeds.feedburner.com/TheHackersNews", region: Global, category: News}
+  - {id: krebsonsecurity, name: Krebs on Security, url: "https://krebsonsecurity.com/feed/", region: Global, category: News}
+  - {id: cabforum, name: CA/Browser Forum, url: "https://cabforum.org/posts/feed/index.xml", region: Global, category: PKI/Certificates}
+  - {id: letsencrypt, name: Let's Encrypt, url: "https://letsencrypt.org/feed.xml", region: Global, category: PKI/Certificates}
+  - {id: feistyduck, name: Feisty Duck Cryptography & Security Newsletter, url: "https://www.feistyduck.com/newsletter/feed", region: Global, category: PKI/Certificates}
+  - {id: mozilla-security, name: Mozilla Security Blog, url: "https://blog.mozilla.org/security/feed/", region: Global, category: PKI/Certificates}
+  - {id: google-security, name: Google Online Security Blog, url: "https://feeds.feedburner.com/GoogleOnlineSecurityBlog", region: Global, category: PKI/Certificates}
+
+  # Shipped disabled: no working feed was found (P-02). Replacement candidates are listed for you.
+  # MSRC Blog: msrc.microsoft.com/blog/feed now redirects to an HTML page; no RSS/Atom feed exists
+  #   for the blog. Candidate: https://api.msrc.microsoft.com/update-guide/rss (the Security
+  #   Update Guide release feed; a different, ~3 MB feed, not the blog).
+  - {id: msrc-blog, name: MSRC Blog, url: "https://msrc.microsoft.com/blog/feed", region: Global, category: Vendor, enabled: false}
+  # CSO Online Australia: cso.com.au no longer resolves. Candidate: CSO Online (global edition)
+  #   https://www.csoonline.com/feed/ (works, but it is Global, not AU).
+  - {id: cso-australia, name: CSO Online Australia, url: "https://www.cso.com.au/rss", region: AU, category: News, enabled: false}

@@ -12,3 +12,7 @@ __pycache__
 .mypy_cache
 .ruff_cache
 requirements-dev.txt
+.github
+.playwright-mcp
+IMPROVEMENTS.md
+*.png

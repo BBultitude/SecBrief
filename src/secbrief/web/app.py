@@ -23,6 +23,9 @@ from secbrief.connectors.lifecycle import LifecycleConnector, load_overrides, ov
 from secbrief.connectors.msrc import MsrcConnector, msrc_budget
 from secbrief.connectors.nvd import NvdConnector
 from secbrief.connectors.ubuntu import UbuntuConnector, ubuntu_budget
+from secbrief.news.feeds import feeds_path, load_feeds
+from secbrief.news.ingester import NewsIngester, build_client
+from secbrief.news.store import NewsStore
 from secbrief.scheduler.runner import Scheduler
 from secbrief.services.jobs import register_jobs
 from secbrief.services.lookup import LookupService
@@ -56,6 +59,7 @@ def create_app(
         load_overrides(
             overrides_path(settings.data_dir)
         )  # an invalid overrides file stops start-up
+        feeds = load_feeds(feeds_path(settings.data_dir))  # so does an invalid feeds file
         app.state.engine = open_db(settings.data_dir)
         datasets = app.state.datasets = Datasets(app.state.engine)
         debian = DebianStore(app.state.engine)
@@ -69,6 +73,7 @@ def create_app(
             "epss_bulk": EpssBulkConnector.build_client(transport=transport),
             "kev": KevConnector.build_client(transport=transport),
             "eol": LifecycleConnector.build_client(transport=transport),
+            "news": build_client(feeds, transport),
         }
         app.state.lookup = lookup = LookupService(
             app.state.engine,
@@ -81,6 +86,10 @@ def create_app(
                 EpssConnector(clients["epss"], datasets),
             ],
             ttl=timedelta(hours=settings.cve_cache_ttl_hours),
+        )
+        news_store = NewsStore(app.state.engine)
+        app.state.news = news = NewsIngester(
+            news_store, clients["news"], feeds, settings.news_group_similarity
         )
         scheduler = Scheduler(app.state.engine)
         if run_scheduler:
@@ -95,6 +104,10 @@ def create_app(
                 datasets,
                 lookup,
                 settings.kev_window_days,
+                news=news,
+                news_store=news_store,
+                news_poll_minutes=settings.news_poll_minutes,
+                news_retention_days=settings.news_retention_days,
             )
             scheduler.start()
         yield

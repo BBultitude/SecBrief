@@ -31,3 +31,6 @@ htmlcov/
 **/HANDOFF.MD
 **/CLAUDE.md
 **/.playwright-mcp/
+
+# Stray browser-test screenshots saved to the repo root
+/*.png

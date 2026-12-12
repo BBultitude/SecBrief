@@ -49,6 +49,9 @@ class Settings:
     display_tz: str = "UTC"
     kev_window_days: int = 30
     epss_mover_threshold: float = 0.1
+    news_retention_days: int = 360
+    news_poll_minutes: int = 30
+    news_group_similarity: float = 0.6
     nvd_api_key: str = field(default="", repr=False)  # secret: never logged or rendered
 
     @classmethod
@@ -80,5 +83,8 @@ class Settings:
             display_tz=tz,
             kev_window_days=_int(env, "SECBRIEF_KEV_WINDOW_DAYS", 30),
             epss_mover_threshold=_float(env, "SECBRIEF_EPSS_MOVER_THRESHOLD", 0.1),
+            news_retention_days=_int(env, "SECBRIEF_NEWS_RETENTION_DAYS", 360),
+            news_poll_minutes=_int(env, "SECBRIEF_NEWS_POLL_MINUTES", 30),
+            news_group_similarity=_float(env, "SECBRIEF_NEWS_GROUP_SIMILARITY", 0.6),
             nvd_api_key=env.get("SECBRIEF_NVD_API_KEY", "").strip(),
         )
