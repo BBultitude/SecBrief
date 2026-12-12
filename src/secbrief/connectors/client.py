@@ -94,6 +94,26 @@ class UpstreamClient:
             return
         raise UpstreamError(f"{self.source_id}: too many redirects")
 
+    async def get_limited(
+        self,
+        url: str,
+        max_bytes: int,
+        *,
+        headers: Mapping[str, str] | None = None,
+    ) -> tuple[int, bytes]:
+        """GET that reads at most `max_bytes` of body (UpstreamError beyond that). Same allow-list,
+        redirect, budget and timeout rules as `get`; returns (status code, body)."""
+        body = bytearray()
+        try:
+            async with self.stream(url, headers=headers) as resp:
+                async for chunk in resp.aiter_bytes():
+                    body += chunk
+                    if len(body) > max_bytes:
+                        raise UpstreamError(f"{self.source_id}: response too large")
+                return resp.status_code, bytes(body)
+        except httpx.HTTPError as exc:
+            raise UpstreamError(f"{self.source_id}: {type(exc).__name__}") from None
+
     async def aclose(self) -> None:
         await self._http.aclose()
 

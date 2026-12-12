@@ -1,7 +1,7 @@
 {% from "_macros.html" import source_note with context %}
 {% set ms = v.sources.get("msrc") %}
 {# platform.product values each distro source is responsible for, and its page label #}
-{% set distro = (("debian", "Debian Security Tracker", ("Debian", "Raspberry Pi OS")), ("ubuntu", "Ubuntu Security", ("Ubuntu",)), ("redhat", "Red Hat Security Data", ("Red Hat Enterprise Linux", "Rocky Linux", "AlmaLinux", "Oracle Linux"))) %}
+{% set distro = (("debian", "Debian Security Tracker", ("Debian", "Raspberry Pi OS")), ("ubuntu", "Ubuntu Security", ("Ubuntu",)), ("redhat", "Red Hat Security Data", ("Red Hat Enterprise Linux", "Rocky Linux", "AlmaLinux", "Oracle Linux")), ("suse", "SUSE Security", ("SUSE Linux Enterprise Server", "openSUSE Leap")), ("photon", "Photon OS Security Advisories", ("Photon OS",)), ("alpine", "Alpine Security Database", ("Alpine Linux",)), ("amazon", "Amazon Linux Security Center", ("Amazon Linux",))) %}
 {# vendor text sources: label shown in headings, and whether the text is plain (not HTML) #}
 {% set vendors = (("msrc", "Microsoft", false), ("redhat", "Red Hat", true)) %}
 {% macro lc_link(p) %}{% if p.source_url.startswith("https://") %}<a href="{{ p.source_url }}" rel="noopener noreferrer">Lifecycle source</a>{% else %}Lifecycle source unavailable{% endif %}{% endmacro %}
@@ -25,7 +25,7 @@
         {% endfor %}
       </ul>
       {% elif p.status in ("affected", "will_not_fix", "under_investigation") %}
-      {% set src = ms if p.family == "windows" else v.sources.get("redhat" if p.family == "redhat" else ("ubuntu" if p.product == "Ubuntu" else "debian")) %}
+      {% set src = ms if p.family == "windows" else v.sources.get(p.family if p.family in ("redhat", "suse", "photon", "alpine", "amazon") else ("ubuntu" if p.product == "Ubuntu" else "debian")) %}
       {% if src and src.status == "ok" %}<p>No vendor remediation published (as of {{ src.retrieved_at|local_time }}).</p>{% endif %}
       {% endif %}
       {% if p.is_eol and p.status == "not_affected" %}
@@ -66,6 +66,9 @@
   {% endfor %}
   {% endfor %}
   {% if v.platforms|selectattr("product", "equalto", "Red Hat Enterprise Linux")|list %}<p class="source">{{ RHEL_STREAMS_TEXT }}</p>{% endif %}
+  {% if v.platforms|selectattr("family", "equalto", "suse")|list %}<p class="source">{{ SUSE_SCOPE_TEXT }}</p>{% endif %}
+  {% if v.platforms|selectattr("family", "equalto", "alpine")|list %}<p class="source">{{ ALPINE_NOTE_TEXT }}</p>{% endif %}
+  {% if v.platforms|selectattr("family", "equalto", "amazon")|list %}<p class="source">{{ AMAZON_NOTE_TEXT }}</p>{% endif %}
   {{ source_note(ms, "Microsoft MSRC") }}
   {% for sid, label, products in distro %}{% if v.sources.get(sid) %}{{ source_note(v.sources.get(sid), label) }}{% endif %}{% endfor %}
 </section>

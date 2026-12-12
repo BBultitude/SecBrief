@@ -4,6 +4,8 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
+from secbrief.connectors.alpine import AlpineSecdbConnector
+from secbrief.connectors.amazon import AmazonAlasConnector
 from secbrief.connectors.debian import DebianTrackerConnector
 from secbrief.connectors.epss import EpssBulkConnector
 from secbrief.connectors.errors import CveNotFound
@@ -13,6 +15,8 @@ from secbrief.news.ingester import NewsIngester
 from secbrief.news.store import NEWS_POLL_JOB, NEWS_PURGE_JOB, NewsStore
 from secbrief.scheduler.runner import Job, Scheduler
 from secbrief.services.lookup import CanonicalUnavailable, LookupService
+from secbrief.storage.alpine import ALPINE_JOB
+from secbrief.storage.amazon import AMAZON_JOB
 from secbrief.storage.datasets import EPSS_JOB, KEV_JOB, Datasets
 from secbrief.storage.debian import DEBIAN_JOB
 from secbrief.storage.lifecycle import LIFECYCLE_JOB
@@ -53,6 +57,8 @@ def register_jobs(
     lookup: LookupService,
     window_days: int,
     *,
+    alpine: AlpineSecdbConnector | None = None,
+    amazon: AmazonAlasConnector | None = None,
     news: NewsIngester | None = None,
     news_store: NewsStore | None = None,
     news_poll_minutes: int = 30,
@@ -71,6 +77,10 @@ def register_jobs(
     scheduler.add(Job(LIFECYCLE_JOB, timedelta(days=1), lifecycle.sync, dataset="lifecycle"))
     scheduler.add(Job(DEBIAN_JOB, timedelta(days=1), debian.sync, dataset="debian"))
     scheduler.add(Job("epss_prune", timedelta(days=1), prune_job, dataset="epss"))
+    if alpine is not None:
+        scheduler.add(Job(ALPINE_JOB, timedelta(days=1), alpine.sync, dataset="alpine"))
+    if amazon is not None:
+        scheduler.add(Job(AMAZON_JOB, timedelta(days=1), amazon.sync, dataset="amazon"))
     if news is not None and news_store is not None:
 
         async def purge_news() -> int:

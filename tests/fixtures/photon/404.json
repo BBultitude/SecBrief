@@ -1,0 +1,6 @@
+{
+  "errors" : [ {
+    "status" : 404,
+    "message" : "File not found.; Path: 'photon:photon_cve_metadata/cve/2021/CVE-2021-44228.json'"
+  } ]
+}

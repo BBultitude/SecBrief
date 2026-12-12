@@ -112,6 +112,37 @@ RHEL_STREAMS_TEXT = (
     "layered products (OpenShift, JBoss) are not listed here; see Red Hat's CVE page."
 )
 
+_SLES = re.compile(r"^SUSE Linux Enterprise Server (\d+)(?: SP(\d+))?(-LTSS)?$")
+_SLES_DOT = re.compile(r"^SUSE Linux Enterprise Server (\d+\.\d+)$")
+_LEAP = re.compile(r"^openSUSE Leap (\d+\.\d+)$")
+SLES, LEAP = "SUSE Linux Enterprise Server", "openSUSE Leap"
+SUSE_SCOPE_TEXT = (
+    "Only SUSE Linux Enterprise Server and openSUSE Leap are listed; SUSE's other products "
+    "(SLES for SAP, Micro, HPC, Desktop, Manager...), special variants (ESPOS, BCL, TERADATA, ...) "
+    "and Tumbleweed are not. LTSS appears as its own row; see SUSE's CVE page for the rest."
+)
+ALPINE_NOTE_TEXT = (
+    "Alpine's security database lists fixed versions only: a release with no row here is not "
+    "confirmed unaffected."
+)
+AMAZON_NOTE_TEXT = (
+    "Amazon Linux security advisories list fixed packages only: a release with no row here is "
+    "not confirmed unaffected."
+)
+
+
+def suse_platform(name: str) -> tuple[str, str] | None:
+    """SUSE product name -> (platform.product, release) in endoflife.date naming, or None for
+    products that are not listed (other SUSE products and variants). LTSS is its own row."""
+    if m := _SLES_DOT.match(name):
+        return SLES, m[1]
+    if m := _SLES.match(name):
+        return SLES, f"{m[1]}.{m[2] or 0}" + (" LTSS" if m[3] else "")
+    if m := _LEAP.match(name):
+        return LEAP, m[1]
+    return None
+
+
 EOL_TEXT = (
     "This OS no longer receives security updates. "
     "Upgrading is recommended over remediating individual CVEs."

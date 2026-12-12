@@ -14,6 +14,8 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import Engine, text
 
 from secbrief.config import Settings
+from secbrief.connectors.alpine import AlpineCveConnector, AlpineSecdbConnector
+from secbrief.connectors.amazon import AmazonAlasConnector, AmazonCveConnector
 from secbrief.connectors.budget import nvd_budget
 from secbrief.connectors.cveorg import CveOrgConnector
 from secbrief.connectors.debian import DebianCveConnector, DebianTrackerConnector
@@ -22,7 +24,9 @@ from secbrief.connectors.kev import KevConnector
 from secbrief.connectors.lifecycle import LifecycleConnector, load_overrides, overrides_path
 from secbrief.connectors.msrc import MsrcConnector, msrc_budget
 from secbrief.connectors.nvd import NvdConnector
+from secbrief.connectors.photon import PhotonConnector, photon_budget
 from secbrief.connectors.redhat import RedHatConnector, redhat_budget
+from secbrief.connectors.suse import SUSE_TIMEOUT_S, SuseConnector, suse_budget
 from secbrief.connectors.ubuntu import UbuntuConnector, ubuntu_budget
 from secbrief.news.feeds import feeds_path, load_feeds
 from secbrief.news.ingester import NewsIngester, build_client
@@ -31,11 +35,16 @@ from secbrief.scheduler.runner import Scheduler
 from secbrief.services.jobs import register_jobs
 from secbrief.services.lookup import LookupService
 from secbrief.services.platforms import (
+    ALPINE_NOTE_TEXT,
+    AMAZON_NOTE_TEXT,
     APPLIANCE_TEXT,
     EOL_TEXT,
     RASPBERRY_PI_TEXT,
     RHEL_STREAMS_TEXT,
+    SUSE_SCOPE_TEXT,
 )
+from secbrief.storage.alpine import AlpineStore
+from secbrief.storage.amazon import AmazonStore
 from secbrief.storage.datasets import Datasets
 from secbrief.storage.db import open_db
 from secbrief.storage.debian import DebianStore
@@ -70,12 +79,19 @@ def create_app(
         app.state.engine = open_db(settings.data_dir)
         datasets = app.state.datasets = Datasets(app.state.engine)
         debian = DebianStore(app.state.engine)
+        alpine, amazon = AlpineStore(app.state.engine), AmazonStore(app.state.engine)
         clients = {
             "cve": CveOrgConnector.build_client(transport=transport),
             "nvd": NvdConnector.build_client(nvd_budget(settings.nvd_api_key), transport=transport),
             "msrc": MsrcConnector.build_client(msrc_budget(), transport=transport),
             "ubuntu": UbuntuConnector.build_client(ubuntu_budget(), transport=transport),
             "redhat": RedHatConnector.build_client(redhat_budget(), transport=transport),
+            "suse": SuseConnector.build_client(
+                suse_budget(), timeout_s=SUSE_TIMEOUT_S, transport=transport
+            ),
+            "photon": PhotonConnector.build_client(photon_budget(), transport=transport),
+            "alpine": AlpineSecdbConnector.build_client(transport=transport),
+            "amazon": AmazonAlasConnector.build_client(transport=transport),
             "debian": DebianTrackerConnector.build_client(transport=transport),
             "epss": EpssConnector.build_client(transport=transport),
             "epss_bulk": EpssBulkConnector.build_client(transport=transport),
@@ -92,6 +108,10 @@ def create_app(
                 DebianCveConnector(debian),
                 UbuntuConnector(clients["ubuntu"]),
                 RedHatConnector(clients["redhat"]),
+                SuseConnector(clients["suse"]),
+                PhotonConnector(clients["photon"]),
+                AlpineCveConnector(alpine),
+                AmazonCveConnector(amazon),
                 EpssConnector(clients["epss"], datasets),
             ],
             ttl=timedelta(hours=settings.cve_cache_ttl_hours),
@@ -114,6 +134,8 @@ def create_app(
                 datasets,
                 lookup,
                 settings.kev_window_days,
+                alpine=AlpineSecdbConnector(clients["alpine"], alpine),
+                amazon=AmazonAlasConnector(clients["amazon"], amazon),
                 news=news,
                 news_store=news_store,
                 news_poll_minutes=settings.news_poll_minutes,
@@ -138,6 +160,9 @@ def create_app(
         APPLIANCE_TEXT=APPLIANCE_TEXT,
         RASPBERRY_PI_TEXT=RASPBERRY_PI_TEXT,
         RHEL_STREAMS_TEXT=RHEL_STREAMS_TEXT,
+        SUSE_SCOPE_TEXT=SUSE_SCOPE_TEXT,
+        ALPINE_NOTE_TEXT=ALPINE_NOTE_TEXT,
+        AMAZON_NOTE_TEXT=AMAZON_NOTE_TEXT,
     )
     tz = ZoneInfo(settings.display_tz)
     templates.env.filters["local_time"] = lambda d: (

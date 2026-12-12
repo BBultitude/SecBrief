@@ -1,0 +1,998 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<updates>
+  <update status="final" version="1.4" author="linux-security@amazon.com" type="security" from="linux-security@amazon.com">
+    <id>ALAS2023-2024-649</id>
+    <title>Amazon Linux 2023 - ALAS2023-2024-649: Important priority package update for openssh</title>
+    <issued date="2024-06-26 21:55:00"/>
+    <updated date="2024-07-01 12:30:00"/>
+    <severity>Important</severity>
+    <description>Package updates are available for Amazon Linux 2023 that fix the following vulnerabilities:
+CVE-2024-6387:
+	A signal handler race condition was found in the OpenSSH server (sshd). If a client does not authenticate within the LoginGraceTime period (120 seconds by default, or 600 seconds in older OpenSSH versions), the sshd&apos;s SIGALRM handler is called asynchronously. However, this signal handler calls various functions that are not async-signal-safe, such as syslog().
+
+AL1 and AL2 comes with OpenSSH version 7.4p1. OpenSSH versions from 4.4p1 up to, but not including, 8.5p1 are not impacted by CVE-2024-6387.
+</description>
+    <references>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2024-6387" id="CVE-2024-6387" title="" type="cve"/>
+    </references>
+    <pkglist>
+      <collection short="amazon-linux-2023">
+        <name>Amazon Linux 2023</name>
+        <package name="openssh" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-8.7p1-8.amzn2023.0.11.aarch64.rpm</filename>
+        </package>
+        <package name="openssh" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-8.7p1-8.amzn2023.0.11.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-clients" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-clients-8.7p1-8.amzn2023.0.11.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-clients" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-clients-8.7p1-8.amzn2023.0.11.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-clients-debuginfo" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-clients-debuginfo-8.7p1-8.amzn2023.0.11.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-clients-debuginfo" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-clients-debuginfo-8.7p1-8.amzn2023.0.11.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-debuginfo" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-debuginfo-8.7p1-8.amzn2023.0.11.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-debuginfo" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-debuginfo-8.7p1-8.amzn2023.0.11.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-debugsource" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-debugsource-8.7p1-8.amzn2023.0.11.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-debugsource" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-debugsource-8.7p1-8.amzn2023.0.11.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-keycat" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-keycat-8.7p1-8.amzn2023.0.11.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-keycat" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-keycat-8.7p1-8.amzn2023.0.11.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-keycat-debuginfo" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-keycat-debuginfo-8.7p1-8.amzn2023.0.11.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-keycat-debuginfo" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-keycat-debuginfo-8.7p1-8.amzn2023.0.11.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-server" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-server-8.7p1-8.amzn2023.0.11.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-server" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-server-8.7p1-8.amzn2023.0.11.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-server-debuginfo" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-server-debuginfo-8.7p1-8.amzn2023.0.11.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-server-debuginfo" version="8.7p1" release="8.amzn2023.0.11" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-server-debuginfo-8.7p1-8.amzn2023.0.11.x86_64.rpm</filename>
+        </package>
+        <package name="pam_ssh_agent_auth" version="0.10.4" release="4.8.amzn2023.0.11" epoch="0" arch="aarch64">
+          <filename>Packages/pam_ssh_agent_auth-0.10.4-4.8.amzn2023.0.11.aarch64.rpm</filename>
+        </package>
+        <package name="pam_ssh_agent_auth" version="0.10.4" release="4.8.amzn2023.0.11" epoch="0" arch="x86_64">
+          <filename>Packages/pam_ssh_agent_auth-0.10.4-4.8.amzn2023.0.11.x86_64.rpm</filename>
+        </package>
+        <package name="pam_ssh_agent_auth-debuginfo" version="0.10.4" release="4.8.amzn2023.0.11" epoch="0" arch="aarch64">
+          <filename>Packages/pam_ssh_agent_auth-debuginfo-0.10.4-4.8.amzn2023.0.11.aarch64.rpm</filename>
+        </package>
+        <package name="pam_ssh_agent_auth-debuginfo" version="0.10.4" release="4.8.amzn2023.0.11" epoch="0" arch="x86_64">
+          <filename>Packages/pam_ssh_agent_auth-debuginfo-0.10.4-4.8.amzn2023.0.11.x86_64.rpm</filename>
+        </package>
+      </collection>
+    </pkglist>
+  </update>
+<update status="final" version="1.4" author="linux-security@amazon.com" type="security" from="linux-security@amazon.com">
+    <id>ALAS2023-2023-390</id>
+    <title>Amazon Linux 2023 - ALAS2023-2023-390: Important priority package update for tomcat9</title>
+    <issued date="2023-10-16 13:45:00"/>
+    <updated date="2023-10-18 20:10:00"/>
+    <severity>Important</severity>
+    <description>Package updates are available for Amazon Linux 2023 that fix the following vulnerabilities:
+CVE-2023-44487:
+	The HTTP/2 protocol allows a denial of service (server resource consumption) because request cancellation can reset many streams quickly, as exploited in the wild in August through October 2023.
+</description>
+    <references>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-44487" id="CVE-2023-44487" title="" type="cve"/>
+    </references>
+    <pkglist>
+      <collection short="amazon-linux-2023">
+        <name>Amazon Linux 2023</name>
+        <package name="tomcat9" version="9.0.71" release="1.amzn2023.0.6" epoch="1" arch="noarch">
+          <filename>Packages/tomcat9-9.0.71-1.amzn2023.0.6.noarch.rpm</filename>
+        </package>
+        <package name="tomcat9-admin-webapps" version="9.0.71" release="1.amzn2023.0.6" epoch="1" arch="noarch">
+          <filename>Packages/tomcat9-admin-webapps-9.0.71-1.amzn2023.0.6.noarch.rpm</filename>
+        </package>
+        <package name="tomcat9-docs-webapp" version="9.0.71" release="1.amzn2023.0.6" epoch="1" arch="noarch">
+          <filename>Packages/tomcat9-docs-webapp-9.0.71-1.amzn2023.0.6.noarch.rpm</filename>
+        </package>
+        <package name="tomcat9-el-3.0-api" version="9.0.71" release="1.amzn2023.0.6" epoch="1" arch="noarch">
+          <filename>Packages/tomcat9-el-3.0-api-9.0.71-1.amzn2023.0.6.noarch.rpm</filename>
+        </package>
+        <package name="tomcat9-jsp-2.3-api" version="9.0.71" release="1.amzn2023.0.6" epoch="1" arch="noarch">
+          <filename>Packages/tomcat9-jsp-2.3-api-9.0.71-1.amzn2023.0.6.noarch.rpm</filename>
+        </package>
+        <package name="tomcat9-lib" version="9.0.71" release="1.amzn2023.0.6" epoch="1" arch="noarch">
+          <filename>Packages/tomcat9-lib-9.0.71-1.amzn2023.0.6.noarch.rpm</filename>
+        </package>
+        <package name="tomcat9-servlet-4.0-api" version="9.0.71" release="1.amzn2023.0.6" epoch="1" arch="noarch">
+          <filename>Packages/tomcat9-servlet-4.0-api-9.0.71-1.amzn2023.0.6.noarch.rpm</filename>
+        </package>
+        <package name="tomcat9-webapps" version="9.0.71" release="1.amzn2023.0.6" epoch="1" arch="noarch">
+          <filename>Packages/tomcat9-webapps-9.0.71-1.amzn2023.0.6.noarch.rpm</filename>
+        </package>
+      </collection>
+    </pkglist>
+  </update>
+<update status="final" version="1.4" author="linux-security@amazon.com" type="security" from="linux-security@amazon.com">
+    <id>ALAS2023-2023-389</id>
+    <title>Amazon Linux 2023 - ALAS2023-2023-389: Important priority package update for dotnet6.0</title>
+    <issued date="2023-10-16 13:45:00"/>
+    <updated date="2023-10-18 20:10:00"/>
+    <severity>Important</severity>
+    <description>Package updates are available for Amazon Linux 2023 that fix the following vulnerabilities:
+CVE-2023-44487:
+	The HTTP/2 protocol allows a denial of service (server resource consumption) because request cancellation can reset many streams quickly, as exploited in the wild in August through October 2023.
+</description>
+    <references>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-44487" id="CVE-2023-44487" title="" type="cve"/>
+    </references>
+    <pkglist>
+      <collection short="amazon-linux-2023">
+        <name>Amazon Linux 2023</name>
+        <package name="aspnetcore-runtime-6.0" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/aspnetcore-runtime-6.0-6.0.23-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="aspnetcore-runtime-6.0" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/aspnetcore-runtime-6.0-6.0.23-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="aspnetcore-targeting-pack-6.0" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/aspnetcore-targeting-pack-6.0-6.0.23-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="aspnetcore-targeting-pack-6.0" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/aspnetcore-targeting-pack-6.0-6.0.23-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet-6.0.123-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet-6.0.123-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet-apphost-pack-6.0" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet-apphost-pack-6.0-6.0.23-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet-apphost-pack-6.0" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet-apphost-pack-6.0-6.0.23-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet-apphost-pack-6.0-debuginfo" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet-apphost-pack-6.0-debuginfo-6.0.23-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet-apphost-pack-6.0-debuginfo" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet-apphost-pack-6.0-debuginfo-6.0.23-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet-host" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet-host-6.0.23-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet-host" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet-host-6.0.23-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet-host-debuginfo" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet-host-debuginfo-6.0.23-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet-host-debuginfo" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet-host-debuginfo-6.0.23-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet-hostfxr-6.0" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet-hostfxr-6.0-6.0.23-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet-hostfxr-6.0" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet-hostfxr-6.0-6.0.23-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet-hostfxr-6.0-debuginfo" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet-hostfxr-6.0-debuginfo-6.0.23-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet-hostfxr-6.0-debuginfo" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet-hostfxr-6.0-debuginfo-6.0.23-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet-runtime-6.0" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet-runtime-6.0-6.0.23-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet-runtime-6.0" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet-runtime-6.0-6.0.23-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet-runtime-6.0-debuginfo" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet-runtime-6.0-debuginfo-6.0.23-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet-runtime-6.0-debuginfo" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet-runtime-6.0-debuginfo-6.0.23-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet-sdk-6.0" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet-sdk-6.0-6.0.123-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet-sdk-6.0" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet-sdk-6.0-6.0.123-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet-sdk-6.0-debuginfo" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet-sdk-6.0-debuginfo-6.0.123-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet-sdk-6.0-debuginfo" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet-sdk-6.0-debuginfo-6.0.123-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet-sdk-6.0-source-built-artifacts" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet-sdk-6.0-source-built-artifacts-6.0.123-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet-sdk-6.0-source-built-artifacts" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet-sdk-6.0-source-built-artifacts-6.0.123-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet-targeting-pack-6.0" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet-targeting-pack-6.0-6.0.23-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet-targeting-pack-6.0" version="6.0.23" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet-targeting-pack-6.0-6.0.23-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet-templates-6.0" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet-templates-6.0-6.0.123-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet-templates-6.0" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet-templates-6.0-6.0.123-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet6.0-debuginfo" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet6.0-debuginfo-6.0.123-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet6.0-debuginfo" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet6.0-debuginfo-6.0.123-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="dotnet6.0-debugsource" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/dotnet6.0-debugsource-6.0.123-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="dotnet6.0-debugsource" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/dotnet6.0-debugsource-6.0.123-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="netstandard-targeting-pack-2.1" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/netstandard-targeting-pack-2.1-6.0.123-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="netstandard-targeting-pack-2.1" version="6.0.123" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/netstandard-targeting-pack-2.1-6.0.123-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+      </collection>
+    </pkglist>
+  </update>
+<update status="final" version="1.4" author="linux-security@amazon.com" type="security" from="linux-security@amazon.com">
+    <id>ALAS2023-2023-394</id>
+    <title>Amazon Linux 2023 - ALAS2023-2023-394: Important priority package update for golang</title>
+    <issued date="2023-10-16 13:45:00"/>
+    <updated date="2023-10-18 20:10:00"/>
+    <severity>Important</severity>
+    <description>Package updates are available for Amazon Linux 2023 that fix the following vulnerabilities:
+CVE-2023-44487:
+	The HTTP/2 protocol allows a denial of service (server resource consumption) because request cancellation can reset many streams quickly, as exploited in the wild in August through October 2023.
+
+CVE-2023-39325:
+	The HTTP/2 protocol allows a denial of service (server resource consumption) because request cancellation can reset many streams quickly, as exploited in the wild in August through October 2023.
+
+CVE-2023-39323:
+	Line directives (&quot;//line&quot;) can be used to bypass the restrictions on &quot;//go:cgo_&quot; directives, allowing blocked linker and compiler flags to be passed during compilation. This can result in unexpected execution of arbitrary code when running &quot;go build&quot;. The line directive requires the absolute path of the file in which the directive lives, which makes exploiting this issue significantly more complex.
+</description>
+    <references>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-39323" id="CVE-2023-39323" title="" type="cve"/>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-39325" id="CVE-2023-39325" title="" type="cve"/>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-44487" id="CVE-2023-44487" title="" type="cve"/>
+    </references>
+    <pkglist>
+      <collection short="amazon-linux-2023">
+        <name>Amazon Linux 2023</name>
+        <package name="golang" version="1.20.10" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/golang-1.20.10-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="golang" version="1.20.10" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/golang-1.20.10-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="golang-bin" version="1.20.10" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/golang-bin-1.20.10-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="golang-bin" version="1.20.10" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/golang-bin-1.20.10-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="golang-docs" version="1.20.10" release="1.amzn2023.0.1" epoch="0" arch="noarch">
+          <filename>Packages/golang-docs-1.20.10-1.amzn2023.0.1.noarch.rpm</filename>
+        </package>
+        <package name="golang-misc" version="1.20.10" release="1.amzn2023.0.1" epoch="0" arch="noarch">
+          <filename>Packages/golang-misc-1.20.10-1.amzn2023.0.1.noarch.rpm</filename>
+        </package>
+        <package name="golang-shared" version="1.20.10" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/golang-shared-1.20.10-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="golang-shared" version="1.20.10" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/golang-shared-1.20.10-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="golang-src" version="1.20.10" release="1.amzn2023.0.1" epoch="0" arch="noarch">
+          <filename>Packages/golang-src-1.20.10-1.amzn2023.0.1.noarch.rpm</filename>
+        </package>
+        <package name="golang-tests" version="1.20.10" release="1.amzn2023.0.1" epoch="0" arch="noarch">
+          <filename>Packages/golang-tests-1.20.10-1.amzn2023.0.1.noarch.rpm</filename>
+        </package>
+      </collection>
+    </pkglist>
+  </update>
+<update status="final" version="1.4" author="linux-security@amazon.com" type="security" from="linux-security@amazon.com">
+    <id>ALAS2023-2023-393</id>
+    <title>Amazon Linux 2023 - ALAS2023-2023-393: Important priority package update for nginx</title>
+    <issued date="2023-10-16 13:45:00"/>
+    <updated date="2023-10-18 20:10:00"/>
+    <severity>Important</severity>
+    <description>Package updates are available for Amazon Linux 2023 that fix the following vulnerabilities:
+CVE-2023-44487:
+	The HTTP/2 protocol allows a denial of service (server resource consumption) because request cancellation can reset many streams quickly, as exploited in the wild in August through October 2023.
+</description>
+    <references>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-44487" id="CVE-2023-44487" title="" type="cve"/>
+    </references>
+    <pkglist>
+      <collection short="amazon-linux-2023">
+        <name>Amazon Linux 2023</name>
+        <package name="nginx" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="nginx-all-modules" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="noarch">
+          <filename>Packages/nginx-all-modules-1.24.0-1.amzn2023.0.2.noarch.rpm</filename>
+        </package>
+        <package name="nginx-core" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-core-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx-core" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-core-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="nginx-core-debuginfo" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-core-debuginfo-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx-core-debuginfo" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-core-debuginfo-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="nginx-debuginfo" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-debuginfo-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx-debuginfo" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-debuginfo-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="nginx-debugsource" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-debugsource-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx-debugsource" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-debugsource-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="nginx-filesystem" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="noarch">
+          <filename>Packages/nginx-filesystem-1.24.0-1.amzn2023.0.2.noarch.rpm</filename>
+        </package>
+        <package name="nginx-mod-devel" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-mod-devel-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx-mod-devel" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-mod-devel-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="nginx-mod-http-image-filter" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-mod-http-image-filter-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx-mod-http-image-filter" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-mod-http-image-filter-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="nginx-mod-http-image-filter-debuginfo" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-mod-http-image-filter-debuginfo-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx-mod-http-image-filter-debuginfo" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-mod-http-image-filter-debuginfo-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="nginx-mod-http-perl" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-mod-http-perl-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx-mod-http-perl" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-mod-http-perl-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="nginx-mod-http-perl-debuginfo" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-mod-http-perl-debuginfo-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx-mod-http-perl-debuginfo" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-mod-http-perl-debuginfo-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="nginx-mod-http-xslt-filter" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-mod-http-xslt-filter-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx-mod-http-xslt-filter" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-mod-http-xslt-filter-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="nginx-mod-http-xslt-filter-debuginfo" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-mod-http-xslt-filter-debuginfo-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx-mod-http-xslt-filter-debuginfo" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-mod-http-xslt-filter-debuginfo-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="nginx-mod-mail" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-mod-mail-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx-mod-mail" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-mod-mail-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="nginx-mod-mail-debuginfo" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-mod-mail-debuginfo-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx-mod-mail-debuginfo" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-mod-mail-debuginfo-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="nginx-mod-stream" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-mod-stream-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx-mod-stream" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-mod-stream-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="nginx-mod-stream-debuginfo" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="aarch64">
+          <filename>Packages/nginx-mod-stream-debuginfo-1.24.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="nginx-mod-stream-debuginfo" version="1.24.0" release="1.amzn2023.0.2" epoch="1" arch="x86_64">
+          <filename>Packages/nginx-mod-stream-debuginfo-1.24.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+      </collection>
+    </pkglist>
+  </update>
+<update status="final" version="1.4" author="linux-security@amazon.com" type="security" from="linux-security@amazon.com">
+    <id>ALAS2023-2023-392</id>
+    <title>Amazon Linux 2023 - ALAS2023-2023-392: Important priority package update for nghttp2</title>
+    <issued date="2023-10-16 13:45:00"/>
+    <updated date="2023-10-18 20:10:00"/>
+    <severity>Important</severity>
+    <description>Package updates are available for Amazon Linux 2023 that fix the following vulnerabilities:
+CVE-2023-44487:
+	The HTTP/2 protocol allows a denial of service (server resource consumption) because request cancellation can reset many streams quickly, as exploited in the wild in August through October 2023.
+</description>
+    <references>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-44487" id="CVE-2023-44487" title="" type="cve"/>
+    </references>
+    <pkglist>
+      <collection short="amazon-linux-2023">
+        <name>Amazon Linux 2023</name>
+        <package name="libnghttp2" version="1.57.0" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/libnghttp2-1.57.0-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="libnghttp2" version="1.57.0" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/libnghttp2-1.57.0-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="libnghttp2-debuginfo" version="1.57.0" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/libnghttp2-debuginfo-1.57.0-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="libnghttp2-debuginfo" version="1.57.0" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/libnghttp2-debuginfo-1.57.0-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="libnghttp2-devel" version="1.57.0" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/libnghttp2-devel-1.57.0-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="libnghttp2-devel" version="1.57.0" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/libnghttp2-devel-1.57.0-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="nghttp2" version="1.57.0" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/nghttp2-1.57.0-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="nghttp2" version="1.57.0" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/nghttp2-1.57.0-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="nghttp2-debuginfo" version="1.57.0" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/nghttp2-debuginfo-1.57.0-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="nghttp2-debuginfo" version="1.57.0" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/nghttp2-debuginfo-1.57.0-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="nghttp2-debugsource" version="1.57.0" release="1.amzn2023.0.1" epoch="0" arch="aarch64">
+          <filename>Packages/nghttp2-debugsource-1.57.0-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="nghttp2-debugsource" version="1.57.0" release="1.amzn2023.0.1" epoch="0" arch="x86_64">
+          <filename>Packages/nghttp2-debugsource-1.57.0-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+      </collection>
+    </pkglist>
+  </update>
+<update status="final" version="1.4" author="linux-security@amazon.com" type="security" from="linux-security@amazon.com">
+    <id>ALAS2023-2024-474</id>
+    <title>Amazon Linux 2023 - ALAS2023-2024-474: Important priority package update for grpc</title>
+    <issued date="2024-01-03 23:20:00"/>
+    <updated date="2024-01-08 21:02:00"/>
+    <severity>Important</severity>
+    <description>Package updates are available for Amazon Linux 2023 that fix the following vulnerabilities:
+CVE-2023-44487:
+	The HTTP/2 protocol allows a denial of service (server resource consumption) because request cancellation can reset many streams quickly, as exploited in the wild in August through October 2023.
+</description>
+    <references>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-44487" id="CVE-2023-44487" title="" type="cve"/>
+    </references>
+    <pkglist>
+      <collection short="amazon-linux-2023">
+        <name>Amazon Linux 2023</name>
+        <package name="grpc" version="1.60.0" release="10.amzn2023" epoch="0" arch="aarch64">
+          <filename>Packages/grpc-1.60.0-10.amzn2023.aarch64.rpm</filename>
+        </package>
+        <package name="grpc" version="1.60.0" release="10.amzn2023" epoch="0" arch="x86_64">
+          <filename>Packages/grpc-1.60.0-10.amzn2023.x86_64.rpm</filename>
+        </package>
+        <package name="grpc-cpp" version="1.60.0" release="10.amzn2023" epoch="0" arch="aarch64">
+          <filename>Packages/grpc-cpp-1.60.0-10.amzn2023.aarch64.rpm</filename>
+        </package>
+        <package name="grpc-cpp" version="1.60.0" release="10.amzn2023" epoch="0" arch="x86_64">
+          <filename>Packages/grpc-cpp-1.60.0-10.amzn2023.x86_64.rpm</filename>
+        </package>
+        <package name="grpc-cpp-debuginfo" version="1.60.0" release="10.amzn2023" epoch="0" arch="aarch64">
+          <filename>Packages/grpc-cpp-debuginfo-1.60.0-10.amzn2023.aarch64.rpm</filename>
+        </package>
+        <package name="grpc-cpp-debuginfo" version="1.60.0" release="10.amzn2023" epoch="0" arch="x86_64">
+          <filename>Packages/grpc-cpp-debuginfo-1.60.0-10.amzn2023.x86_64.rpm</filename>
+        </package>
+        <package name="grpc-data" version="1.60.0" release="10.amzn2023" epoch="0" arch="noarch">
+          <filename>Packages/grpc-data-1.60.0-10.amzn2023.noarch.rpm</filename>
+        </package>
+        <package name="grpc-debuginfo" version="1.60.0" release="10.amzn2023" epoch="0" arch="aarch64">
+          <filename>Packages/grpc-debuginfo-1.60.0-10.amzn2023.aarch64.rpm</filename>
+        </package>
+        <package name="grpc-debuginfo" version="1.60.0" release="10.amzn2023" epoch="0" arch="x86_64">
+          <filename>Packages/grpc-debuginfo-1.60.0-10.amzn2023.x86_64.rpm</filename>
+        </package>
+        <package name="grpc-debugsource" version="1.60.0" release="10.amzn2023" epoch="0" arch="aarch64">
+          <filename>Packages/grpc-debugsource-1.60.0-10.amzn2023.aarch64.rpm</filename>
+        </package>
+        <package name="grpc-debugsource" version="1.60.0" release="10.amzn2023" epoch="0" arch="x86_64">
+          <filename>Packages/grpc-debugsource-1.60.0-10.amzn2023.x86_64.rpm</filename>
+        </package>
+        <package name="grpc-devel" version="1.60.0" release="10.amzn2023" epoch="0" arch="aarch64">
+          <filename>Packages/grpc-devel-1.60.0-10.amzn2023.aarch64.rpm</filename>
+        </package>
+        <package name="grpc-devel" version="1.60.0" release="10.amzn2023" epoch="0" arch="x86_64">
+          <filename>Packages/grpc-devel-1.60.0-10.amzn2023.x86_64.rpm</filename>
+        </package>
+        <package name="grpc-doc" version="1.60.0" release="10.amzn2023" epoch="0" arch="noarch">
+          <filename>Packages/grpc-doc-1.60.0-10.amzn2023.noarch.rpm</filename>
+        </package>
+        <package name="grpc-plugins" version="1.60.0" release="10.amzn2023" epoch="0" arch="aarch64">
+          <filename>Packages/grpc-plugins-1.60.0-10.amzn2023.aarch64.rpm</filename>
+        </package>
+        <package name="grpc-plugins" version="1.60.0" release="10.amzn2023" epoch="0" arch="x86_64">
+          <filename>Packages/grpc-plugins-1.60.0-10.amzn2023.x86_64.rpm</filename>
+        </package>
+        <package name="grpc-plugins-debuginfo" version="1.60.0" release="10.amzn2023" epoch="0" arch="aarch64">
+          <filename>Packages/grpc-plugins-debuginfo-1.60.0-10.amzn2023.aarch64.rpm</filename>
+        </package>
+        <package name="grpc-plugins-debuginfo" version="1.60.0" release="10.amzn2023" epoch="0" arch="x86_64">
+          <filename>Packages/grpc-plugins-debuginfo-1.60.0-10.amzn2023.x86_64.rpm</filename>
+        </package>
+      </collection>
+    </pkglist>
+  </update>
+<update status="final" version="1.4" author="linux-security@amazon.com" type="security" from="linux-security@amazon.com">
+    <id>ALAS2023-2023-391</id>
+    <title>Amazon Linux 2023 - ALAS2023-2023-391: Important priority package update for nodejs</title>
+    <issued date="2023-10-16 13:45:00"/>
+    <updated date="2023-10-18 20:10:00"/>
+    <severity>Important</severity>
+    <description>Package updates are available for Amazon Linux 2023 that fix the following vulnerabilities:
+CVE-2023-44487:
+	The HTTP/2 protocol allows a denial of service (server resource consumption) because request cancellation can reset many streams quickly, as exploited in the wild in August through October 2023.
+</description>
+    <references>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-44487" id="CVE-2023-44487" title="" type="cve"/>
+    </references>
+    <pkglist>
+      <collection short="amazon-linux-2023">
+        <name>Amazon Linux 2023</name>
+        <package name="nodejs" version="18.18.0" release="1.amzn2023.0.1" epoch="1" arch="aarch64">
+          <filename>Packages/nodejs-18.18.0-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="nodejs" version="18.18.0" release="1.amzn2023.0.1" epoch="1" arch="x86_64">
+          <filename>Packages/nodejs-18.18.0-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="nodejs-debuginfo" version="18.18.0" release="1.amzn2023.0.1" epoch="1" arch="aarch64">
+          <filename>Packages/nodejs-debuginfo-18.18.0-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="nodejs-debuginfo" version="18.18.0" release="1.amzn2023.0.1" epoch="1" arch="x86_64">
+          <filename>Packages/nodejs-debuginfo-18.18.0-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="nodejs-debugsource" version="18.18.0" release="1.amzn2023.0.1" epoch="1" arch="aarch64">
+          <filename>Packages/nodejs-debugsource-18.18.0-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="nodejs-debugsource" version="18.18.0" release="1.amzn2023.0.1" epoch="1" arch="x86_64">
+          <filename>Packages/nodejs-debugsource-18.18.0-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="nodejs-devel" version="18.18.0" release="1.amzn2023.0.1" epoch="1" arch="aarch64">
+          <filename>Packages/nodejs-devel-18.18.0-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="nodejs-devel" version="18.18.0" release="1.amzn2023.0.1" epoch="1" arch="x86_64">
+          <filename>Packages/nodejs-devel-18.18.0-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="nodejs-docs" version="18.18.0" release="1.amzn2023.0.1" epoch="1" arch="noarch">
+          <filename>Packages/nodejs-docs-18.18.0-1.amzn2023.0.1.noarch.rpm</filename>
+        </package>
+        <package name="nodejs-full-i18n" version="18.18.0" release="1.amzn2023.0.1" epoch="1" arch="aarch64">
+          <filename>Packages/nodejs-full-i18n-18.18.0-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="nodejs-full-i18n" version="18.18.0" release="1.amzn2023.0.1" epoch="1" arch="x86_64">
+          <filename>Packages/nodejs-full-i18n-18.18.0-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="nodejs-libs" version="18.18.0" release="1.amzn2023.0.1" epoch="1" arch="aarch64">
+          <filename>Packages/nodejs-libs-18.18.0-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="nodejs-libs" version="18.18.0" release="1.amzn2023.0.1" epoch="1" arch="x86_64">
+          <filename>Packages/nodejs-libs-18.18.0-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="nodejs-libs-debuginfo" version="18.18.0" release="1.amzn2023.0.1" epoch="1" arch="aarch64">
+          <filename>Packages/nodejs-libs-debuginfo-18.18.0-1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="nodejs-libs-debuginfo" version="18.18.0" release="1.amzn2023.0.1" epoch="1" arch="x86_64">
+          <filename>Packages/nodejs-libs-debuginfo-18.18.0-1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="nodejs-npm" version="9.8.1" release="1.18.18.0.1.amzn2023.0.1" epoch="1" arch="aarch64">
+          <filename>Packages/nodejs-npm-9.8.1-1.18.18.0.1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="nodejs-npm" version="9.8.1" release="1.18.18.0.1.amzn2023.0.1" epoch="1" arch="x86_64">
+          <filename>Packages/nodejs-npm-9.8.1-1.18.18.0.1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+        <package name="v8-10.2-devel" version="10.2.154.26" release="1.18.18.0.1.amzn2023.0.1" epoch="3" arch="aarch64">
+          <filename>Packages/v8-10.2-devel-10.2.154.26-1.18.18.0.1.amzn2023.0.1.aarch64.rpm</filename>
+        </package>
+        <package name="v8-10.2-devel" version="10.2.154.26" release="1.18.18.0.1.amzn2023.0.1" epoch="3" arch="x86_64">
+          <filename>Packages/v8-10.2-devel-10.2.154.26-1.18.18.0.1.amzn2023.0.1.x86_64.rpm</filename>
+        </package>
+      </collection>
+    </pkglist>
+  </update>
+<update status="final" version="1.4" author="linux-security@amazon.com" type="security" from="linux-security@amazon.com">
+    <id>ALAS2023-2023-420</id>
+    <title>Amazon Linux 2023 - ALAS2023-2023-420: Important priority package update for ecs-service-connect-agent</title>
+    <issued date="2023-10-30 23:44:00"/>
+    <updated date="2023-11-03 22:40:00"/>
+    <severity>Important</severity>
+    <description>Package updates are available for Amazon Linux 2023 that fix the following vulnerabilities:
+CVE-2023-44487:
+	The HTTP/2 protocol allows a denial of service (server resource consumption) because request cancellation can reset many streams quickly, as exploited in the wild in August through October 2023.
+
+CVE-2023-39323:
+	Line directives (&quot;//line&quot;) can be used to bypass the restrictions on &quot;//go:cgo_&quot; directives, allowing blocked linker and compiler flags to be passed during compilation. This can result in unexpected execution of arbitrary code when running &quot;go build&quot;. The line directive requires the absolute path of the file in which the directive lives, which makes exploiting this issue significantly more complex.
+
+CVE-2023-38546:
+	An issue was found in libcurl which allows cookies to be inserted into a running program if specific conditions are met. The libcurl provided function, curl_easy_duphandle(), is used to duplicate the easy_handle associated with a transfer. If a duplicated transfer&apos;s easy_handle has cookies enabled when it is duplicated, the cookie-enabled state is cloned but the actual cookies are not. If the source easy_handle didn&apos;t read cookies from disk, the cloned easy_handle will attempt to read cookies from a file named &apos;none&apos; in the local directory, potentially allowing arbitrary cookies to be loaded.
+</description>
+    <references>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-38546" id="CVE-2023-38546" title="" type="cve"/>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-39323" id="CVE-2023-39323" title="" type="cve"/>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-44487" id="CVE-2023-44487" title="" type="cve"/>
+    </references>
+    <pkglist>
+      <collection short="amazon-linux-2023">
+        <name>Amazon Linux 2023</name>
+        <package name="ecs-service-connect-agent" version="v1.27.2.0" release="1.amzn2023" epoch="0" arch="aarch64">
+          <filename>Packages/ecs-service-connect-agent-v1.27.2.0-1.amzn2023.aarch64.rpm</filename>
+        </package>
+        <package name="ecs-service-connect-agent" version="v1.27.2.0" release="1.amzn2023" epoch="0" arch="x86_64">
+          <filename>Packages/ecs-service-connect-agent-v1.27.2.0-1.amzn2023.x86_64.rpm</filename>
+        </package>
+      </collection>
+    </pkglist>
+  </update>
+<update status="final" version="1.4" author="linux-security@amazon.com" type="security" from="linux-security@amazon.com">
+    <id>ALAS2023-2024-651</id>
+    <title>Amazon Linux 2023 - ALAS2023-2024-651: Important priority package update for openssh</title>
+    <issued date="2024-07-18 01:24:00"/>
+    <updated date="2024-07-22 16:00:00"/>
+    <severity>Important</severity>
+    <description>Package updates are available for Amazon Linux 2023 that fix the following vulnerabilities:
+CVE-2024-6409:
+	A signal handler race condition vulnerability was found in OpenSSH&apos;s server (sshd), where a client does not authenticate within LoginGraceTime seconds (120 by default, 600 in old OpenSSH versions), then sshd&apos;s SIGALRM handler is called asynchronously. However, this signal handler calls various functions that are not async-signal-safe, for example, syslog(). This issue leaves it vulnerable to a signal handler race condition on the cleanup_exit() function, which introduces the same vulnerability as CVE-2024-6387 in the unprivileged child of the SSHD server.
+</description>
+    <references>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2024-6409" id="CVE-2024-6409" title="" type="cve"/>
+    </references>
+    <pkglist>
+      <collection short="amazon-linux-2023">
+        <name>Amazon Linux 2023</name>
+        <package name="openssh" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-8.7p1-8.amzn2023.0.12.aarch64.rpm</filename>
+        </package>
+        <package name="openssh" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-8.7p1-8.amzn2023.0.12.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-clients" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-clients-8.7p1-8.amzn2023.0.12.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-clients" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-clients-8.7p1-8.amzn2023.0.12.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-clients-debuginfo" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-clients-debuginfo-8.7p1-8.amzn2023.0.12.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-clients-debuginfo" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-clients-debuginfo-8.7p1-8.amzn2023.0.12.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-debuginfo" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-debuginfo-8.7p1-8.amzn2023.0.12.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-debuginfo" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-debuginfo-8.7p1-8.amzn2023.0.12.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-debugsource" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-debugsource-8.7p1-8.amzn2023.0.12.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-debugsource" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-debugsource-8.7p1-8.amzn2023.0.12.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-keycat" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-keycat-8.7p1-8.amzn2023.0.12.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-keycat" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-keycat-8.7p1-8.amzn2023.0.12.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-keycat-debuginfo" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-keycat-debuginfo-8.7p1-8.amzn2023.0.12.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-keycat-debuginfo" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-keycat-debuginfo-8.7p1-8.amzn2023.0.12.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-server" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-server-8.7p1-8.amzn2023.0.12.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-server" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-server-8.7p1-8.amzn2023.0.12.x86_64.rpm</filename>
+        </package>
+        <package name="openssh-server-debuginfo" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="aarch64">
+          <filename>Packages/openssh-server-debuginfo-8.7p1-8.amzn2023.0.12.aarch64.rpm</filename>
+        </package>
+        <package name="openssh-server-debuginfo" version="8.7p1" release="8.amzn2023.0.12" epoch="0" arch="x86_64">
+          <filename>Packages/openssh-server-debuginfo-8.7p1-8.amzn2023.0.12.x86_64.rpm</filename>
+        </package>
+        <package name="pam_ssh_agent_auth" version="0.10.4" release="4.8.amzn2023.0.12" epoch="0" arch="aarch64">
+          <filename>Packages/pam_ssh_agent_auth-0.10.4-4.8.amzn2023.0.12.aarch64.rpm</filename>
+        </package>
+        <package name="pam_ssh_agent_auth" version="0.10.4" release="4.8.amzn2023.0.12" epoch="0" arch="x86_64">
+          <filename>Packages/pam_ssh_agent_auth-0.10.4-4.8.amzn2023.0.12.x86_64.rpm</filename>
+        </package>
+        <package name="pam_ssh_agent_auth-debuginfo" version="0.10.4" release="4.8.amzn2023.0.12" epoch="0" arch="aarch64">
+          <filename>Packages/pam_ssh_agent_auth-debuginfo-0.10.4-4.8.amzn2023.0.12.aarch64.rpm</filename>
+        </package>
+        <package name="pam_ssh_agent_auth-debuginfo" version="0.10.4" release="4.8.amzn2023.0.12" epoch="0" arch="x86_64">
+          <filename>Packages/pam_ssh_agent_auth-debuginfo-0.10.4-4.8.amzn2023.0.12.x86_64.rpm</filename>
+        </package>
+      </collection>
+    </pkglist>
+  </update>
+<update status="final" version="1.4" author="linux-security@amazon.com" type="security" from="linux-security@amazon.com">
+    <id>ALAS2023-2026-2126</id>
+    <title>Amazon Linux 2023 - ALAS2023-2026-2126: Important priority package update for criu</title>
+    <issued date="2026-08-31 09:00:00"/>
+    <updated date="2026-08-31 11:58:00"/>
+    <severity>Important</severity>
+    <description>Package updates are available for Amazon Linux 2023 that fix the following vulnerabilities:
+CVE-2026-18107:
+	A flaw was found in CRIU&apos;s handling of restartable sequences (rseq) during checkpoint/restore. A malicious process inside a container can register an rseq critical section that hijacks CRIU&apos;s parasite code injection during checkpoint, allowing it to spoof the process credentials saved in the checkpoint image. On restore, the container process gains elevated capabilities and zeroed UIDs/GIDs.
+
+The practical impact on Red Hat products is limited by several factors: checkpoint/restore requires root privileges (podman) or cluster-admin RBAC (OpenShift) to trigger and cannot be initiated from within the container itself; on OpenShift prior to 4.17 the feature required explicit opt-in, and on 4.17+ the kubelet checkpoint API RBAC is not configured by default; OpenShift enforces user namespaces by default for regular workloads (hostUsers is gated behind admin-only SCCs), which makes the spoofed capabilities namespace-scoped and ineffective for privilege escalation; SELinux type enforcement (container_t) blocks privilege transitions independently of capabilities; seccomp filters persist through checkpoint/restore and cannot be corrupted via the parasite; and kernel mount namespace ownership checks on RHEL 9/10 kernels prevent mount-based container escape even with spoofed capabilities.
+</description>
+    <references>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2026-18107" id="CVE-2026-18107" title="" type="cve"/>
+    </references>
+    <pkglist>
+      <collection short="amazon-linux-2023">
+        <name>Amazon Linux 2023</name>
+        <package name="crit" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="aarch64">
+          <filename>Packages/crit-3.17.1-1.amzn2023.0.4.aarch64.rpm</filename>
+        </package>
+        <package name="crit" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="x86_64">
+          <filename>Packages/crit-3.17.1-1.amzn2023.0.4.x86_64.rpm</filename>
+        </package>
+        <package name="criu" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="aarch64">
+          <filename>Packages/criu-3.17.1-1.amzn2023.0.4.aarch64.rpm</filename>
+        </package>
+        <package name="criu" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="x86_64">
+          <filename>Packages/criu-3.17.1-1.amzn2023.0.4.x86_64.rpm</filename>
+        </package>
+        <package name="criu-debuginfo" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="aarch64">
+          <filename>Packages/criu-debuginfo-3.17.1-1.amzn2023.0.4.aarch64.rpm</filename>
+        </package>
+        <package name="criu-debuginfo" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="x86_64">
+          <filename>Packages/criu-debuginfo-3.17.1-1.amzn2023.0.4.x86_64.rpm</filename>
+        </package>
+        <package name="criu-debugsource" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="aarch64">
+          <filename>Packages/criu-debugsource-3.17.1-1.amzn2023.0.4.aarch64.rpm</filename>
+        </package>
+        <package name="criu-debugsource" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="x86_64">
+          <filename>Packages/criu-debugsource-3.17.1-1.amzn2023.0.4.x86_64.rpm</filename>
+        </package>
+        <package name="criu-devel" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="aarch64">
+          <filename>Packages/criu-devel-3.17.1-1.amzn2023.0.4.aarch64.rpm</filename>
+        </package>
+        <package name="criu-devel" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="x86_64">
+          <filename>Packages/criu-devel-3.17.1-1.amzn2023.0.4.x86_64.rpm</filename>
+        </package>
+        <package name="criu-libs" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="aarch64">
+          <filename>Packages/criu-libs-3.17.1-1.amzn2023.0.4.aarch64.rpm</filename>
+        </package>
+        <package name="criu-libs" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="x86_64">
+          <filename>Packages/criu-libs-3.17.1-1.amzn2023.0.4.x86_64.rpm</filename>
+        </package>
+        <package name="criu-libs-debuginfo" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="aarch64">
+          <filename>Packages/criu-libs-debuginfo-3.17.1-1.amzn2023.0.4.aarch64.rpm</filename>
+        </package>
+        <package name="criu-libs-debuginfo" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="x86_64">
+          <filename>Packages/criu-libs-debuginfo-3.17.1-1.amzn2023.0.4.x86_64.rpm</filename>
+        </package>
+        <package name="criu-ns" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="aarch64">
+          <filename>Packages/criu-ns-3.17.1-1.amzn2023.0.4.aarch64.rpm</filename>
+        </package>
+        <package name="criu-ns" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="x86_64">
+          <filename>Packages/criu-ns-3.17.1-1.amzn2023.0.4.x86_64.rpm</filename>
+        </package>
+        <package name="python3-criu" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="aarch64">
+          <filename>Packages/python3-criu-3.17.1-1.amzn2023.0.4.aarch64.rpm</filename>
+        </package>
+        <package name="python3-criu" version="3.17.1" release="1.amzn2023.0.4" epoch="0" arch="x86_64">
+          <filename>Packages/python3-criu-3.17.1-1.amzn2023.0.4.x86_64.rpm</filename>
+        </package>
+      </collection>
+    </pkglist>
+  </update>
+<update status="final" version="1.4" author="linux-security@amazon.com" type="security" from="linux-security@amazon.com">
+    <id>ALAS2023-2026-1588</id>
+    <title>Amazon Linux 2023 - ALAS2023-2026-1588: Medium priority package update for python3.13-tornado</title>
+    <issued date="2026-04-27 09:00:00"/>
+    <updated date="2026-04-30 16:19:00"/>
+    <severity>Medium</severity>
+    <description>Package updates are available for Amazon Linux 2023 that fix the following vulnerabilities:
+CVE-2026-35536:
+	In Tornado before 6.5.5, cookie attribute injection could occur because the domain, path, and samesite arguments to .RequestHandler.set_cookie were not checked for crafted characters.
+</description>
+    <references>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2026-35536" id="CVE-2026-35536" title="" type="cve"/>
+    </references>
+    <pkglist>
+      <collection short="amazon-linux-2023">
+        <name>Amazon Linux 2023</name>
+        <package name="python3.13-tornado" version="6.4.2" release="1.amzn2023.0.3" epoch="0" arch="aarch64">
+          <filename>Packages/python3.13-tornado-6.4.2-1.amzn2023.0.3.aarch64.rpm</filename>
+        </package>
+        <package name="python3.13-tornado" version="6.4.2" release="1.amzn2023.0.3" epoch="0" arch="x86_64">
+          <filename>Packages/python3.13-tornado-6.4.2-1.amzn2023.0.3.x86_64.rpm</filename>
+        </package>
+        <package name="python3.13-tornado-debuginfo" version="6.4.2" release="1.amzn2023.0.3" epoch="0" arch="aarch64">
+          <filename>Packages/python3.13-tornado-debuginfo-6.4.2-1.amzn2023.0.3.aarch64.rpm</filename>
+        </package>
+        <package name="python3.13-tornado-debuginfo" version="6.4.2" release="1.amzn2023.0.3" epoch="0" arch="x86_64">
+          <filename>Packages/python3.13-tornado-debuginfo-6.4.2-1.amzn2023.0.3.x86_64.rpm</filename>
+        </package>
+        <package name="python3.13-tornado-debugsource" version="6.4.2" release="1.amzn2023.0.3" epoch="0" arch="aarch64">
+          <filename>Packages/python3.13-tornado-debugsource-6.4.2-1.amzn2023.0.3.aarch64.rpm</filename>
+        </package>
+        <package name="python3.13-tornado-debugsource" version="6.4.2" release="1.amzn2023.0.3" epoch="0" arch="x86_64">
+          <filename>Packages/python3.13-tornado-debugsource-6.4.2-1.amzn2023.0.3.x86_64.rpm</filename>
+        </package>
+        <package name="python3.13-tornado-doc" version="6.4.2" release="1.amzn2023.0.3" epoch="0" arch="aarch64">
+          <filename>Packages/python3.13-tornado-doc-6.4.2-1.amzn2023.0.3.aarch64.rpm</filename>
+        </package>
+        <package name="python3.13-tornado-doc" version="6.4.2" release="1.amzn2023.0.3" epoch="0" arch="x86_64">
+          <filename>Packages/python3.13-tornado-doc-6.4.2-1.amzn2023.0.3.x86_64.rpm</filename>
+        </package>
+      </collection>
+    </pkglist>
+  </update>
+<update status="final" version="1.4" author="linux-security@amazon.com" type="security" from="linux-security@amazon.com">
+    <id>ALAS2023-2026-1523</id>
+    <title>Amazon Linux 2023 - ALAS2023-2026-1523: Low priority package update for rust-below</title>
+    <issued date="2026-03-30 09:00:00"/>
+    <updated date="2026-04-01 15:03:00"/>
+    <severity>Low</severity>
+    <description>Package updates are available for Amazon Linux 2023 that fix the following vulnerabilities:
+CVE-2026-25727:
+	time provides date and time handling in Rust. From 0.3.6 to before 0.3.47, when user-provided input is provided to any type that parses with the RFC 2822 format, a denial of service attack via stack exhaustion is possible. The attack relies on formally deprecated and rarely-used features that are part of the RFC 2822 format used in a malicious manner. Ordinary, non-malicious input will never encounter this scenario. A limit to the depth of recursion was added in v0.3.47. From this version, an error will be returned rather than exhausting the stack.
+</description>
+    <references>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2026-25727" id="CVE-2026-25727" title="" type="cve"/>
+    </references>
+    <pkglist>
+      <collection short="amazon-linux-2023">
+        <name>Amazon Linux 2023</name>
+        <package name="below" version="0.11.0" release="1.amzn2023.0.2" epoch="0" arch="aarch64">
+          <filename>Packages/below-0.11.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="below" version="0.11.0" release="1.amzn2023.0.2" epoch="0" arch="x86_64">
+          <filename>Packages/below-0.11.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="below-debuginfo" version="0.11.0" release="1.amzn2023.0.2" epoch="0" arch="aarch64">
+          <filename>Packages/below-debuginfo-0.11.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="below-debuginfo" version="0.11.0" release="1.amzn2023.0.2" epoch="0" arch="x86_64">
+          <filename>Packages/below-debuginfo-0.11.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+        <package name="rust-below-debugsource" version="0.11.0" release="1.amzn2023.0.2" epoch="0" arch="aarch64">
+          <filename>Packages/rust-below-debugsource-0.11.0-1.amzn2023.0.2.aarch64.rpm</filename>
+        </package>
+        <package name="rust-below-debugsource" version="0.11.0" release="1.amzn2023.0.2" epoch="0" arch="x86_64">
+          <filename>Packages/rust-below-debugsource-0.11.0-1.amzn2023.0.2.x86_64.rpm</filename>
+        </package>
+      </collection>
+    </pkglist>
+  </update>
+<update status="final" version="1.4" author="linux-security@amazon.com" type="security" from="linux-security@amazon.com">
+    <id>ALAS2023-2023-364</id>
+    <title>Amazon Linux 2023 - ALAS2023-2023-364: Medium priority package update for libtiff</title>
+    <issued date="2023-09-27 21:05:00"/>
+    <updated date="2023-10-03 20:50:00"/>
+    <severity>Medium</severity>
+    <description>Package updates are available for Amazon Linux 2023 that fix the following vulnerabilities:
+CVE-2023-41175:
+	Multiple potential integer overflow in raw2tiff.c in libtiff &lt;= 4.5.1 can allow remote attackers to cause a denial of service (application crash) or possibly execute an arbitrary code via a crafted tiff image which triggers a heap-based buffer overflow.
+
+CVE-2023-40745:
+	Multiple potential integer overflow in tiffcp.c in libtiff &lt;= 4.5.1 can allow remote attackers to cause a denial of service (application crash) or possibly execute an arbitrary code via a crafted tiff image which triggers a heap-based buffer overflow.
+
+CVE-2023-30775:
+	A vulnerability was found in libtiff library. This security flaw causes a heap buffer overflow in extractContigSamples32bits, tiffcrop.c
+
+CVE-2022-48281:
+	processCropSelections in tools/tiffcrop.c in LibTIFF through 4.5.0 has a heap-based buffer overflow (e.g., &quot;WRITE of size 307203&quot;) via a crafted TIFF image.
+
+CVE-2022-3598:
+	LibTIFF 4.4.0 has an out-of-bounds write in extractContigSamplesShifted24bits in tools/tiffcrop.c:3604, allowing attackers to cause a denial-of-service via a crafted tiff file. For users that compile libtiff from sources, the fix is available with commit cfbb883b.
+</description>
+    <references>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2022-3598" id="CVE-2022-3598" title="" type="cve"/>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2022-48281" id="CVE-2022-48281" title="" type="cve"/>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-30775" id="CVE-2023-30775" title="" type="cve"/>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-40745" id="CVE-2023-40745" title="" type="cve"/>
+      <reference href="http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-41175" id="CVE-2023-41175" title="" type="cve"/>
+    </references>
+    <pkglist>
+      <collection short="amazon-linux-2023">
+        <name>Amazon Linux 2023</name>
+        <package name="libtiff" version="4.4.0" release="4.amzn2023.0.16" epoch="0" arch="aarch64">
+          <filename>Packages/libtiff-4.4.0-4.amzn2023.0.16.aarch64.rpm</filename>
+        </package>
+        <package name="libtiff" version="4.4.0" release="4.amzn2023.0.16" epoch="0" arch="x86_64">
+          <filename>Packages/libtiff-4.4.0-4.amzn2023.0.16.x86_64.rpm</filename>
+        </package>
+        <package name="libtiff-debuginfo" version="4.4.0" release="4.amzn2023.0.16" epoch="0" arch="aarch64">
+          <filename>Packages/libtiff-debuginfo-4.4.0-4.amzn2023.0.16.aarch64.rpm</filename>
+        </package>
+        <package name="libtiff-debuginfo" version="4.4.0" release="4.amzn2023.0.16" epoch="0" arch="x86_64">
+          <filename>Packages/libtiff-debuginfo-4.4.0-4.amzn2023.0.16.x86_64.rpm</filename>
+        </package>
+        <package name="libtiff-debugsource" version="4.4.0" release="4.amzn2023.0.16" epoch="0" arch="aarch64">
+          <filename>Packages/libtiff-debugsource-4.4.0-4.amzn2023.0.16.aarch64.rpm</filename>
+        </package>
+        <package name="libtiff-debugsource" version="4.4.0" release="4.amzn2023.0.16" epoch="0" arch="x86_64">
+          <filename>Packages/libtiff-debugsource-4.4.0-4.amzn2023.0.16.x86_64.rpm</filename>
+        </package>
+        <package name="libtiff-devel" version="4.4.0" release="4.amzn2023.0.16" epoch="0" arch="aarch64">
+          <filename>Packages/libtiff-devel-4.4.0-4.amzn2023.0.16.aarch64.rpm</filename>
+        </package>
+        <package name="libtiff-devel" version="4.4.0" release="4.amzn2023.0.16" epoch="0" arch="x86_64">
+          <filename>Packages/libtiff-devel-4.4.0-4.amzn2023.0.16.x86_64.rpm</filename>
+        </package>
+        <package name="libtiff-static" version="4.4.0" release="4.amzn2023.0.16" epoch="0" arch="aarch64">
+          <filename>Packages/libtiff-static-4.4.0-4.amzn2023.0.16.aarch64.rpm</filename>
+        </package>
+        <package name="libtiff-static" version="4.4.0" release="4.amzn2023.0.16" epoch="0" arch="x86_64">
+          <filename>Packages/libtiff-static-4.4.0-4.amzn2023.0.16.x86_64.rpm</filename>
+        </package>
+        <package name="libtiff-tools" version="4.4.0" release="4.amzn2023.0.16" epoch="0" arch="aarch64">
+          <filename>Packages/libtiff-tools-4.4.0-4.amzn2023.0.16.aarch64.rpm</filename>
+        </package>
+        <package name="libtiff-tools" version="4.4.0" release="4.amzn2023.0.16" epoch="0" arch="x86_64">
+          <filename>Packages/libtiff-tools-4.4.0-4.amzn2023.0.16.x86_64.rpm</filename>
+        </package>
+        <package name="libtiff-tools-debuginfo" version="4.4.0" release="4.amzn2023.0.16" epoch="0" arch="aarch64">
+          <filename>Packages/libtiff-tools-debuginfo-4.4.0-4.amzn2023.0.16.aarch64.rpm</filename>
+        </package>
+        <package name="libtiff-tools-debuginfo" version="4.4.0" release="4.amzn2023.0.16" epoch="0" arch="x86_64">
+          <filename>Packages/libtiff-tools-debuginfo-4.4.0-4.amzn2023.0.16.x86_64.rpm</filename>
+        </package>
+      </collection>
+    </pkglist>
+  </update>
+</updates>

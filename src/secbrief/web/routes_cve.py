@@ -15,7 +15,8 @@ from secbrief.web.routes_news import headlines
 router = APIRouter()
 BAD_ID = "Invalid CVE ID. Expected format: CVE-YYYY-NNNN (for example CVE-2021-44228)."
 NVD = "nvd"
-MSRC = "msrc"
+# Sources whose data is not rendered in the platforms section (everything else is).
+NON_PLATFORM_SOURCES = frozenset({"cve.org", "nvd", "epss"})
 
 
 def _valid_id(raw: str) -> str:
@@ -69,7 +70,11 @@ async def cve_page(request: Request, cve_id: str, wait: bool = False) -> Respons
     return request.app.state.templates.TemplateResponse(  # type: ignore[no-any-return]
         request,
         "cve.html",
-        {"v": view, "pending": not wait and NVD in due, "pending_msrc": not wait and MSRC in due},
+        {
+            "v": view,
+            "pending": not wait and NVD in due,
+            "pending_platforms": not wait and bool(set(due) - NON_PLATFORM_SOURCES),
+        },
     )
 
 

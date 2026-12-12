@@ -2,7 +2,9 @@
 
 import asyncio
 import gzip
+import hashlib
 import json
+import re
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import replace
@@ -44,6 +46,15 @@ class Upstream:
         self.eol_status: dict[str, int] = {}  # slug -> forced HTTP status
         self.eol_body: dict[str, bytes] = {}  # slug -> replacement response body
         self.nvd_delay = 0.0
+        self.suse_status: int | None = None
+        self.suse_body: dict[str, bytes] = {}  # CVE -> replacement body
+        self.photon_status: int | None = None
+        self.photon_body: dict[str, bytes] = {}
+        self.alpine_files: dict[str, bytes] = {}  # path (e.g. "/v3.20/main.json") -> body
+        self.alpine_status: int | None = None
+        self.amazon_status: int | None = None
+        self.amazon_xml: dict[str, bytes] = {}  # release ("2"/"2023") -> updateinfo xml
+        self.amazon_tamper = False  # serve a download that does not match the published checksum
         self.redhat_status: int | None = None
         self.redhat_body: dict[str, bytes] = {}  # CVE -> replacement body
         self.ubuntu_status: int | None = None
@@ -64,6 +75,62 @@ class Upstream:
             return httpx.Response(
                 404, content=(FIX / "cve_org/CVE-2099-99999.404.json").read_bytes()
             )
+        if req.url.host == "ftp.suse.com":
+            self.calls["suse"] += 1
+            if self.suse_status:
+                return httpx.Response(self.suse_status)
+            cve = req.url.path.rsplit("/", 1)[1].removesuffix(".json").upper()
+            if cve in self.suse_body:
+                return httpx.Response(200, content=self.suse_body[cve])
+            p = FIX / f"suse/{req.url.path.rsplit('/', 1)[1]}"
+            return (
+                httpx.Response(200, content=p.read_bytes()) if p.exists() else httpx.Response(404)
+            )
+        if req.url.host == "packages.broadcom.com":
+            self.calls["photon"] += 1
+            if self.photon_status:
+                return httpx.Response(self.photon_status)
+            cve = req.url.path.rsplit("/", 1)[1].removesuffix(".json")
+            if cve in self.photon_body:
+                return httpx.Response(200, content=self.photon_body[cve])
+            p = FIX / f"photon/{cve}.json"
+            if p.exists():
+                return httpx.Response(200, content=p.read_bytes())
+            return httpx.Response(404, content=(FIX / "photon/404.json").read_bytes())
+        if req.url.host == "secdb.alpinelinux.org":
+            self.calls["alpine"] += 1
+            if self.alpine_status:
+                return httpx.Response(self.alpine_status)
+            path = req.url.path
+            if path in self.alpine_files:
+                return httpx.Response(200, content=self.alpine_files[path])
+            if path == "/":
+                return httpx.Response(200, content=(FIX / "alpine/index.html").read_bytes())
+            p = FIX / f"alpine/{path.strip('/').replace('/', '-')}"
+            return (
+                httpx.Response(200, content=p.read_bytes()) if p.exists() else httpx.Response(404)
+            )
+        if req.url.host == "cdn.amazonlinux.com":
+            self.calls["amazon"] += 1
+            if self.amazon_status:
+                return httpx.Response(self.amazon_status)
+            al2023 = "/al2023/" in req.url.path
+            rel, tag = ("2023", "al2023") if al2023 else ("2", "al2")
+            if req.url.path.endswith("mirror.list"):
+                return httpx.Response(200, content=(FIX / f"amazon/mirror-{tag}.list").read_bytes())
+            xml = self.amazon_xml.get(rel) or (FIX / f"amazon/updateinfo-{tag}.xml").read_bytes()
+            gz = gzip.compress(xml)
+            if req.url.path.endswith("repomd.xml"):
+                repomd = (FIX / f"amazon/repomd-{tag}.xml").read_text()
+                real = re.search(
+                    r'<data type="updateinfo">\s*<checksum type="sha256">([0-9a-f]+)', repomd
+                )
+                assert real
+                digest = hashlib.sha256(gz).hexdigest()
+                return httpx.Response(200, content=repomd.replace(real[1], digest).encode())
+            if req.url.path.endswith("updateinfo.xml.gz"):
+                return httpx.Response(200, content=gz + (b"x" if self.amazon_tamper else b""))
+            return httpx.Response(404)
         if req.url.host == "access.redhat.com":
             self.calls["redhat"] += 1
             if self.redhat_status:

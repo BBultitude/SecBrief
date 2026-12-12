@@ -63,10 +63,10 @@
   {% else %}{{ dataset_note("FIRST EPSS", "https://www.first.org/epss/", v.synced.epss) }}{% endif %}
 </section>
 
-{% if pending_msrc %}
+{% if pending_platforms %}
 <section id="platforms" hx-get="/cve/{{ v.cve_id }}/section/platforms" hx-trigger="load" hx-swap="outerHTML" aria-busy="true">
   <h2>Affected platforms and remediation</h2>
-  <p>Loading Microsoft MSRC data… <a href="/cve/{{ v.cve_id }}?wait=1">Load without waiting for JavaScript</a></p>
+  <p>Loading vendor remediation data… <a href="/cve/{{ v.cve_id }}?wait=1">Load without waiting for JavaScript</a></p>
 </section>
 {% else %}
   {% include "partials/platforms.html" %}
