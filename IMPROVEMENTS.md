@@ -824,7 +824,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
     - **Not covered by ZAP baseline:** active scanning (injection, XSS probing), authenticated flows (the app has none), and the HTMX section loaded by script (requested directly instead).
   - **Hardened image in CI and on the Pi:** the `Image` workflow for commit `2cb7088` passed (`checks` 3.12 and 3.13, multi-arch `image` job incl. the Trivy gate). The user pulled the published digest `sha256:14cc26df…` on the Raspberry Pi 4: `python -m pip` reports "No module named pip", the container recreated from `ghcr.io/bbultitude/secbrief:edge` and `/healthz` returned `{"status":"ok"}`. This confirms the Dockerfile change builds and starts on arm64. The package `ghcr.io/bbultitude/secbrief` is public; only the `edge` tag exists until `v1.0.0` is pushed.
   - **Gap for the user (not decided by me):** (1) add `form-action 'self'` to the CSP (Design-v2 change, then the header string and its tests); (2) the 47 unfixed HIGH Debian findings above are recorded as accepted, but the criterion reads "no unresolved high"; the user should confirm that acceptance or hold the tag until Debian ships fixes.
-- **Remaining for TASK-020:** (a) the user's decision on the two gap items above (CSP `form-action`, accepted unfixed HIGH findings), then tick the scans criterion; (b) optionally re-run Trivy against the published image just before tagging; (c) the first live `contract.yml` run and the tag-publish check (see TASK-004); (d) the user tags `v1.0.0` and pushes, after which the images are published to GHCR.
+- **User decisions, 2026-12-13:** (1) the Raspberry Pi verification is good (the Pi criterion stays ticked). (2) CSP `form-action`: leave as is for v1.0.0; the ZAP finding is accepted (every form is a same-origin GET) and `form-action 'self'` is left for a later release. (3) **Hold the tag:** the 47 unfixed HIGH Debian findings (11 distinct CVEs) are not accepted; do not tag `v1.0.0` until Debian ships fixes. The scans criterion therefore stays unchecked.
+- **Remaining for TASK-020:** (a) wait for Debian fixes to the 11 CVEs listed above (the weekly base image refresh and Dependabot bring them in), then re-run Trivy against the rebuilt image and confirm no unresolved HIGH or CRITICAL findings, then tick the scans criterion; (b) the first live `contract.yml` run and the tag-publish check (see TASK-004); (c) in the release commit, set the version in `pyproject.toml` and the `secbrief` entry in `uv.lock` from `0.0.0` to `1.0.0` (image tags come from the git tag, not from this file; both were checked consistent with `uv lock --check`); (d) the user tags `v1.0.0` and pushes, which publishes `:1.0.0` and `:latest` to GHCR (`image.yml` triggers on tags `vX.Y.Z`).
 
 ---
 
@@ -1059,7 +1060,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | UI |
-| Status | In progress |
+| Status | Complete |
 | Priority | High |
 
 **Description:** Result of a design review of the live site (browser captures at 1366x768 and 375 px in both themes, plus four independent reviews). (1) The landing page becomes a compact "Vulnerability briefing": one-line heading with its accent word, a "Data synced" line, and two panels side by side, latest KEV additions (red glow) and latest security news (blue glow), which fit one laptop view. The lookup form and the four static cards (Severity, Exploitation, Remediation, Lifecycle) are removed. (2) One search box in the header on every page: a CVE ID goes straight to its CVE page, any other text runs the keyword search. The Look up and Search tabs are replaced by "Briefing"; "Exploited now" is shortened to "Exploited". (3) Layout polish: News filters as a labelled grid, news-item meta row, headline links underlined on hover only, search results grouped with "Watch this keyword" in the results header, NVD matches capped at 10 with a "show more" link, long reference lists collapsed after 10, a phone-friendly header and a one-row footer.
@@ -1073,23 +1074,24 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** A keyword that contains "CVE" being swallowed by the redirect. Mitigation: only a query that is wholly a valid CVE ID redirects; a test covers ordinary text. Existing tests assert the old landing and nav; they are updated with the change.
 
 **Acceptance Criteria:**
-- [ ] Landing page shows the heading, KEV panel and news panel side by side, with no lookup form and no cards; both panels are fully visible in a 1366x768 viewport (measured in a real browser).
-- [ ] Header search is present on every page with a unique input id and an accessible name; `/search?q=CVE-2021-44228` returns 303 to `/cve/CVE-2021-44228`; other text still searches; `/lookup` still works.
-- [ ] Nav is Briefing, News, Exploited, Watchlist with `aria-current` on the right item; phone header does not orphan a link.
-- [ ] News filter labels stay with their controls at 1366 px and 375 px; no horizontal overflow on any page at 375 px.
-- [ ] Search page groups CVE results and the NVD section; NVD matches show 10 with a way to see the rest; reference lists longer than 10 collapse without JavaScript.
-- [ ] Full test suite, ruff and mypy pass.
+- [x] Landing page shows the heading, KEV panel and news panel side by side, with no lookup form and no cards; both panels are fully visible in a 1366x768 viewport (measured in a real browser).
+- [x] Header search is present on every page with a unique input id and an accessible name; `/search?q=CVE-2021-44228` returns 303 to `/cve/CVE-2021-44228`; other text still searches; `/lookup` still works.
+- [x] Nav is Briefing, News, Exploited, Watchlist with `aria-current` on the right item; phone header does not orphan a link.
+- [x] News filter labels stay with their controls at 1366 px and 375 px; no horizontal overflow on any page at 375 px.
+- [x] Search page groups CVE results and the NVD section; NVD matches show 10 with a way to see the rest; reference lists longer than 10 collapse without JavaScript.
+- [x] Full test suite, ruff and mypy pass.
 
 **Implementation Notes:**
-- Landing page (`index.html`): heading "Vulnerability briefing" with the accent word, a "Data synced" line, and two panels side by side from 56 rem: KEV (red glow, 8 newest rows) and news (blue glow, 5 headlines with source and time). The lookup form, the four cards and the old hero are gone. New `news_item(..., compact=true)` variant; new classes `.dash`, `.panel`, `.panel-head`, `.more`, `.eyebrow.quiet`, `.mono`.
+- Landing page (`index.html`): heading "Vulnerability briefing" with the accent word, a "Data synced" line, and two panels side by side from 62 rem (below that they stack, so the KEV table never scrolls): KEV (red glow, 8 newest rows) and news (blue glow, 5 headlines with source and time). The panels are equal in width (1 to 1) and stretch to the same height. The lookup form, the four cards and the old hero are gone. New `news_item(..., compact=true)` variant; new classes `.dash`, `.panel`, `.panel-head`, `.more`, `.eyebrow.quiet`, `.mono`.
 - One heading block for every page (`.page-head`, 44 px type, same eyebrow and spacing, lede kept to three lines, CVE page's watch button moved into the head). Measured on 10 pages at 1366x768: eyebrow at 83 px, heading 103 to 152 px, content from 172 px on every one (before: heading 44 or 62 px, content from 168 to 297 px).
 - Header (`base.html`): brand, nav (Briefing, News, Exploited, Watchlist), one search box (`#site-q`, prefilled with the current query), theme toggle; phone order is brand and toggle, search, nav. Page `<main>` has `tabindex="-1"` for the skip link.
-- `/search` redirects a query that is only a CVE ID to `/cve/<id>` (303) using `normalise_cve_id`; `/lookup` unchanged. Search results page: count links at the top (Stored CVEs, News, NVD matches; the NVD count is filled in by an htmx out-of-band swap when the section loads, so `routes_keyword.py` passes `oob`), stored CVEs and news side by side, the NVD list last with the first 10 shown and the rest in a `<details>`. The page's own second search box was removed. Bare `/search` shows a short prompt.
+- `/search` redirects a query that is only a CVE ID to `/cve/<id>` (303) using `normalise_cve_id`; `/lookup` unchanged. Search results page: count links at the top (Stored CVEs, News, NVD matches; the NVD count is filled in by an htmx out-of-band swap when the section loads, so `routes_keyword.py` passes `oob`), stored CVEs and news side by side (replaced by the single column of TASK-031), the NVD list last with the first 10 shown and the rest in a `<details>`. The page's own second search box was removed. Bare `/search` shows a short prompt.
 - News filter is one aligned toolbar (labels above fields, equal heights). Dividers replace nested boxes inside cards; headline links underline on hover. CVE page References show 10 and collapse the rest in a `<details>`.
 - Em dashes removed from all UI copy (six strings in `_macros.html`, `watchlist.html`, `partials/keyword.html`); upstream text is left as published.
 - Tests: updated for the new landing, nav and footer; new `tests/test_plain_code.py` (code rendering, entities), redirect test in `tests/test_search.py`. Two search tests that sent a bare CVE ID through `/search` now check the redirect and test the ranking in `search_cves` directly.
-- **Browser-verified (local copy, real data):** landing panels end at 635 px (KEV) and 647 px (news), inside 768 and a 650 px laptop viewport; no horizontal scroll at 375 px on all eight pages; header search takes a CVE ID to its page and a keyword to search.
-- **Not verified:** a real screen reader; the HTMX failure path; the landing page at widths between 640 and 900 px was only spot-checked.
+- **Browser-verified (local copy, real data):** landing panels end together at 661 px at 1366x768 (about 11 px short of fitting a 650 px tall viewport with heavy browser chrome); no horizontal scroll at 375 px on all eight pages; header search takes a CVE ID to its page and a keyword to search.
+- Owner reviewed the local copy and accepted the visuals on 2026-12-13.
+- **Not verified:** a real screen reader; the HTMX failure path.
 
 ---
 
@@ -1098,7 +1100,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | UI |
-| Status | In progress |
+| Status | Complete |
 | Priority | High |
 
 **Description:** Dark is the default for every visitor, whatever the OS setting, and a header button switches to light and back; the choice is kept in the browser (`localStorage`, never sent to the server). Replaces TASK-021's OS-only behaviour ("no toggle"). Also replaces the primary button's `filter: brightness()` hover, which drops white-on-red below 4.5:1 in dark (4.02:1), with explicit hover colours that pass.
@@ -1112,11 +1114,11 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** A flash of the wrong theme on load; no-JavaScript visitors cannot switch. Mitigation: the script is external and loads in `<head>` before first paint; without JavaScript the site is dark and fully usable. Two states only (dark and light); a "follow the system" option can be added on request.
 
 **Acceptance Criteria:**
-- [ ] First visit renders dark even when the browser asks for light; the toggle switches theme and the choice survives a reload.
-- [ ] Toggle is a native button with a constant accessible name, `aria-pressed`, a visible focus ring and a target of at least 24 px.
-- [ ] Both themes still meet WCAG 2.1 AA in the contrast tests, including the button hover pairs and chip text on its tinted fill.
-- [ ] No inline scripts or styles; the stylesheet and script stay self-contained.
-- [ ] About page states that the theme choice is stored in the browser only.
+- [x] First visit renders dark even when the browser asks for light; the toggle switches theme and the choice survives a reload.
+- [x] Toggle is a native button with a constant accessible name, `aria-pressed`, a visible focus ring and a target of at least 24 px.
+- [x] Both themes still meet WCAG 2.1 AA in the contrast tests, including the button hover pairs and chip text on its tinted fill.
+- [x] No inline scripts or styles; the stylesheet and script stay self-contained.
+- [x] About page states that the theme choice is stored in the browser only.
 
 **Implementation Notes:**
 - Dark tokens in `:root` for everyone; light tokens in `:root[data-theme="light"]`; the `prefers-color-scheme` block is removed. New tokens `--btn-bg-hover` (darker, so white text keeps 4.5:1: dark 6.0:1, was 4.02:1 with the old brightness filter) and `--chip-fill` (chips get a faint tint of their own colour).
@@ -1161,7 +1163,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | In progress |
+| Status | Complete |
 | Priority | High |
 
 **Description:** Make the public site findable. A new setting, `SECBRIEF_PUBLIC_URL` (the site's own address, no path; passed through Compose and documented in the README), switches indexing on. When set: a canonical link, a description and Open Graph and Twitter card tags on every page, with a per-page title and description (the CVE page uses the first sentence of the CVE description); `/robots.txt` pointing at `/sitemap.xml`; `/sitemap.xml` listing the main pages and the CVE pages of recently exploited (KEV) vulnerabilities; `noindex` on search results, the watchlist, source status, error pages and filtered news. When empty (the default), every page carries `noindex` and `/robots.txt` disallows everything, so a local or test copy is never indexed. Also decodes HTML entities (such as `&nbsp;`) that some CNAs put in plain-text CVE descriptions, and shows Markdown-style code in Red Hat's plain-text mitigation and statement text as code, both found while reviewing how CVE pages read.
@@ -1175,11 +1177,11 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Crawlers following CVE links cause upstream lookups for CVEs not yet stored. Mitigation: the existing per-IP rate limits and lookup-miss limit apply, `/search`, `/api/` and `?wait=` are disallowed in `robots.txt`, and the README advises rate-limiting `/cve/*` at the edge. CVE page sections that load through HTMX (platform remediation, NVD analysis) are not in the first HTML response; search engines that run JavaScript will see them, others will not.
 
 **Acceptance Criteria:**
-- [ ] `SECBRIEF_PUBLIC_URL` is validated at start-up (an origin with no path; empty is allowed), documented, passed through Compose, and covered by `tests/test_docs.py`.
-- [ ] With it set, pages carry a canonical link, description and social tags; `/robots.txt` and `/sitemap.xml` are served; with it empty every page is `noindex` and robots disallows all.
-- [ ] Search, watchlist, source status and error pages are `noindex`; filtered news is `noindex,follow`.
-- [ ] Plain-text descriptions show decoded entities; Red Hat fenced and inline code renders as code, with all other text still escaped.
-- [ ] Full test suite, ruff and mypy pass.
+- [x] `SECBRIEF_PUBLIC_URL` is validated at start-up (an origin with no path; empty is allowed), documented, passed through Compose, and covered by `tests/test_docs.py`.
+- [x] With it set, pages carry a canonical link, description and social tags; `/robots.txt` and `/sitemap.xml` are served; with it empty every page is `noindex` and robots disallows all.
+- [x] Search, watchlist, source status and error pages are `noindex`; filtered news is `noindex,follow`.
+- [x] Plain-text descriptions show decoded entities; Red Hat fenced and inline code renders as code, with all other text still escaped.
+- [x] Full test suite, ruff and mypy pass.
 
 **Implementation Notes:**
 - `SECBRIEF_PUBLIC_URL` is validated in `config.py` (an `http(s)` origin, no path, trailing slash stripped; empty allowed), passed through `docker-compose.yml`, documented in the README table with a new "Search engines" section, and covered by `tests/test_docs.py`.
@@ -1197,7 +1199,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | UI |
-| Status | In progress |
+| Status | Complete |
 | Priority | High |
 
 **Description:** On `/search` the three result groups (Stored CVEs, News, NVD keyword matches) become one column, each a native collapsible `<details>` that is open by default and works without JavaScript. Each group shows its first rows (5 stored CVEs, 5 news stories, 10 NVD matches) and keeps the rest behind a nested "Show N more" link. A group with no results is a flat line, not collapsible. The NVD group's heading now sits outside the htmx swap, so a visitor's open or closed choice survives the asynchronous load; the swap replaces only the inner body and updates the count in the heading and in the jump link.

@@ -138,9 +138,9 @@ section section { margin-block: 1.25rem 0; padding: 1.25rem 0 0; border-top: 1px
 .eyebrow.quiet { color: var(--muted); margin-top: 0; } .eyebrow.quiet::before { display: none; } /* plain mono label, after the .c-* rules */
 
 /* landing and search: two panels side by side from 56rem (TASK-027) */
-.dash { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.dash { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); } /* stretch: both panels end at the same height */
 .dash > .panel { margin: 0; }
-@media (min-width: 56rem) { .dash { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
+@media (min-width: 62rem) { .dash { grid-template-columns: repeat(2, minmax(0, 1fr)); } } /* equal widths; stacked below this so the KEV table never scrolls */
 .panel h2 { font-size: 1.25rem; margin: 0; }
 .panel-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 0.5rem 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
 .panel .table-wrap { margin-block: 0.5rem; }
