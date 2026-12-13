@@ -57,6 +57,7 @@ def test_documented_defaults_match_the_code() -> None:
         "SECBRIEF_RATE_LIMIT_PER_MIN": s.rate_limit_per_min,
         "SECBRIEF_LOOKUP_MISS_LIMIT_PER_MIN": s.lookup_miss_limit_per_min,
         "SECBRIEF_DISPLAY_TZ": s.display_tz,
+        "SECBRIEF_PUBLIC_URL": s.public_url,
         "SECBRIEF_LOG_LEVEL": s.log_level,
         "SECBRIEF_DATA_DIR": str(s.data_dir),
         "SECBRIEF_CLIENT_IP_HEADER": s.client_ip_header,

@@ -73,6 +73,7 @@ then run `docker compose up -d` again to apply them. An empty value means "use t
 | `SECBRIEF_LOOKUP_MISS_LIMIT_PER_MIN` | `10` | Per-client-IP limit on lookups that need an upstream call (cached pages do not count). |
 | `SECBRIEF_CLIENT_IP_HEADER` | *(empty)* | Header carrying the real client IP behind a proxy (`CF-Connecting-IP`, `X-Forwarded-For`). Empty means use the connection's address. |
 | `SECBRIEF_TRUSTED_PROXIES` | *(empty)* | Comma-separated IPs or CIDRs of your proxy. The client-IP header is honoured only for connections from these addresses. |
+| `SECBRIEF_PUBLIC_URL` | *(empty)* | The site's own address with no path, for example `https://security.example.com`. It switches on search-engine indexing: canonical links, `robots.txt` and `sitemap.xml`. Empty keeps every page out of search engines (the safe default for local and test copies). |
 | `SECBRIEF_DISPLAY_TZ` | `UTC` | Time zone for displayed times, an IANA name such as `Australia/Brisbane`. Stored times are always UTC. |
 | `SECBRIEF_LOG_LEVEL` | `INFO` | Logging verbosity: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
 | `SECBRIEF_NVD_API_KEY` | *(empty)* | Optional NVD API key (see [API keys](#api-keys)). Sent as a header only; never logged or shown. |
@@ -110,6 +111,16 @@ Terminate TLS at the proxy and forward to `127.0.0.1:8080` (or the container on 
 ### How client IPs are decided
 
 By default SecBrief uses the connection's own address. The client-IP header is read **only** when the connection comes from an address in `SECBRIEF_TRUSTED_PROXIES`; otherwise it is ignored, so a visitor cannot spoof an address if the origin is ever reached directly. For headers with several entries (`X-Forwarded-For`), the right-most entry that is not itself a trusted proxy is used. The IP is used only for rate limiting and appears in no page.
+
+### Search engines
+
+Set `SECBRIEF_PUBLIC_URL` to the address people use (for example `https://security.example.com`) and recreate the container. SecBrief then:
+
+- adds a canonical link, a description and social-card tags to each page, with a per-page title;
+- serves `/robots.txt` (pointing at the sitemap) and `/sitemap.xml` (the main pages plus the CVE pages of recently exploited vulnerabilities);
+- keeps search results, the watchlist, source status, error pages and the JSON API out of the index.
+
+With the variable empty, every page carries `noindex` and `/robots.txt` disallows everything, so a local or test copy never reaches a search engine. After setting it, submit `/sitemap.xml` in Google Search Console and Bing Webmaster Tools. Crawlers that follow a CVE link fetch it from the upstream sources like any visitor (limited by the lookup rate limits above); if that load is a concern, rate-limit `/cve/*` at your edge.
 
 ### Browser security headers
 
@@ -225,13 +236,14 @@ SecBrief targets a Raspberry Pi 4 or 5 running a **64-bit** OS (the image is bui
 
 | Page | Purpose |
 |---|---|
-| `/` | Look up a CVE by ID; latest news headlines |
+| `/` | Briefing: latest KEV additions and security news; the header search opens a CVE by ID or searches |
 | `/cve/{id}` | CVE detail: severity, exploitation, platforms and remediation, references |
 | `/search?q=` | Full-text search of stored CVEs and news |
 | `/news` | News with region, category, source and text filters |
 | `/exploited` | Exploited / Now Critical |
 | `/watchlist` | Your browser-local watchlist |
 | `/sources`, `/about` | Source health; sources, terms and attribution |
+| `/robots.txt`, `/sitemap.xml` | Search-engine files (see [Search engines](#search-engines)) |
 
 Read-only JSON, no authentication: `GET /api/v1/cve/{id}`, `/api/v1/cve/summary?ids=` (up to 50 ids), `/api/v1/kev?days=`, `/api/v1/news`, `/api/v1/sources/status`, and `GET /healthz`. Errors use `{"error": "...", "detail": "..."}` with 400 (invalid input), 404, 429 (with `Retry-After`) or 503.
 

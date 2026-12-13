@@ -1,20 +1,24 @@
 {% extends "base.html" %}
 {% from "_macros.html" import source_note, scores, cwe_list, dataset_note with context %}
-{% block title %}{{ v.cve_id }} · SecBrief{% endblock %}
+{% block title %}{{ v.cve_id }}: severity, exploitation and fixes · SecBrief{% endblock %}
+{% block description -%}
+{% set d = (v.description or "")|plain_text|replace("\r", " ")|replace("\n", " ")|trim -%}
+{% if d %}{{ d|truncate(155, True, "…") }}{% else %}{{ v.cve_id }}: severity, exploitation status and vendor remediation.{% endif %}
+{%- endblock %}
 {% block head %}<script type="module" src="/static/watchlist.js"></script>{% endblock %}
 {% block content %}
 {% set cna_metrics = v.metrics|selectattr("source", "equalto", "cna")|list %}
 {% set cna_cwes = v.cwes|selectattr("source", "equalto", "cna")|list %}
 <div class="page-head">
   <div><p class="eyebrow">CVE record</p><h1><span class="accent">{{ v.cve_id }}</span></h1></div>
+  <div class="head-actions"><p><button id="watch-toggle" type="button" data-cve="{{ v.cve_id }}" aria-pressed="false" hidden>☆ Watch this CVE</button> <span id="watch-status" class="source" role="status" aria-live="polite"></span></p></div>
 </div>
-<p class="watch"><button id="watch-toggle" type="button" data-cve="{{ v.cve_id }}" aria-pressed="false" hidden>☆ Watch this CVE</button> <span id="watch-status" class="source" role="status" aria-live="polite"></span></p>
 {% if v.state == "rejected" %}<p class="notice warn"><strong>Rejected.</strong> This CVE ID was rejected and should not be used.</p>{% endif %}
 {% if v.stale %}<p class="notice warn">Some sections show cached data because a source could not be refreshed.</p>{% endif %}
 
 <section aria-labelledby="overview-h">
   <h2 id="overview-h">Overview</h2>
-  <p class="desc">{{ v.description or "No description published." }}</p>
+  <p class="desc">{{ (v.description or "No description published.")|plain_text }}</p>
   <dl>
     <dt>Assigner (CNA)</dt><dd>{{ v.cna or "n/a" }}</dd>
     <dt>Published</dt><dd>{{ v.published_at|local_time or "n/a" }}</dd>
@@ -48,7 +52,7 @@
     <dt>Date added</dt><dd>{{ v.kev.date_added }}</dd>
     <dt>Remediation due</dt><dd>{{ v.kev.due_date or "n/a" }}</dd>
     <dt>Known ransomware use</dt><dd>{{ v.kev.known_ransomware_use or "n/a" }}</dd>
-    <dt>Required action</dt><dd class="desc">{{ v.kev.required_action or "n/a" }}</dd>
+    <dt>Required action</dt><dd class="desc">{{ (v.kev.required_action or "n/a")|plain_text }}</dd>
   </dl>
   {% elif v.synced.kev %}<p>Not listed in the CISA KEV catalogue.</p>
   {% else %}<p>The KEV catalogue has not been synced yet, so exploitation status is unknown.</p>{% endif %}
@@ -83,11 +87,15 @@
 <section aria-labelledby="refs-h">
   <h2 id="refs-h">References</h2>
   {% if v.references %}
+  {% macro ref_list(refs) %}
   <ul class="refs">
-    {% for r in v.references %}
+    {% for r in refs %}
     <li>{% if r.url.startswith(("http://", "https://")) %}<a href="{{ r.url }}" rel="noopener noreferrer nofollow">{{ r.url }}</a>{% else %}{{ r.url }}{% endif %}{% if r.tags %} <span class="tags">{{ r.tags }}</span>{% endif %}</li>
     {% endfor %}
   </ul>
+  {% endmacro %}
+  {{ ref_list(v.references[:10]) }}
+  {% if v.references|length > 10 %}<details><summary>Show {{ v.references|length - 10 }} more references</summary>{{ ref_list(v.references[10:]) }}</details>{% endif %}
   {% else %}<p>No references published.</p>{% endif %}
   {{ source_note(v.sources.get("cve.org"), "CVE.org") }}
 </section>

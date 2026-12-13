@@ -105,7 +105,7 @@ def test_form_and_scope_note_without_a_query(client: TestClient) -> None:
     html = client.get("/search").text
     assert 'action="/search"' in html and 'maxlength="200"' in html and "<label" in html
     assert "already stored on this site" in html and "CVEs (" not in html
-    assert 'href="/search"' in html  # nav link
+    assert 'id="site-q"' in html and 'href="/search"' not in html  # header search, no Search tab
 
 
 def test_results_are_grouped_as_cves_and_news_with_correct_links(stocked: TestClient) -> None:
@@ -126,14 +126,22 @@ def test_matches_description_cve_id_and_product_names(stocked: TestClient) -> No
     assert cve_ids(page(stocked, "windows server")) == ["CVE-2024-0003"]  # words are ANDed
     assert cve_ids(page(stocked, "kernel")) == ["CVE-2024-0003"]
     assert cve_ids(page(stocked, "OPENSSH Server")) == ["CVE-2024-0001"]  # case-insensitive
-    assert cve_ids(page(stocked, "CVE-2024-0002")) == ["CVE-2024-0002"]
+    r = stocked.get("/search", params={"q": "CVE-2024-0002"}, follow_redirects=False)
+    assert (r.status_code, r.headers["location"]) == (
+        303,
+        "/cve/CVE-2024-0002",
+    )  # a bare ID opens the CVE
 
 
 def test_a_cached_cve_id_is_always_first_even_among_other_matches(client: TestClient) -> None:
     add_cve(client, "CVE-2024-1111", "A flaw related to CVE-2024-2222 in another product.")
     add_cve(client, "CVE-2024-2222", "Unrelated text.")
-    assert cve_ids(page(client, "cve-2024-2222"))[0] == "CVE-2024-2222"
-    assert cve_ids(page(client, " CVE-2024-2222 "))[0] == "CVE-2024-2222"
+    from secbrief.services.search import search_cves
+
+    # `/search` redirects a bare ID to its CVE page, so the ranking is checked in the service it still uses
+    for q in ("cve-2024-2222", " CVE-2024-2222 "):
+        _, rows = search_cves(client.app.state.engine, q)  # type: ignore[attr-defined]
+        assert rows[0]["cve_id"] == "CVE-2024-2222"
 
 
 def test_rejected_cve_is_tagged_and_missing_description_is_fine(stocked: TestClient) -> None:
@@ -229,3 +237,49 @@ def test_stored_text_with_search_syntax_characters_is_harmless(client: TestClien
     )
     html = page(client, "weird quoted")
     assert cve_ids(html) == ["CVE-2024-8888"] and "<b>html</b>" not in html
+
+
+def test_a_query_that_is_only_a_cve_id_opens_that_cve(client: TestClient) -> None:
+    r = client.get("/search", params={"q": " cve-2021-44228 "}, follow_redirects=False)
+    assert (r.status_code, r.headers["location"]) == (303, "/cve/CVE-2021-44228")
+    # text that merely mentions a CVE id is still a search, not a redirect
+    r = client.get("/search", params={"q": "CVE-2021-44228 log4j"}, follow_redirects=False)
+    assert r.status_code == 200 and "Stored CVEs (" in r.text
+
+
+# --- collapsible groups in one column (TASK-031) ---------------------------------------------------
+GROUP = '<details class="panel fold" open>'
+
+
+def test_non_empty_groups_are_open_details_with_the_heading_inside_the_summary(
+    stocked: TestClient,
+) -> None:
+    html = page(stocked, "openssh")
+    assert html.count(GROUP) == 3  # stored CVEs, news and the NVD group
+    assert '<summary><h2 id="cve-h">Stored CVEs (1)</h2></summary>' in html
+    assert '<summary><h2 id="news-h">News (1)</h2></summary>' in html
+    assert '<summary><h2 id="nvd-kw-h">NVD keyword matches' in html
+
+
+def test_empty_groups_are_flat_with_no_details(stocked: TestClient) -> None:
+    html = page(stocked, "nonexistentterm")
+    assert html.count(GROUP) == 1  # only the NVD group
+    assert '<h2 id="cve-h">Stored CVEs (0)</h2>' in html and '<h2 id="news-h">News (0)</h2>' in html
+
+
+def test_long_groups_show_five_rows_and_keep_the_rest_behind_show_more(client: TestClient) -> None:
+    for i in range(7):
+        add_cve(client, f"CVE-2024-{1000 + i}", "zebra flaw")
+    add_news(client, {"a": [(f"Zebra story number {i}", "x") for i in range(7)]})
+    html = page(client, "zebra")
+    assert "Show 2 more stored CVEs" in html and "Show 2 more stories" in html
+    assert len(cve_ids(html)) == 7 and len(news_titles(html)) == 7  # nothing is dropped
+    cve_part = html.split("Show 2 more stored CVEs</summary>")[1].split("</details>")[0]
+    assert len(cve_ids(cve_part)) == 2
+    news_part = html.split("Show 2 more stories</summary>")[1].split("</details>")[0]
+    assert len(news_titles(news_part)) == 2
+
+
+def test_results_are_one_column_with_no_side_by_side_grid(stocked: TestClient) -> None:
+    html = page(stocked, "openssh")
+    assert '<div class="stack">' in html and 'class="dash"' not in html

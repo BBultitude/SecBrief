@@ -1,6 +1,6 @@
 """TASK-021: the stylesheet's colour tokens meet WCAG 2.1 AA in both themes, and it stays CSP-safe.
 
-The tokens are read from `app.css` (dark in `:root`, light in the `prefers-color-scheme: light` block), so
+The tokens are read from `app.css` (dark in `:root`, light in `:root[data-theme="light"]`), so
 changing a colour that breaks contrast fails here instead of being found by eye.
 """
 
@@ -18,9 +18,12 @@ def tokens(block: str) -> dict[str, str]:
     return dict(re.findall(r"--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\b", block))
 
 
+LIGHT_BLOCK = ':root[data-theme="light"]'
+
+
 def themes() -> dict[str, dict[str, str]]:
-    dark = CSS.split("@media (prefers-color-scheme: light)")[0]
-    light = CSS.split("@media (prefers-color-scheme: light)")[1].split("*, *::before")[0]
+    dark, _, rest = CSS.partition(LIGHT_BLOCK)
+    light = rest.split("*, *::before")[0]
     return {"dark": tokens(dark), "light": {**tokens(dark), **tokens(light)}}
 
 
@@ -87,11 +90,30 @@ def test_button_text_meets_aa(theme: str) -> None:
 
 
 @pytest.mark.parametrize("theme", ["dark", "light"])
+def test_primary_button_hover_keeps_aa(theme: str) -> None:
+    # the hover used to be `filter: brightness(1.12)`, which took white-on-red below 4.5:1 in dark
+    t = themes()[theme]
+    assert ratio(t["btn-text"], t["btn-bg-hover"]) >= 4.5, ratio(t["btn-text"], t["btn-bg-hover"])
+    assert "brightness(" not in CSS
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_chip_text_meets_aa_on_its_own_tint(theme: str) -> None:
+    t = themes()[theme]
+    fill = int(re.search(r"--chip-fill:\s*(\d+)%", CSS).group(1)) / 100  # type: ignore[union-attr]
+    for surface in ("bg", "card", "card-2"):
+        for name in (*ACCENTS, "muted"):
+            tinted = mix(t[name], t[surface], fill)
+            assert ratio(t[name], tinted) >= 4.5, (theme, name, surface, ratio(t[name], tinted))
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
 def test_non_text_elements_meet_3_to_1(theme: str) -> None:
     t = themes()[theme]
-    for surface in ("bg", "card"):
+    for surface in ("bg", "card", "card-2"):  # panels and collapsible group headers sit on card-2
         assert ratio(t["focus"], t[surface]) >= 3.0, (theme, "focus ring", surface)
         assert ratio(t["field-border"], t[surface]) >= 3.0, (theme, "input border", surface)
+        assert ratio(t["link"], t[surface]) >= 3.0, (theme, "group chevron", surface)
 
 
 def test_both_themes_define_every_token_the_dark_theme_does() -> None:
@@ -116,7 +138,8 @@ def test_stylesheet_is_csp_safe_and_self_contained() -> None:
     assert "@import" not in CSS and "@font-face" not in CSS
     assert not re.search(r"url\(\s*['\"]?(https?:)?//", CSS)  # no external assets or fonts
     assert not re.search(r"url\(\s*['\"]?data:", CSS)
-    assert "prefers-color-scheme: light" in CSS and "color-scheme: dark" in CSS
+    # dark is the default for everyone; light only through the toggle (TASK-028)
+    assert LIGHT_BLOCK in CSS and "color-scheme: dark" in CSS and "prefers-color-scheme" not in CSS
 
 
 def test_no_template_or_script_uses_inline_styles() -> None:

@@ -86,7 +86,7 @@
     {% set items = v.advisories|selectattr("source_id", "equalto", sid)|selectattr("kind", "equalto", kind)|list %}
     {% if items %}
     <h3>{{ title }}</h3>
-    {% for a in items %}<div class="vendor-text">{% if kind == "exploitability" %}<p>{{ a.text }}</p>{% elif plain %}<p class="desc">{{ a.text }}</p>{% else %}{{ a.text|vendor_html }}{% endif %}</div>{% endfor %}
+    {% for a in items %}<div class="vendor-text">{% if kind == "exploitability" %}<p>{{ a.text }}</p>{% elif plain %}<div class="desc">{{ a.text|plain_code }}</div>{% else %}{{ a.text|vendor_html }}{% endif %}</div>{% endfor %}
     {% endif %}
   {% endfor %}
   {% endfor %}

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ status }} {{ title }} · SecBrief{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="eyebrow">Something went wrong</p><h1><span class="accent">{{ status }}</span> {{ title }}</h1></div></div>
 <section aria-labelledby="err-h"><h2 id="err-h">What happened</h2>

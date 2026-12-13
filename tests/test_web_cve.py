@@ -22,10 +22,16 @@ def client(tmp_path: Path, up: Upstream) -> Iterator[TestClient]:
     yield from make_client(tmp_path, up)
 
 
-def test_dashboard_has_lookup_form(client: TestClient) -> None:
+def test_dashboard_has_header_search_and_no_lookup_form_or_cards(client: TestClient) -> None:
     r = client.get("/")
     assert r.status_code == 200
-    assert 'action="/lookup"' in r.text and 'name="cve"' in r.text and "<label" in r.text
+    assert 'action="/search"' in r.text and 'id="site-q"' in r.text and 'for="site-q"' in r.text
+    assert 'action="/lookup"' not in r.text and 'class="cards"' not in r.text
+    assert (
+        "Vulnerability <span" in r.text
+        and 'class="panel c-red"' in r.text
+        and 'class="panel c-blue"' in r.text
+    )
     for name in SECURITY_HEADERS:
         assert name.lower() in r.headers
 
@@ -145,12 +151,12 @@ def test_stale_and_busy_messages(tmp_path: Path, up: Upstream) -> None:
         )  # inside the retry back-off: show state, don't refetch
         part = c.get(f"/cve/{LOG4J}/section/nvd").text
         assert (
-            "Source busy — showing cached data from" in part and "10.0" in part
+            "Source busy: showing cached data from" in part and "10.0" in part
         )  # cached data kept
         with engine.begin() as conn:
             conn.execute(text("UPDATE cve_source SET error='HTTP 503' WHERE source_id='nvd'"))
         part = c.get(f"/cve/{LOG4J}/section/nvd").text
-        assert "Source unavailable — showing cached data from" in part
+        assert "Source unavailable: showing cached data from" in part
         assert "Some sections show cached data" in c.get(f"/cve/{LOG4J}").text
 
 

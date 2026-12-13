@@ -63,8 +63,9 @@ from secbrief.web.routes_exploited import router as exploited_router
 from secbrief.web.routes_keyword import router as keyword_router
 from secbrief.web.routes_news import router as news_router
 from secbrief.web.routes_search import router as search_router
+from secbrief.web.routes_seo import router as seo_router
 from secbrief.web.routes_sources import router as sources_router
-from secbrief.web.sanitise import vendor_html
+from secbrief.web.sanitise import plain_code, plain_text, vendor_html
 from secbrief.web.security import SecurityHeadersMiddleware
 
 WEB_DIR = Path(__file__).parent
@@ -176,6 +177,8 @@ def create_app(
     app.state.miss_limiter = RateLimiter(settings.lookup_miss_limit_per_min)
     templates = Jinja2Templates(directory=WEB_DIR / "templates")  # autoescape on for .html
     templates.env.filters["vendor_html"] = vendor_html
+    templates.env.filters["plain_code"] = plain_code
+    templates.env.filters["plain_text"] = plain_text
     templates.env.globals.update(
         EOL_TEXT=EOL_TEXT,
         FAMILY_ORDER=FAMILY_ORDER,
@@ -189,6 +192,7 @@ def create_app(
         AMAZON_NOTE_TEXT=AMAZON_NOTE_TEXT,
     )
     tz = ZoneInfo(settings.display_tz)
+    templates.env.globals["PUBLIC_URL"] = settings.public_url
     templates.env.filters["local_time"] = lambda d: (
         d.astimezone(tz).strftime("%Y-%m-%d %H:%M %Z") if isinstance(d, datetime) else ""
     )
@@ -203,6 +207,7 @@ def create_app(
     app.include_router(keyword_router)
     app.include_router(news_router)
     app.include_router(search_router)
+    app.include_router(seo_router)
     app.include_router(sources_router)
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
 

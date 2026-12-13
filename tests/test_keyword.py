@@ -445,13 +445,15 @@ def test_section_and_wait_render_the_same_results(client: TestClient) -> None:
         assert "may include unrelated CVEs and miss CVEs that do not name the product." in text_
         assert 'href="/cve/CVE-2026-20115"' in text_ and "(15)" in text_
         assert "Showing the newest" not in text_  # all 15 shown
-    assert "hx-get" not in full.text.split('id="nvd-keyword"')[1].split("</section>")[0]
+    assert (
+        'hx-get="/search/section/nvd' not in full.text
+    )  # the no-JavaScript page has no deferred load
 
 
 def test_page_says_newest_200_of_total_when_truncated(tmp_path: Path, up: Upstream) -> None:
     for c in make_client(tmp_path, up):
         html = c.get("/search/section/nvd", params={"q": "apache"}).text
-        assert "(4674)" in html and "Showing the newest 4 of 4674" in html  # trimmed fixture
+        assert "(4,674)" in html and "Showing the newest 4 of 4,674" in html  # trimmed fixture
 
 
 def test_page_escapes_descriptions_and_the_keyword(client: TestClient) -> None:
@@ -504,3 +506,17 @@ async def test_keyword_prune_job_runs_daily_and_records_a_sync_run(engine: Engin
             text("SELECT status, records_changed FROM sync_run WHERE job='keyword_prune'")
         )
         assert row.one() == ("ok", 1)
+
+
+def test_section_response_swaps_only_the_body_and_updates_the_count(client: TestClient) -> None:
+    html = client.get("/search/section/nvd", params={"q": "meraki"}).text
+    assert 'id="nvd-body"' in html
+    assert 'id="nvd-count" hx-swap-oob="true"' in html and 'id="nvd-jump"' in html
+    # the group, its heading and its open/closed state stay on the page, outside the swap
+    assert "<details" not in html.replace('<details class="more-rows">', "") and "<h2" not in html
+
+
+def test_wait_page_has_the_group_with_its_count_and_no_swap_markup(client: TestClient) -> None:
+    html = client.get("/search", params={"q": "meraki", "wait": "1"}).text
+    assert html.count('<summary><h2 id="nvd-kw-h">') == 1
+    assert '<span id="nvd-count"> (15)</span>' in html and "hx-swap-oob" not in html

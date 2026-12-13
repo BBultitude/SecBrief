@@ -48,7 +48,7 @@ async def nvd_section(request: Request, q: str = "") -> Response:
     keyword = _eligible(q, "q")
     view, _ = await load_keyword(request, keyword)
     return request.app.state.templates.TemplateResponse(  # type: ignore[no-any-return]
-        request, "partials/keyword.html", {"kv": view}
+        request, "partials/keyword.html", {"kv": view, "oob": True}
     )
 
 

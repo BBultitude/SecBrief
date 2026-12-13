@@ -3,22 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false}'>
   <title>{% block title %}SecBrief{% endblock %}</title>
+  <meta name="description" content="{% block description %}Daily vulnerability briefing: the latest CISA KEV exploited vulnerabilities and security news, with severity, exploitation status and vendor fixes for any CVE.{% endblock %}">
+  {# Indexing is opt-in: without SECBRIEF_PUBLIC_URL every page says noindex (TASK-030). #}
+  {% if PUBLIC_URL %}{% block robots %}{% endblock %}
+  <link rel="canonical" href="{% block canonical %}{{ PUBLIC_URL }}{{ request.url.path }}{% endblock %}">
+  <meta property="og:url" content="{{ self.canonical() }}">
+  {% else %}<meta name="robots" content="noindex">
+  {% endif %}
+  <meta property="og:site_name" content="SecBrief">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ self.title() }}">
+  <meta property="og:description" content="{{ self.description() }}">
+  <meta name="twitter:card" content="summary">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/theme.js"></script>
   <script src="/static/vendor/htmx.min.js" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  {% macro nav_link(href, label, also=()) -%}
-  <a href="{{ href }}"{% if request.url.path == href or request.url.path in also or (href != "/" and request.url.path.startswith(href ~ "/")) %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% macro nav_link(href, label) -%}
+  <a href="{{ href }}"{% if request.url.path == href or (href != "/" and request.url.path.startswith(href ~ "/")) %} aria-current="page"{% endif %}>{{ label }}</a>
   {%- endmacro %}
-  <header><a class="brand" href="/">SecBrief</a><nav aria-label="Main">{{ nav_link("/", "Look up", ("/lookup",)) }}{{ nav_link("/news", "News") }}{{ nav_link("/search", "Search") }}{{ nav_link("/watchlist", "Watchlist") }}{{ nav_link("/exploited", "Exploited now") }}</nav></header>
-  <main id="main">{% block content %}{% endblock %}</main>
+  <header>
+    <a class="brand" href="/">SecBrief</a>
+    <nav aria-label="Main">{{ nav_link("/", "Briefing") }}{{ nav_link("/news", "News") }}{{ nav_link("/exploited", "Exploited") }}{{ nav_link("/watchlist", "Watchlist") }}</nav>
+    <form class="site-search" action="/search" method="get" role="search" aria-label="Site search">
+      <label for="site-q" class="sr-only">Search by CVE ID or keyword</label>
+      <input id="site-q" name="q" type="text" required maxlength="200" value="{{ q|default("") }}" autocomplete="off" spellcheck="false" placeholder="CVE ID or keyword">
+      <button type="submit">Search</button>
+    </form>
+    <button id="theme-toggle" type="button" aria-pressed="false" aria-label="Light theme" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+  </header>
+  <main id="main" tabindex="-1">{% block content %}{% endblock %}</main>
   <footer>
-    <p class="eyebrow">SecBrief</p>
     <p>Data from CVE.org, NVD, Microsoft MSRC, CISA KEV, FIRST EPSS, endoflife.date and Linux distribution security trackers. See <a href="/about">About</a> for sources and terms.</p>
     <p><a href="/sources">Sources status</a> · <a href="/about">About</a></p>
   </footer>

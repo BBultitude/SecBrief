@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Sources · SecBrief{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% macro table(rows, label, show_attempt=true) %}
 <div class="table-wrap" tabindex="0" role="region" aria-label="{{ label }}">
 <table>

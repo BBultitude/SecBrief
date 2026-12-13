@@ -273,7 +273,7 @@ def test_dashboard_shows_the_five_latest_headlines(client: TestClient) -> None:
     html = client.get("/").text
     shown = re.findall(r"<h3><a [^>]*>(Headline \d)</a></h3>", html)
     assert shown == [f"Headline {n}" for n in range(5)] and 'href="/news"' in html
-    assert 'action="/lookup"' in html  # the lookup box is still there
+    assert 'action="/search"' in html  # the header search is on every page
 
 
 # --- API shape ----------------------------------------------------------------------------------------------

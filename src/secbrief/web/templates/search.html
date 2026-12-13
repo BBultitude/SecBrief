@@ -1,62 +1,90 @@
 {% extends "base.html" %}
 {% from "_macros.html" import news_item with context %}
 {% block head %}<script type="module" src="/static/watchlist.js"></script>{% endblock %}
-{% block title %}{% if q %}Search: {{ q }} · {% endif %}SecBrief{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block title %}{% if q %}Search: {{ q }}{% else %}Search{% endif %} · SecBrief{% endblock %}
 {% block content %}
 <div class="page-head">
   <div><p class="eyebrow">Find</p><h1><span class="accent">Search</span></h1></div>
-  <p class="lede source">CVE results cover records already stored on this site (CVEs that have been looked up, or added to the CISA KEV catalogue). To check any other CVE, <a href="/">look it up by ID</a>.</p>
+  <p class="lede source">CVE results cover records already stored on this site (CVEs that have been looked up, or added to the CISA KEV catalogue). A full CVE ID, such as CVE-2021-44228, opens that CVE directly.</p>
 </div>
-<section aria-labelledby="search-h">
-<h2 id="search-h">Search CVEs and news</h2>
-<form action="/search" method="get" role="search">
-  <label for="q">Search CVEs and news</label>
-  <div class="row">
-    <input id="q" name="q" type="text" required maxlength="200" value="{{ q }}" autocomplete="off" placeholder="e.g. openssh, log4j, ransomware">
-    <button type="submit">Search</button>
-  </div>
-</form>
-</section>
-
 {% if q %}
-<section aria-labelledby="cve-h">
-  <h2 id="cve-h">CVEs ({{ total_cves }})</h2>
-  {% if cves %}
-  <ul class="results">
-    {% for c in cves %}
-    <li>
-      <a href="/cve/{{ c.cve_id }}"><strong>{{ c.cve_id }}</strong></a>{% if c.state == "rejected" %} <span class="tag">Rejected</span>{% endif %}
-      <span class="source">{% if c.cna %}{{ c.cna }}{% endif %}{% if c.published %} · published {{ c.published|local_time }}{% endif %}</span>
-      {% if c.excerpt %}<p>{{ c.excerpt }}</p>{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
+{# One column, each group collapsible with a native <details> (open by default, works without JavaScript).
+   The small result sets come first; the NVD list, which can run to thousands, goes last (TASK-031). #}
+{% macro cve_rows(rows) %}
+<ul class="results">
+  {% for c in rows %}
+  <li>
+    <a href="/cve/{{ c.cve_id }}"><strong>{{ c.cve_id }}</strong></a>{% if c.state == "rejected" %} <span class="tag">Rejected</span>{% endif %}
+    <span class="source">{% if c.cna %}{{ c.cna }}{% endif %}{% if c.published %} · published {{ c.published|local_time }}{% endif %}</span>
+    {% if c.excerpt %}<p>{{ c.excerpt }}</p>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+<div class="stack">
+<div class="results-head">
+  <p class="eyebrow quiet">Results for "{{ q }}"</p>
+  <nav class="jump" aria-label="Jump to results">
+    <a href="#cve-h">Stored CVEs <span class="count">{{ total_cves }}</span></a>
+    <a href="#news-h">News <span class="count">{{ news.total }}</span></a>
+    {% if keyword or keyword_note %}<a id="nvd-jump" href="#nvd-kw-h">NVD matches{% if kv and kv.total_results is not none %} <span class="count">{{ "{:,}".format(kv.total_results) }}</span>{% endif %}</a>{% endif %}
+  </nav>
+  {% if keyword %}<p><button id="watch-keyword" type="button" data-keyword="{{ keyword }}" aria-pressed="false" hidden>☆ Watch this keyword</button> <span id="watch-status" class="source" role="status" aria-live="polite"></span></p>{% endif %}
+</div>
+
+{% if cves %}
+<details class="panel fold" open>
+  <summary><h2 id="cve-h">Stored CVEs ({{ total_cves }})</h2></summary>
+  {{ cve_rows(cves[:5]) }}
+  {% if cves|length > 5 %}<details class="more-rows"><summary>Show {{ cves|length - 5 }} more stored CVEs</summary>{{ cve_rows(cves[5:]) }}</details>{% endif %}
   {% if total_cves > cves|length %}<p class="source">Showing the best {{ cves|length }} of {{ total_cves }} matches. Add more words to narrow the search.</p>{% endif %}
-  {% else %}<p>No stored CVE matches "{{ q }}".</p>{% endif %}
+</details>
+{% else %}
+<section class="panel" aria-labelledby="cve-h">
+  <h2 id="cve-h">Stored CVEs (0)</h2>
+  <p>No stored CVE matches "{{ q }}".</p>
 </section>
+{% endif %}
+
+{% if news.items %}
+<details class="panel fold" open>
+  <summary><h2 id="news-h">News ({{ news.total }})</h2></summary>
+  {% for it in news.items[:5] %}{{ news_item(it, 3) }}{% endfor %}
+  {% if news.items|length > 5 %}<details class="more-rows"><summary>Show {{ news.items|length - 5 }} more stories</summary>{% for it in news.items[5:] %}{{ news_item(it, 3) }}{% endfor %}</details>{% endif %}
+  {% if news.total > news.items|length %}<p><a class="more" href="/news?q={{ q|urlencode }}">See all {{ news.total }} matching stories</a></p>{% endif %}
+</details>
+{% else %}
+<section class="panel" aria-labelledby="news-h">
+  <h2 id="news-h">News (0)</h2>
+  <p>No news story matches "{{ q }}".</p>
+</section>
+{% endif %}
 
 {% if keyword %}
-  <p><button id="watch-keyword" type="button" data-keyword="{{ keyword }}" aria-pressed="false" hidden>☆ Watch this keyword</button> <span id="watch-status" class="source" role="status" aria-live="polite"></span></p>
+{# The heading lives outside the htmx swap, so a visitor's open/closed choice survives the load (the swap
+   replaces only #nvd-body and updates the count out of band). #}
+<details class="panel fold" open>
+  <summary><h2 id="nvd-kw-h">NVD keyword matches<span id="nvd-count">{% if kv and kv.total_results is not none %} ({{ "{:,}".format(kv.total_results) }}){% endif %}</span></h2></summary>
   {% if kv %}
-    {% set kv = kv %}{% include "partials/keyword.html" %}
+    {% include "partials/keyword.html" %}
   {% else %}
-  <section id="nvd-keyword" hx-get="/search/section/nvd?q={{ keyword|urlencode }}" hx-trigger="load" hx-swap="outerHTML" aria-busy="true" aria-labelledby="nvd-kw-h">
-    <h2 id="nvd-kw-h">NVD keyword matches</h2>
+  <div id="nvd-body" hx-get="/search/section/nvd?q={{ keyword|urlencode }}" hx-trigger="load" hx-swap="outerHTML" aria-busy="true">
     <p>Loading NVD matches… <a href="/search?q={{ q|urlencode }}&amp;wait=1">Load without waiting for JavaScript</a></p>
-  </section>
+  </div>
   {% endif %}
+</details>
 {% elif keyword_note %}
-<section aria-labelledby="nvd-kw-h">
+<section class="panel" aria-labelledby="nvd-kw-h">
   <h2 id="nvd-kw-h">NVD keyword matches</h2>
   <p class="source">{{ keyword_note }}</p>
 </section>
 {% endif %}
-
-<section aria-labelledby="news-h">
-  <h2 id="news-h">News ({{ news.total }})</h2>
-  {% for it in news.items %}{{ news_item(it, 3) }}
-  {% else %}<p>No news story matches "{{ q }}".</p>{% endfor %}
-  {% if news.total > news.items|length %}<p><a href="/news?q={{ q|urlencode }}">See all {{ news.total }} matching stories</a></p>{% endif %}
+</div>
+{% else %}
+<section class="panel" aria-labelledby="search-h">
+  <h2 id="search-h">Search the briefing</h2>
+  <p>Enter a CVE ID, a product name or a word from a headline in the search box at the top of the page.</p>
 </section>
 {% endif %}
 {% endblock %}

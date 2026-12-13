@@ -2,6 +2,7 @@
 
 import logging
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from ipaddress import IPv4Network, IPv6Network, ip_network
@@ -54,6 +55,7 @@ class Settings:
     news_retention_days: int = 360
     news_poll_minutes: int = 30
     news_group_similarity: float = 0.6
+    public_url: str = ""  # own origin, e.g. https://security.example.com; empty = not indexed
     nvd_api_key: str = field(default="", repr=False)  # secret: never logged or rendered
 
     @classmethod
@@ -74,6 +76,11 @@ class Settings:
             ZoneInfo(tz)
         except (ZoneInfoNotFoundError, ValueError):
             raise ValueError("SECBRIEF_DISPLAY_TZ must be an IANA time zone name") from None
+        public_url = env.get("SECBRIEF_PUBLIC_URL", "").strip().rstrip("/")
+        if public_url and not re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d{1,5})?", public_url):
+            raise ValueError(
+                "SECBRIEF_PUBLIC_URL must be a site address with no path, for example https://security.example.com"
+            )
         return cls(
             data_dir=Path(env.get("SECBRIEF_DATA_DIR", "/data") or "/data"),
             rate_limit_per_min=_int(env, "SECBRIEF_RATE_LIMIT_PER_MIN", 60),
@@ -90,5 +97,6 @@ class Settings:
             news_retention_days=_int(env, "SECBRIEF_NEWS_RETENTION_DAYS", 360),
             news_poll_minutes=_int(env, "SECBRIEF_NEWS_POLL_MINUTES", 30),
             news_group_similarity=_float(env, "SECBRIEF_NEWS_GROUP_SIMILARITY", 0.6),
+            public_url=public_url,
             nvd_api_key=env.get("SECBRIEF_NVD_API_KEY", "").strip(),
         )

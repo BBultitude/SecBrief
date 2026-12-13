@@ -3,9 +3,9 @@
 <p class="source">
   {% if s is none %}Source not queried.
   {% elif s.status == 'ok' %}Source: <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a> · retrieved {{ s.retrieved_at|local_time }}
-  {% elif s.busy and s.stale %}Source busy — showing cached data from {{ s.retrieved_at|local_time }}. <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a>
-  {% elif s.busy %}Source busy — try again shortly. <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a>
-  {% elif s.stale %}Source unavailable — showing cached data from {{ s.retrieved_at|local_time }}. <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a>
+  {% elif s.busy and s.stale %}Source busy: showing cached data from {{ s.retrieved_at|local_time }}. <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a>
+  {% elif s.busy %}Source busy. Try again shortly. <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a>
+  {% elif s.stale %}Source unavailable: showing cached data from {{ s.retrieved_at|local_time }}. <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a>
   {% else %}Source unavailable. <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a>
   {% endif %}
 </p>
@@ -49,11 +49,15 @@
 </div>
 {% endmacro %}
 
-{# One news story. `level` is the heading level of the headline (2 on /news, 3 on the dashboard). #}
-{% macro news_item(it, level=2) %}
+{# One news story. `level` is the heading level of the headline (2 on /news, 3 on the dashboard). `compact` is the
+   landing-page row: headline, source and time. #}
+{% macro news_item(it, level=2, compact=false) %}
 {% set h = "h" ~ level %}
-<article class="news-item">
+<article class="news-item{% if compact %} compact{% endif %}">
   <{{ h }}>{% if it.canonical_url.startswith(("https://", "http://")) %}<a href="{{ it.canonical_url }}" rel="noopener noreferrer nofollow">{{ it.title }}</a>{% else %}{{ it.title }}{% endif %}</{{ h }}>
+  {% if compact %}
+  <p class="source meta"><span>{{ it.source_name }} · {{ it.category }}</span><time datetime="{{ it.published_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ it.published_at|local_time }}</time></p>
+  {% else %}
   <p class="source">{{ it.source_name }} · {{ it.region }} · {{ it.category }} · <time datetime="{{ it.published_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ it.published_at|local_time }}</time>{% if it.is_updated %} <span class="tag">Updated{% if it.updated_at %} {{ it.updated_at|local_time }}{% endif %}</span>{% endif %}</p>
   {% if it.description %}<p>{{ it.description }}</p>{% endif %}
   {% if it.cves %}<p class="source">CVEs: {% for c in it.cves %}<a href="/cve/{{ c }}">{{ c }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
@@ -64,6 +68,7 @@
     <li>{{ o.source_name }}: {% if o.canonical_url.startswith(("https://", "http://")) %}<a href="{{ o.canonical_url }}" rel="noopener noreferrer nofollow">{{ o.title }}</a>{% else %}{{ o.title }}{% endif %}</li>
     {% endfor %}
   </ul>
+  {% endif %}
   {% endif %}
 </article>
 {% endmacro %}
