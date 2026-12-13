@@ -3,7 +3,7 @@
 Without it the site asks to be left out of search engines.
 """
 
-from xml.sax.saxutils import escape
+from html import escape  # escapes the XML special characters too; xml.sax would trip Bandit B406
 
 from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse, Response

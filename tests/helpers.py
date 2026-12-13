@@ -9,6 +9,7 @@ from collections import Counter
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -306,3 +307,21 @@ def make_client(tmp_path: Path, up: Upstream, **kw: object) -> Iterator[TestClie
     app = create_app(settings, transport=httpx.MockTransport(up))
     with TestClient(app, raise_server_exceptions=False, client=("203.0.113.9", 5000)) as c:
         yield c
+
+
+class _ScriptTags(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.tags: list[dict[str, str | None]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "script":
+            self.tags.append(dict(attrs))
+
+
+def script_tags(html: str) -> list[dict[str, str | None]]:
+    """The attributes of every <script> tag, read with a real HTML parser rather than a regex."""
+    parser = _ScriptTags()
+    parser.feed(html)
+    parser.close()
+    return parser.tags

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from helpers import LOG4J, Upstream, make_client
+from helpers import LOG4J, Upstream, make_client, script_tags
 from sqlalchemy import Engine, text
 
 from secbrief.storage.lifecycle import LifecycleStore
@@ -177,16 +177,14 @@ def test_summary_is_not_mistaken_for_a_cve_id_and_the_cve_api_still_works(
 
 
 # --- pages and JavaScript ----------------------------------------------------------------------------------
-def scripts(html: str) -> list[str]:
-    return re.findall(r"<script\b[^>]*>", html)
-
-
 def test_watchlist_page_has_no_inline_script_and_keeps_the_csp(client: TestClient) -> None:
     r = client.get("/watchlist")
     assert r.status_code == 200 and "Stored only in this browser" in r.text
-    tags = scripts(r.text)
+    tags = script_tags(r.text)
     assert (
-        tags and all(" src=" in t for t in tags) and any("/static/watchlist.js" in t for t in tags)
+        tags
+        and all("src" in t for t in tags)
+        and any(t.get("src") == "/static/watchlist.js" for t in tags)
     )
     assert (
         not re.search(r"\son[a-z]+=", r.text) and "javascript:" not in r.text
@@ -205,7 +203,7 @@ def test_cve_page_has_the_star_and_loads_the_module(client: TestClient) -> None:
         and 'aria-pressed="false"' in html
     )
     assert "hidden" in html.split('id="watch-toggle"')[1].split(">")[0]  # shown by the script only
-    assert all(" src=" in t for t in scripts(html)) and "/static/watchlist.js" in html
+    assert all("src" in t for t in script_tags(html)) and "/static/watchlist.js" in html
     assert 'role="status"' in html  # announcements for assistive technology
 
 

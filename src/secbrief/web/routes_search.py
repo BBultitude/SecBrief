@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from secbrief.cve_id import normalise_cve_id
+from secbrief.cve_id import cve_path, normalise_cve_id
 from secbrief.keyword import check_keyword
 from secbrief.services.search import MAX_QUERY, search_cves
 from secbrief.web.routes_keyword import load_keyword
@@ -33,7 +33,7 @@ async def search(request: Request, q: str = "", wait: bool = False) -> Response:
         raise HTTPException(400, f"Search text must be at most {MAX_QUERY} characters.")
     q = q.strip()
     if cve_id := normalise_cve_id(q):  # the header search box serves both lookup and search
-        return RedirectResponse(f"/cve/{cve_id}", status_code=303)
+        return RedirectResponse(cve_path(cve_id), status_code=303)
     cves: list[dict[str, Any]] = []
     total_cves = 0
     news = None

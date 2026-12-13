@@ -10,7 +10,7 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from helpers import LOG4J, Upstream, make_client
+from helpers import LOG4J, Upstream, make_client, script_tags
 from sqlalchemy import Engine, text
 
 from secbrief.connectors.cveorg import CveOrgConnector
@@ -397,7 +397,7 @@ def test_new_pages_keep_the_csp_and_have_no_inline_script(client: TestClient) ->
     for path in ("/sources", "/about"):
         r = client.get(path)
         assert "content-security-policy" in r.headers and not re.search(r"\son[a-z]+=", r.text)
-        assert all(" src=" in t for t in re.findall(r"<script\b[^>]*>", r.text))
+        assert all("src" in t for t in script_tags(r.text))
 
 
 def test_status_text_does_not_leak_secrets_or_urls_with_credentials(client: TestClient) -> None:

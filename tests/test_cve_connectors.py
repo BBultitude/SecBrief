@@ -2,6 +2,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 import pytest
@@ -10,7 +11,7 @@ from secbrief.connectors.cveorg import CveOrgConnector, parse_cve_org
 from secbrief.connectors.errors import CveNotFound, UpstreamError
 from secbrief.connectors.nvd import NvdConnector, parse_nvd
 from secbrief.connectors.records import CanonicalCve, NvdEnrichment
-from secbrief.cve_id import normalise_cve_id
+from secbrief.cve_id import cve_path, normalise_cve_id
 
 FIX = Path(__file__).parent / "fixtures"
 NOW = datetime(2026, 12, 12, tzinfo=UTC)
@@ -27,7 +28,8 @@ def test_cve_org_rich_record() -> None:
     assert r.description and r.description.startswith("Apache Log4j2")
     assert r.published_at == datetime(2021, 12, 10, tzinfo=UTC)
     assert r.cwes == ("CWE-502", "CWE-400", "CWE-20")
-    assert len(r.references) == 53 and r.references[0].url.startswith("https://logging.apache.org")
+    assert len(r.references) == 53
+    assert urlparse(r.references[0].url).hostname == "logging.apache.org"
     assert r.metrics == ()  # this CNA published no CVSS; CISA-ADP scores are not CNA scores
     assert (r.source_id, r.source_url) == (
         "cve.org",
@@ -145,3 +147,12 @@ def test_normalise_cve_id() -> None:
     assert normalise_cve_id("CVE-2021-1234567") == "CVE-2021-1234567"
     for bad in ("CVE-21-1", "CVE-2021-123", "CVE-2021-12a4", "CVE-2021-" + "9" * 40, "", "x"):
         assert normalise_cve_id(bad) is None
+
+
+@pytest.mark.parametrize(
+    "cve_id",
+    ["CVE-2021-44228", "CVE-2026-0342", "CVE-2024-1000001", "CVE-1999-0067", "CVE-2021-1234567"],
+)
+def test_cve_path_returns_real_ids_unchanged(cve_id: str) -> None:
+    assert normalise_cve_id(cve_id) == cve_id
+    assert cve_path(cve_id) == f"/cve/{cve_id}"

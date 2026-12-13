@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from secbrief.connectors.errors import CveNotFound
-from secbrief.cve_id import normalise_cve_id
+from secbrief.cve_id import cve_path, normalise_cve_id
 from secbrief.services.lookup import CanonicalUnavailable, CveView, LookupService
 from secbrief.web.ratelimit import enforce_lookup_miss
 from secbrief.web.routes_exploited import latest_kev
@@ -60,7 +60,7 @@ async def index(request: Request) -> Response:
 
 @router.get("/lookup")
 def lookup(cve: str = Query("")) -> RedirectResponse:
-    return RedirectResponse(f"/cve/{_valid_id(cve)}", status_code=303)
+    return RedirectResponse(cve_path(_valid_id(cve)), status_code=303)
 
 
 @router.get("/watchlist", response_class=HTMLResponse)
