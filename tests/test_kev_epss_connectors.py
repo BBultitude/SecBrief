@@ -41,8 +41,9 @@ def test_parse_kev_real_sample() -> None:
     log4j = next(r for r in rows if r["cve_id"] == "CVE-2021-44228")
     assert log4j["date_added"] == "2021-12-10" and log4j["known_ransomware_use"] == "Known"
     assert log4j["vendor"] and log4j["product"] and log4j["required_action"] and log4j["due_date"]
-    assert set(log4j) == {"cve_id", "vendor", "product", "date_added", "due_date",
+    assert set(log4j) == {"cve_id", "vendor", "product", "name", "date_added", "due_date",
                           "known_ransomware_use", "required_action", "notes"}  # fmt: skip
+    assert "Log4j2" in log4j["name"]  # CISA's vulnerabilityName
 
 
 def test_parse_kev_skips_malformed_entries_instead_of_guessing() -> None:
@@ -208,3 +209,16 @@ async def test_stream_helper_respects_allow_list_and_budget() -> None:
         async with c.stream("https://evil.example.org/a"):
             pass
     await c.aclose()
+
+
+def test_a_synced_kev_row_without_a_name_gets_it_at_the_next_sync(engine: Engine) -> None:
+    """DC4-05: rows loaded before the `name` column existed are filled by the next full sync."""
+    ds = Datasets(engine)
+    rows = parse_kev({"vulnerabilities": [kev_entry("CVE-2026-0001", "2026-12-01", name="Named")]})
+    ds.upsert_kev(rows, min_rows=1)
+    with engine.begin() as c:
+        c.execute(text("UPDATE kev SET name = NULL"))
+    changed, new = ds.upsert_kev(rows, min_rows=1)
+    assert (changed, new) == (1, [])
+    with engine.connect() as c:
+        assert c.execute(text("SELECT name FROM kev")).scalar() == "Named"

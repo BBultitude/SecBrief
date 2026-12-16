@@ -4,23 +4,26 @@ from typing import Any
 
 from sqlalchemy import Engine, select, text
 
+from secbrief.aliases import Aliases, expand_query
 from secbrief.cve_id import normalise_cve_id
-from secbrief.news.text import fts_query
+from secbrief.news.text import fts_match
 from secbrief.storage.db import reflect_tables
 
 MAX_QUERY = 200  # Design-v1 §9
 CVE_LIMIT = 25
 
 
-def search_cves(engine: Engine, q: str, limit: int = CVE_LIMIT) -> tuple[int, list[dict[str, Any]]]:
+def search_cves(
+    engine: Engine, q: str, limit: int = CVE_LIMIT, aliases: Aliases | None = None
+) -> tuple[int, list[dict[str, Any]]]:
     """(total matches, best `limit` matches) among cached CVEs by id, description or product.
 
-    Free text is turned into quoted FTS tokens (`fts_query`) and passed as a bound parameter, so
-    no operator can reach the query. A CVE id that is cached always comes first."""
+    Free text is turned into quoted FTS tokens (`fts_match`, with alias alternatives) passed as a
+    bound parameter, so no operator can reach the query. A cached CVE id always comes first."""
     t = reflect_tables(engine).tables["cve"]
     cols = (t.c.cve_id, t.c.description, t.c.published_at, t.c.state, t.c.cna)
     exact_id = normalise_cve_id(q.strip())
-    match = fts_query(q)
+    match = fts_match(expand_query(q, aliases).alternatives)
     with engine.connect() as c:
         exact = (
             c.execute(select(*cols).where(t.c.cve_id == exact_id)).mappings().first()

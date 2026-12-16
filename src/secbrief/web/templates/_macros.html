@@ -60,12 +60,12 @@
 {% macro news_item(it, level=2, compact=false, extra=false) %}
 {% set h = "h" ~ level %}
 <article class="news-item{% if compact %} compact{% endif %}"{% if extra %} hidden{% endif %}>
-  <{{ h }}>{% if it.canonical_url.startswith(("https://", "http://")) %}<a href="{{ it.canonical_url }}" rel="noopener noreferrer nofollow">{{ it.title }}</a>{% else %}{{ it.title }}{% endif %}</{{ h }}>
+  <{{ h }}>{% if it.canonical_url.startswith(("https://", "http://")) %}<a href="{{ it.canonical_url }}" rel="noopener noreferrer nofollow">{{ it.title|highlight(hl|default(())) }}</a>{% else %}{{ it.title|highlight(hl|default(())) }}{% endif %}</{{ h }}>
   {% if compact %}
   <p class="source meta"><span>{{ it.source_name }} · {{ it.category }}{% if it.published_at|is_today %} <span class="tag">Today</span>{% endif %}</span><time datetime="{{ it.published_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ it.published_at|local_time }}</time></p>
   {% else %}
   <p class="source">{{ it.source_name }} · {{ it.region }} · {{ it.category }} · <time datetime="{{ it.published_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ it.published_at|local_time }}</time>{% if it.published_at|is_today %} <span class="tag">Today</span>{% endif %}{% if it.is_updated %} <span class="tag">Updated{% if it.updated_at %} {{ it.updated_at|local_time }}{% endif %}</span>{% endif %}</p>
-  {% if it.description %}<p>{{ it.description }}</p>{% endif %}
+  {% if it.description %}<p>{{ it.description|highlight(hl|default(())) }}</p>{% endif %}
   {% if it.cves %}<p class="source">CVEs: {% for c in it.cves %}<a href="/cve/{{ c }}">{{ c }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
   {% if it.also_covered_by %}
   <p class="source">Also covered by:</p>

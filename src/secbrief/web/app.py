@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import Engine, text
 
+from secbrief.aliases import load_aliases
 from secbrief.config import Settings, retired_in_use
 from secbrief.connectors.alpine import AlpineCveConnector, AlpineSecdbConnector
 from secbrief.connectors.amazon import AmazonAlasConnector, AmazonCveConnector
@@ -65,6 +66,7 @@ from secbrief.storage.lifecycle import LifecycleStore
 from secbrief.storage.nvd_mirror import NvdMirrorStore
 from secbrief.web.due import due_status
 from secbrief.web.errors import register_error_handlers
+from secbrief.web.highlight import highlight
 from secbrief.web.ratelimit import RateLimiter, RateLimitMiddleware
 from secbrief.web.routes_cve import router as cve_router
 from secbrief.web.routes_exploited import router as exploited_router
@@ -98,6 +100,7 @@ def create_app(
             overrides_path(settings.data_dir)
         )  # an invalid overrides file stops start-up
         feeds = load_feeds(feeds_path(settings.data_dir))  # so does an invalid feeds file
+        app.state.aliases = load_aliases(settings.data_dir)  # and an invalid aliases file
         app.state.engine = open_db(settings.data_dir)
         datasets = app.state.datasets = Datasets(app.state.engine)
         debian = DebianStore(app.state.engine)
@@ -219,6 +222,7 @@ def create_app(
     templates.env.filters["vendor_html"] = vendor_html
     templates.env.filters["plain_code"] = plain_code
     templates.env.filters["plain_text"] = plain_text
+    templates.env.filters["highlight"] = highlight
     templates.env.globals.update(
         EOL_TEXT=EOL_TEXT,
         FAMILY_ORDER=FAMILY_ORDER,

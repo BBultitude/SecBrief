@@ -247,7 +247,7 @@ def kev_entry(cve_id: str, added: str, **kw: str) -> dict[str, Any]:
         "cveID": cve_id,
         "vendorProject": kw.get("vendor", "Acme"),
         "product": kw.get("product", "Widget"),
-        "vulnerabilityName": "Widget flaw",
+        "vulnerabilityName": kw.get("name", "Widget flaw"),
         "dateAdded": added,
         "shortDescription": "d",
         "requiredAction": kw.get("action", "Apply updates per vendor instructions."),

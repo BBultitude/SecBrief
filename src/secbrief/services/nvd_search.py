@@ -10,7 +10,8 @@ from typing import Any
 
 from sqlalchemy import Engine, bindparam, text
 
-from secbrief.news.text import fts_query
+from secbrief.aliases import Aliases, expand_query
+from secbrief.news.text import fts_match
 from secbrief.storage.nvd_mirror import NvdMirrorStore, NvdState
 from secbrief.storage.timeutil import to_utc_iso
 
@@ -62,13 +63,14 @@ def search_nvd(
     *,
     limit: int = PAGE_LIMIT,
     exclude: Collection[str] = (),
+    aliases: Aliases | None = None,
 ) -> tuple[int, list[dict[str, Any]]]:
     """(total matches, newest `limit` matches) for an eligible keyword, rejected CVEs excluded
     (they are never in the index). `exclude` holds ids already shown elsewhere on the page.
 
-    Each word becomes a quoted FTS token (`fts_query`) passed as a bound parameter, so no operator
-    can reach the query; words are ANDed."""
-    match = fts_query(keyword)
+    Each word becomes a quoted FTS token (`fts_match`) passed as a bound parameter, so no operator
+    can reach the query; words are ANDed and alias alternatives ORed."""
+    match = fts_match(expand_query(keyword, aliases).alternatives)
     if match is None:
         return 0, []
     skip = sorted(set(exclude))
@@ -107,8 +109,28 @@ def search_nvd(
     return int(total), rows
 
 
-def keyword_ids(engine: Engine, keywords: list[str]) -> dict[str, list[str]]:
+def nvd_by_id(engine: Engine, cve_id: str) -> dict[str, Any] | None:
+    """One mirror row by exact id (rejected CVEs are not searchable), for a query that is an id."""
+    with engine.connect() as c:
+        row = (
+            c.execute(
+                text(
+                    "SELECT cve_id, description, published_at, cvss_severity, cvss_score "
+                    "FROM nvd_cve WHERE cve_id = :id AND is_rejected = 0"
+                ),
+                {"id": cve_id},
+            )
+            .mappings()
+            .first()
+        )
+    return dict(row) if row else None
+
+
+def keyword_ids(
+    engine: Engine, keywords: list[str], aliases: Aliases | None = None
+) -> dict[str, list[str]]:
     """keyword -> the newest `API_LIMIT` matching CVE ids, for the watchlist summary."""
     return {
-        kw: [r["cve_id"] for r in search_nvd(engine, kw, limit=API_LIMIT)[1]] for kw in keywords
+        kw: [r["cve_id"] for r in search_nvd(engine, kw, limit=API_LIMIT, aliases=aliases)[1]]
+        for kw in keywords
     }

@@ -2,6 +2,7 @@
 
 import html
 import re
+from collections.abc import Sequence
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import nh3
@@ -64,9 +65,25 @@ def jaccard(a: frozenset[str], b: frozenset[str]) -> float:
     return len(a & b) / len(a | b) if a and b else 0.0
 
 
+MAX_QUERY_WORDS = 10
+
+
+def query_words(q: str) -> list[str]:
+    """The searchable words of free text: lower-cased `\\w+` runs, at most 10."""
+    return re.findall(r"\w+", q.lower())[:MAX_QUERY_WORDS]
+
+
+def fts_match(alternatives: Sequence[Sequence[str]]) -> str | None:
+    """A safe FTS5 MATCH expression for word sequences: every word becomes a quoted token, so no FTS
+    operator, column filter, NEAR, prefix or quote from user input can reach the query. Words within
+    a sequence are ANDed; sequences (a query and its alias alternatives) are ORed. None when there
+    is nothing to search for."""
+    parts = [" ".join(f'"{w}"' for w in alt) for alt in alternatives if alt]
+    if not parts:
+        return None
+    return parts[0] if len(parts) == 1 else " OR ".join(f"({p})" for p in parts)
+
+
 def fts_query(q: str) -> str | None:
-    """A safe FTS5 MATCH expression for free text: every word becomes a quoted token, so no FTS
-    operator, column filter, NEAR, prefix or quote from user input can reach the query. None when
-    the text contains no searchable word."""
-    words = re.findall(r"\w+", q.lower())[:10]
-    return " ".join(f'"{w}"' for w in words) or None
+    """`fts_match` for one piece of free text (no alias alternatives)."""
+    return fts_match([query_words(q)])

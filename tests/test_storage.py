@@ -4,6 +4,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import Engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
@@ -168,7 +170,7 @@ def test_migrate_is_idempotent(engine: Engine) -> None:
     migrate(engine)
     migrate(engine)
     with engine.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0010"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0011"
 
 
 def test_reopen_existing_database(tmp_path: Path) -> None:
@@ -254,3 +256,31 @@ def test_cve_source_and_cwe_constraints_and_cascade(engine: Engine) -> None:
             ).scalar()
             == 0
         )
+
+
+def test_migration_0011_adds_and_removes_the_kev_name_column(
+    engine: Engine, tmp_path: Path
+) -> None:
+    def columns() -> set[str]:
+        return {c["name"] for c in inspect(engine).get_columns("kev")}
+
+    cfg = Config()
+    cfg.set_main_option(
+        "script_location", str(Path(__file__).parents[1] / "src/secbrief/storage/migrations")
+    )
+    assert "name" in columns()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO kev(cve_id, date_added, name) VALUES ('CVE-2026-0001','2026-12-01','n')"
+            )
+        )
+        cfg.attributes["connection"] = conn
+        command.downgrade(cfg, "0010")
+    assert "name" not in columns()
+    with engine.connect() as c:
+        assert c.execute(text("SELECT cve_id FROM kev")).scalar() == "CVE-2026-0001"  # rows kept
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, "0011")
+    assert "name" in columns()

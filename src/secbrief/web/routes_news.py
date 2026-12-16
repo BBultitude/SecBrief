@@ -61,6 +61,7 @@ async def _search(
         source=source or None,
         q=q.strip() or None,
         page=page,
+        aliases=request.app.state.aliases,
     )
     filters = {"region": region, "category": category, "source": source, "q": q.strip()}
     return result, filters, options

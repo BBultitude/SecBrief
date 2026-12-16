@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Engine, delete, func, insert, or_, select, update
+from sqlalchemy import Engine, and_, delete, func, insert, or_, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from secbrief.news.store import MAX_CVES_FOR_GROUPING
@@ -28,6 +28,7 @@ TRENDING_DAYS = 7
 TRENDING_MIN_SOURCES = 2
 TRENDING_LIMIT = 10
 PER_CVE_FEED_CATEGORY = "Vendor"  # lists every fix (MSRC), so it says nothing about attention
+KEV_SEARCH_LIMIT = 25  # rows the search page's KEV group holds (Design-v3 FR-06)
 MIN_KEV_ROWS = 100  # a feed this small is a fault, not a catalogue: never mirror it
 MIN_EPSS_ROWS = 1000
 MAX_BAD_EPSS_FRACTION = 0.01
@@ -37,6 +38,7 @@ COMMIT_PAUSE_S = 0.1
 KEV_COLUMNS = (
     "vendor",
     "product",
+    "name",
     "date_added",
     "due_date",
     "known_ransomware_use",
@@ -265,6 +267,42 @@ class Datasets:
         )
         with self._engine.connect() as c:
             return [dict(r) for r in c.execute(q).mappings()]
+
+    def search_kev(
+        self, alternatives: Sequence[Sequence[str]], limit: int = KEV_SEARCH_LIMIT
+    ) -> tuple[int, list[dict[str, Any]]]:
+        """(total, newest `limit` matches) for the search page's KEV group (Design-v3 §7.10).
+
+        Case-insensitive "contains" over vendor, product, name and notes joined: every word of an
+        alternative must appear somewhere in the row, alternatives are ORed, and `%` and `_` in a
+        word are literal (autoescape)."""
+        kev = self._t["kev"]
+        hay = func.lower(
+            func.coalesce(kev.c.vendor, "")
+            + " "
+            + func.coalesce(kev.c.product, "")
+            + " "
+            + func.coalesce(kev.c.name, "")
+            + " "
+            + func.coalesce(kev.c.notes, "")
+        )
+        terms = [
+            and_(*[hay.contains(w.lower(), autoescape=True) for w in alt])
+            for alt in alternatives
+            if alt
+        ]
+        if not terms:
+            return 0, []
+        match = or_(*terms)
+        with self._engine.connect() as c:
+            total = c.execute(select(func.count()).select_from(kev).where(match)).scalar() or 0
+            rows = c.execute(
+                select(kev)
+                .where(match)
+                .order_by(kev.c.date_added.desc(), kev.c.cve_id)
+                .limit(limit)
+            ).mappings()
+            return int(total), [dict(r) for r in rows]
 
     def _kev_filters(
         self, vendors: Sequence[str], ransomware: bool, due: str | None, today: date | None

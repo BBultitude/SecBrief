@@ -122,6 +122,7 @@ def test_readme_has_every_required_section() -> None:
         "Customising feeds and lifecycle data",
         "News feeds: `/data/feeds.yaml`",
         "Lifecycle data: `/data/lifecycle-overrides.yaml`",
+        "Product aliases: `/data/aliases.yaml`",
         "Backup and restore",
         "Raspberry Pi",
         "Operating",

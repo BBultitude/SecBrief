@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from secbrief.aliases import expand_query
 from secbrief.keyword import check_keyword
 from secbrief.services.nvd_search import (
     API_LIMIT,
@@ -45,7 +46,7 @@ async def keyword_summary(
     wanted = list(dict.fromkeys(_eligible(raw, "k") for raw in k))
     engine = request.app.state.engine
     index = await asyncio.to_thread(index_info, engine, datetime.now(UTC))
-    ids = await asyncio.to_thread(keyword_ids, engine, wanted)
+    ids = await asyncio.to_thread(keyword_ids, engine, wanted, request.app.state.aliases)
     held = index["records_held"] > 0  # "cached" once the index holds records
     return {
         "index": index,
@@ -67,7 +68,8 @@ async def keyword_api(request: Request, q: str = "") -> dict[str, Any]:
     kw = _eligible(q, "q")
     engine = request.app.state.engine
     index = await asyncio.to_thread(index_info, engine, datetime.now(UTC))
-    total, rows = await asyncio.to_thread(search_nvd, engine, kw, limit=API_LIMIT)
+    aliases = request.app.state.aliases
+    total, rows = await asyncio.to_thread(search_nvd, engine, kw, limit=API_LIMIT, aliases=aliases)
     hits = [
         {
             "cve_id": r["cve_id"],
@@ -79,7 +81,7 @@ async def keyword_api(request: Request, q: str = "") -> dict[str, Any]:
     ]
     return {
         "keyword": kw,
-        "also_searched": [],  # filled by the alias mechanism (TASK-044)
+        "also_searched": list(expand_query(kw, aliases).also_searched),
         "total_results": total,
         "retrieved_at": index["last_success_at"],
         "stale": index["stale"],

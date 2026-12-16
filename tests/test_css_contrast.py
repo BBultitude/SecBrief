@@ -154,3 +154,11 @@ def test_stylesheet_has_exactly_two_palettes_and_no_media_query_palette() -> Non
     """TASK-048: System is resolved by theme.js into data-theme, so the CSS needs only dark and light."""
     assert len(re.findall(r"^\s*--bg:", CSS, re.M)) == 2
     assert "prefers-color-scheme" not in CSS
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_search_highlight_meets_aa(theme: str) -> None:
+    """TASK-046: `mark` is --text on 30% --orange over --card (the CSS rule), in both palettes."""
+    t = themes()[theme]
+    assert "color-mix(in srgb, var(--orange) 30%, var(--card))" in CSS
+    assert ratio(t["text"], mix(t["orange"], t["card"], 0.30)) >= 4.5

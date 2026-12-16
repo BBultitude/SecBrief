@@ -1,0 +1,23 @@
+# Product aliases for search (Design-v3 section 7.13, Appendix B). A query containing one of a group's
+# terms also searches the group's other terms. Terms are lower-case, 2 to 64 characters, up to 4 words.
+# Add your own in /data/aliases.yaml: groups there are MERGED with this file by id (same id replaces
+# the shipped group; `- id: some-id` plus `disable: true` removes it). Restart to apply.
+# Each group needs a public `source` URL showing the link between the names.
+version: 1
+groups:
+  - id: connectwise-screenconnect
+    terms: ["screenconnect", "connectwise control"]
+    source: "https://www.screenconnect.com/blog/bringing-back-the-screenconnect-name"
+    note: "ConnectWise renamed ScreenConnect to Control in 2017 and back in 2023"
+  - id: entra-id
+    terms: ["entra id", "azure active directory", "azure ad"]
+    source: "https://learn.microsoft.com/en-us/entra/fundamentals/new-name"
+    note: "Microsoft renamed Azure Active Directory to Microsoft Entra ID"
+  - id: ivanti-connect-secure
+    terms: ["ivanti connect secure", "pulse connect secure"]
+    source: "https://ivanti.com/company/history/pulse-secure"
+    note: "Ivanti acquired Pulse Secure and renamed Pulse Connect Secure"
+  - id: nutanix-ahv
+    terms: ["ahv", "acropolis hypervisor", "nutanix ahv"]
+    source: "https://www.nutanix.com/theforecastbynutanix/technology/origin-of-nutanix-ahv-hypervisor"
+    note: "AHV is short for Acropolis Hypervisor"

@@ -31,6 +31,7 @@ def parse_kev(data: dict[str, Any]) -> list[dict[str, Any]]:
                 "cve_id": cve_id,
                 "vendor": v.get("vendorProject"),
                 "product": v.get("product"),
+                "name": v.get("vulnerabilityName"),
                 "date_added": v["dateAdded"],
                 "due_date": v.get("dueDate"),
                 "known_ransomware_use": v.get("knownRansomwareCampaignUse"),

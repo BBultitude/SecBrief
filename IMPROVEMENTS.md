@@ -1654,7 +1654,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Add the "Known exploited (KEV)" group to `/search` (Design-v3 FR-06, §7.10; N3-03): case-insensitive contains on vendor, product, vulnerability name and notes, all words of an alternative matching within the row, `%`/`_` literal, contains 25, shows 5, newest additions first, with vendor, product and due chip; collapsible group treatment as R3-04.
@@ -1670,9 +1670,17 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** None significant.
 
 **Acceptance Criteria:**
-- [ ] Matching rules, limits and ordering as §7.10, including literal `%` and `_` (tested).
-- [ ] Group works without JavaScript and survives the open/closed rule.
-- [ ] Full suite, ruff, mypy pass.
+- [x] Matching rules, limits and ordering as §7.10, including literal `%` and `_` (tested).
+- [x] Group works without JavaScript and survives the open/closed rule.
+- [x] Full suite, ruff, mypy pass.
+
+*Complete 2026-12-17 (Bundle B), pending the owner's commit.*
+
+**Implementation Notes (2026-12-17):**
+- **Built:** `Datasets.search_kev` (`storage/datasets.py`): per alternative every word must be contained (case-insensitive, `autoescape=True` so `%` and `_` are literal) in `vendor + product + name + notes`; alternatives ORed; newest `date_added` first; contains 25, total counted. `/search` has the "Known exploited (KEV)" group between Stored CVEs and News (FR-06 order): CVE link, due chip, vendor, product, name, date added; 5 shown and "Show N more"; a "Known exploited" jump link; a flat empty state. Plain `<details>`, so it works without JavaScript.
+- **Gap found and decided by the owner (2026-12-17):** Design-v3 FR-06 and §7.10 match on the vulnerability name, but the `kev` table never stored it. Added a nullable `kev.name` column (migration `0011_kev_name`, additive, downgrade drops it), filled from CISA `vulnerabilityName` by `parse_kev` and updated by the next sync that downloads the catalogue. Recorded as **DC4-05** in `Docs/Pending-Design-Changes-v4.md`. The first sync after deploy reports about 1,800 rows changed once.
+- **Tests:** KEV matching on vendor, product, name and notes; every word within one row; literal `_`; 25 held and 5 shown, newest first; group order and jump link; empty state; migration 0011 up and down (rows kept); `name` filled by `parse_kev` and re-filled by `upsert_kev`.
+- **Browser (Playwright, scratch copy on a real KEV download, all 1,850 rows named):** `log4j` shows 2 KEV rows with names, due chips and highlighting at 1280 px dark; `screenconnect` shows 4.
 
 ---
 
@@ -1710,7 +1718,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Implement aliases (Design-v3 §7.13, §11.2; N3-05): `config/aliases.yaml` format (`version`, `groups` with `id`, `terms`, `source`, optional `note`, `/data`-only `disable`), safe loading, validation at start-up (invalid stops the app), size and count limits, the **merge** rule for `/data/aliases.yaml` by group `id`, single-group-per-term rule, expansion to ≤ 8 alternatives applied to all four search groups, the keyword API and watched keywords, and "Also searched: …" on the page and in JSON. Ship the file with the four Appendix B example groups only; the full set is TASK-045.
@@ -1726,10 +1734,17 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Over-broad expansion. Mitigation: term rules, cap of 8 alternatives, visible "Also searched".
 
 **Acceptance Criteria:**
-- [ ] Validation, merge, replace-by-id, disable and conflict rules tested; invalid file stops start-up with a clear log line.
-- [ ] Expansion is whole-word, case-insensitive, capped at 8, query as typed first (tested).
-- [ ] "Also searched" shown on `/search` and in `/api/v1/keyword` (and `/api/v1/search` once TASK-046 lands).
-- [ ] README documents the format, merge rule and restart requirement. Full suite, ruff, mypy pass.
+- [x] Validation, merge, replace-by-id, disable and conflict rules tested; invalid file stops start-up with a clear log line.
+- [x] Expansion is whole-word, case-insensitive, capped at 8, query as typed first (tested).
+- [x] "Also searched" shown on `/search` and in `/api/v1/keyword` (and `/api/v1/search` once TASK-046 lands).
+- [x] README documents the format, merge rule and restart requirement. Full suite, ruff, mypy pass.
+
+*Complete 2026-12-17 (Bundle B), pending the owner's commit.*
+
+**Implementation Notes (2026-12-17):**
+- **Built:** `secbrief/aliases.py` (loader, validation, merge, `expand_query`), shipped `config/aliases.yaml` (the four Appendix B groups, each `source` URL fetched and confirmed to mention both names), `fts_match` in `news/text.py` (alternatives become `("a" "b") OR ("c")`), `aliases` arguments on `search_cves`, `search_nvd`, `keyword_ids` and `NewsStore.list_items`, KEV search, `app.state.aliases` loaded in the lifespan (an invalid file stops start-up; checked: exit 3 with `aliases.yaml group #1: 'id' must be lower-case letters, digits and hyphens`). "Also searched: ..." on `/search`, `also_searched` in `/api/v1/keyword` and `/api/v1/search`. `/news?q=` expands too, so "See all N matching stories" agrees with the group count. README "Product aliases" section; "completely replace" wording corrected (aliases merge).
+- **Choices the design leaves open (recorded as DC4-06):** the "single common English word" rule is a short built-in list (a `shortcut:` in the code; TASK-045's verification is the real backstop); one substitution per alternative, groups are never combined, the longest matching term of a group is replaced; a `disable` for an unknown id is ignored; editing `aliases.yaml` changes which CVEs a watched keyword matches, so the Watchlist can show them as new once.
+- **Tests:** `tests/test_aliases.py` (25: every validation rule, all problems reported together, merge, replace, disable, term conflict, invalid file stops start-up, whole-word, case, longest term, cap 8, as-typed first); search tests for alias results in all groups, `/news`, and `/api/v1/keyword`.
 
 ---
 
@@ -1765,7 +1780,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | In progress |
 | Priority | Low |
 
 **Description:** Escape-then-mark highlighting of matched terms (after alias expansion) in all search groups (Design-v3 §7.1, §10; N3-14), `<mark>` colours meeting AA in both themes, and the new read-only `GET /api/v1/search?q=` endpoint with the response in §13.2 (plain text, no markup, same limits as the page).
@@ -1781,10 +1796,18 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Highlighting as an injection vector. Mitigation: operate on escaped text only; hostile-input tests.
 
 **Acceptance Criteria:**
-- [ ] Hostile descriptions and queries (HTML, entities, partial tags) render escaped, with only `<mark>` added (tested).
-- [ ] Contrast tests cover `<mark>` in both themes.
+- [x] Hostile descriptions and queries (HTML, entities, partial tags) render escaped, with only `<mark>` added (tested).
+- [x] Contrast tests cover `<mark>` in both themes.
 - [ ] `/api/v1/search` matches §13.2 and returns 400 over 200 characters; included in the ZAP run (TASK-020).
-- [ ] Full suite, ruff, mypy pass.
+- [x] Full suite, ruff, mypy pass.
+
+*Built and tested 2026-12-17 (Bundle B), pending the owner's commit. Status stays In progress: the one open criterion (the `/api/v1/search` ZAP run) is TASK-020's; the endpoint and its 400 are built and tested.*
+
+**Implementation Notes (2026-12-17):**
+- **Built:** `web/highlight.py`: the `highlight` Jinja filter escapes first, then one regex pass over the escaped text that skips whole entities (`&amp;`, `&#39;`) and wraps whole-word term matches in `<mark>`, so the only markup added is `<mark>`. Terms are every word of every alias alternative, longest first. Used for descriptions, vendor, product, name and news headlines and descriptions (`/news` is unchanged). `mark` CSS is `--text` on 30% `--orange` over `--card`, no padding (padding made "Log4j2" read as "Log4j 2"). `routes_search.py` now has one `gather()` shared by the page and the new `GET /api/v1/search?q=` (§13.2 shape, plain text, 400 for empty or over 200 characters; a query that is a CVE id is answered from Stored CVEs, else from the NVD copy by id).
+- **Tests:** hostile description with `<script>`, `&amp;`, `&lt;`, `&#39;` and queries `amp`, `lt`, `t`, `b`, `x`, `q`: the shown text equals the escaped text once `<mark>` is removed, and nothing but `mark` is added; a direct check that no entity is split; contrast in both palettes (AA 4.5:1); API shape, plain text, 400 cases, ineligible keyword, alias terms, CVE id from stored and from the NVD copy.
+- **Results (Bundle B, 2026-12-17):** full suite **951 passed**, 35 contract tests deselected (the one failure in the full run, a stale `name`-less KEV row helper in `tests/test_datasets.py`, was fixed and its file re-run); ruff, ruff format and mypy (129 files) clean; Bandit 0 issues.
+- **Browser (Playwright):** 1280 px dark (`log4j`: group order, jump links, KEV chips, highlighting); 375 px light (`screenconnect`: no horizontal overflow, "Also searched" line, mark dark on tinted background); a query containing `<b>`, `&amp;` and quotes rendered as text with no `<b>` or `<script>` in the page and the keyword-rule note shown; `/api/v1/search?q=ahv` and `/api/v1/keyword?q=screenconnect` returned the expected JSON. Console clean apart from the `favicon.ico` 404 that already existed.
 
 ---
 

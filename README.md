@@ -133,7 +133,7 @@ SecBrief sets a strict Content-Security-Policy (`default-src 'self'`, no inline 
 
 ## Customising feeds and lifecycle data
 
-The `secbrief-data` volume (mounted at `/data`) holds the database and two optional files you can add. Each **completely replaces** the file shipped in the repository (`config/feeds.yaml`, `config/lifecycle-overrides.yaml`). A file that fails validation stops the app from starting and the log lists every problem, so a typo can never be half-applied.
+The `secbrief-data` volume (mounted at `/data`) holds the database and three optional files you can add. `feeds.yaml` and `lifecycle-overrides.yaml` each **completely replace** the file shipped in the repository (`config/feeds.yaml`, `config/lifecycle-overrides.yaml`). `aliases.yaml` is **merged** into the shipped `config/aliases.yaml` (see below). A file that fails validation stops the app from starting and the log lists every problem, so a typo can never be half-applied.
 
 ### News feeds: `/data/feeds.yaml`
 
@@ -162,6 +162,27 @@ overrides:
 ```
 
 An override is used **only where endoflife.date has no data** for that product and release; if endoflife.date later gains it, the synced data takes over. Every entry needs a vendor `source_url`. Changes apply at the next daily lifecycle sync (restart if you want it sooner and the job is overdue).
+
+### Product aliases: `/data/aliases.yaml`
+
+Some products are known by more than one name (ConnectWise Control and ScreenConnect, Azure AD and Entra ID). An alias group tells search that its terms mean the same thing: a search containing one term also searches the others, in all four result groups and in `/api/v1/keyword`, and the page says "Also searched: ...". The shipped `config/aliases.yaml` holds the starter groups; your file adds to them.
+
+```yaml
+version: 1
+groups:
+  - id: my-product                 # lower-case letters, digits and hyphens, up to 64
+    terms: ["my product", "old product name"]
+    source: "https://vendor.example.com/rename-notice"   # required: a public https page showing the link
+    note: "Renamed in 2024"        # optional, up to 200 characters
+  - id: connectwise-screenconnect
+    disable: true                  # removes the shipped group with this id
+```
+
+- **Merge rule:** a group in your file with the same `id` as a shipped group replaces it; `disable: true` removes a shipped group; any other group is added. This differs from the other two files, which replace the shipped file entirely.
+- **Terms:** 2 to 8 per group, each 2 to 64 characters, up to 4 words, letters, digits, spaces and `. - _` only. They are compared in lower case as whole words. A term may be in one group only (after merging). A single everyday word on its own (for example `exchange` or `control`) is refused as too broad; use a qualified form such as `exchange server`.
+- **Limits:** 64 KB per file, 2,000 groups after merging, at most 8 search alternatives per query.
+- **Effect on watched keywords:** editing aliases changes which CVEs a watched keyword matches, so the Watchlist may show some CVEs as new once after you restart.
+- Restart to apply. An invalid file stops the app from starting and the log names each problem.
 
 ### Putting a file into the volume
 

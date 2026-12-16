@@ -28,7 +28,7 @@ def ds(engine: Engine) -> Datasets:
 
 def kev_row(cve_id: str, added: str = "2026-12-01", **kw: str) -> dict[str, str | None]:
     return {
-        "cve_id": cve_id, "vendor": kw.get("vendor", "V"), "product": "P", "date_added": added,
+        "cve_id": cve_id, "vendor": kw.get("vendor", "V"), "product": "P", "name": "N", "date_added": added,
         "due_date": "2027-01-01", "known_ransomware_use": "Unknown", "required_action": "act", "notes": "n",
     }  # fmt: skip
 

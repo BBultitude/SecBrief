@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% from "_macros.html" import news_item with context %}
+{% from "_macros.html" import due_cell, news_item with context %}
 {% block head %}<script type="module" src="/static/watchlist.js"></script>{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block title %}{% if q %}Search: {{ q }}{% else %}Search{% endif %} · SecBrief{% endblock %}
 {% block content %}
 <div class="page-head">
   <div><p class="eyebrow">Find</p><h1><span class="accent">Search</span></h1></div>
-  <p class="lede source">Stored CVEs are records already looked up on this site (or added to the CISA KEV catalogue). All CVEs searches this site's copy of the NVD CVE list. A full CVE ID, such as CVE-2021-44228, opens that CVE directly.</p>
+  <p class="lede source">Stored CVEs are records already looked up on this site (or added to the CISA KEV catalogue). Known exploited searches the CISA KEV catalogue. All CVEs searches this site's copy of the NVD CVE list. A full CVE ID, such as CVE-2021-44228, opens that CVE directly.</p>
 </div>
 {% if q %}
 {# One column, each group collapsible with a native <details> (open by default, works without JavaScript).
@@ -17,7 +17,18 @@
   <li>
     <a href="/cve/{{ c.cve_id }}"><strong>{{ c.cve_id }}</strong></a>{% if c.state == "rejected" %} <span class="tag">Rejected</span>{% endif %}
     <span class="source">{% if c.cna %}{{ c.cna }}{% endif %}{% if c.published %} · published {{ c.published|local_time }}{% endif %}</span>
-    {% if c.excerpt %}<p>{{ c.excerpt }}</p>{% endif %}
+    {% if c.excerpt %}<p>{{ c.excerpt|highlight(hl) }}</p>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+{% macro kev_rows(rows) %}
+<ul class="results">
+  {% for r in rows %}
+  <li>
+    <a href="/cve/{{ r.cve_id }}"><strong>{{ r.cve_id }}</strong></a> {{ due_cell(r.due_date, false) }}
+    <span class="source">{{ r.vendor|highlight(hl) }}{% if r.product and r.product != r.vendor %} {{ r.product|highlight(hl) }}{% endif %} · added {{ r.date_added }}</span>
+    {% if r.name %}<p>{{ r.name|highlight(hl) }}</p>{% endif %}
   </li>
   {% endfor %}
 </ul>
@@ -27,9 +38,11 @@
   <p class="eyebrow quiet">Results for "{{ q }}"</p>
   <nav class="jump" aria-label="Jump to results">
     <a href="#cve-h">Stored CVEs <span class="count">{{ total_cves }}</span></a>
+    <a href="#kev-h">Known exploited <span class="count">{{ total_kev }}</span></a>
     <a href="#news-h">News <span class="count">{{ news.total }}</span></a>
     {% if keyword or keyword_note %}<a id="nvd-jump" href="#nvd-kw-h">All CVEs{% if nvd %} <span class="count">{{ "{:,}".format(nvd.total) }}</span>{% endif %}</a>{% endif %}
   </nav>
+  {% if also_searched %}<p class="source">Also searched: {{ also_searched|join(", ") }}.</p>{% endif %}
   {% if keyword %}<p><button id="watch-keyword" type="button" data-keyword="{{ keyword }}" aria-pressed="false" hidden>☆ Watch this keyword</button> <span id="watch-status" class="source" role="status" aria-live="polite"></span></p>{% endif %}
 </div>
 
@@ -44,6 +57,20 @@
 <section class="panel" aria-labelledby="cve-h">
   <h2 id="cve-h">Stored CVEs (0)</h2>
   <p>No stored CVE matches "{{ q }}".</p>
+</section>
+{% endif %}
+
+{% if kev %}
+<details class="panel fold" open>
+  <summary><h2 id="kev-h">Known exploited (KEV) ({{ total_kev }})</h2></summary>
+  {{ kev_rows(kev[:5]) }}
+  {% if kev|length > 5 %}<details class="more-rows"><summary>Show {{ kev|length - 5 }} more known exploited CVEs</summary>{{ kev_rows(kev[5:]) }}</details>{% endif %}
+  {% if total_kev > kev|length %}<p class="source">Showing the newest {{ kev|length }} of {{ total_kev }} matches. Add more words to narrow the search.</p>{% endif %}
+</details>
+{% else %}
+<section class="panel" aria-labelledby="kev-h">
+  <h2 id="kev-h">Known exploited (KEV) (0)</h2>
+  <p>No entry in the CISA KEV catalogue matches "{{ q }}".</p>
 </section>
 {% endif %}
 
@@ -78,7 +105,7 @@
     <li>
       <a href="/cve/{{ h.cve_id }}"><strong>{{ h.cve_id }}</strong></a>
       <span class="source">{% if h.cvss_severity %}{{ h.cvss_severity|title }}{% if h.cvss_score is not none %} {{ h.cvss_score }}{% endif %} · {% endif %}published {{ h.published|local_time }}</span>
-      {% if h.excerpt %}<p>{{ h.excerpt }}</p>{% endif %}
+      {% if h.excerpt %}<p>{{ h.excerpt|highlight(hl) }}</p>{% endif %}
     </li>
     {% endfor %}
   </ul>

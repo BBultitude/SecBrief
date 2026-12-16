@@ -8,12 +8,14 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from helpers import Upstream, make_client
+from helpers import Upstream, kev_entry, make_client
 from sqlalchemy import Engine, text
 
+from secbrief.connectors.kev import parse_kev
 from secbrief.news.feeds import Feed
 from secbrief.news.store import NewsStore, ParsedItem
 from secbrief.services.search import CVE_LIMIT, search_cves
+from secbrief.storage.datasets import Datasets
 from secbrief.storage.lifecycle import LifecycleStore
 
 NOW = datetime.now(UTC).replace(microsecond=0)
@@ -70,9 +72,10 @@ def add_news(c: TestClient, items: dict[str, list[tuple[str, str]]]) -> None:
 
 
 def page(c: TestClient, q: str) -> str:
+    """The page text with match highlighting removed (highlighting has its own tests)."""
     r = c.get("/search", params={"q": q})
     assert r.status_code == 200, r.text
-    return str(r.text)
+    return re.sub(r"</?mark>", "", str(r.text))
 
 
 def cve_ids(html: str) -> list[str]:
@@ -284,3 +287,199 @@ def test_long_groups_show_five_rows_and_keep_the_rest_behind_show_more(client: T
 def test_results_are_one_column_with_no_side_by_side_grid(stocked: TestClient) -> None:
     html = page(stocked, "openssh")
     assert '<div class="stack">' in html and 'class="dash"' not in html
+
+
+# --- Known exploited (KEV) group (TASK-042) ----------------------------------------------------
+def seed_kev(c: TestClient, *entries: dict[str, object]) -> None:
+    Datasets(engine_of(c)).upsert_kev(parse_kev({"vulnerabilities": list(entries)}), min_rows=1)
+
+
+def kev_ids(html: str) -> list[str]:
+    section = html.split('id="kev-h"')[1].split("</details>\n")[0]
+    return re.findall(r'<a href="/cve/(CVE-[\d-]+)">', section)
+
+
+def test_kev_group_matches_vendor_product_name_and_notes(client: TestClient) -> None:
+    seed_kev(
+        client,
+        kev_entry("CVE-2026-0001", "2026-12-01", vendor="Apache", product="Log4j2",
+                  name="Remote Code Execution Vulnerability", notes="Seen in ransom campaigns"),
+        kev_entry("CVE-2026-0002", "2026-12-02", vendor="Other", product="Thing", name="Flaw", notes="n"),
+    )  # fmt: skip
+    for q in ("apache", "LOG4J2", "execution vulnerability", "ransom campaigns", "apache remote"):
+        assert kev_ids(page(client, q)) == ["CVE-2026-0001"], q
+    assert kev_ids(page(client, "apache thing")) == []  # every word must match within one row
+    html = page(client, "apache")
+    assert "Known exploited (KEV) (1)" in html and "Remote Code Execution Vulnerability" in html
+    assert 'class="tag due-' in html.split('id="kev-h"')[1]  # the due chip
+
+
+def test_kev_underscore_is_literal_not_a_wildcard(client: TestClient) -> None:
+    seed_kev(
+        client,
+        kev_entry("CVE-2026-0003", "2026-12-01", vendor="snake_case"),
+        kev_entry("CVE-2026-0004", "2026-12-02", vendor="snakeXcase"),
+    )
+    assert kev_ids(page(client, "snake_case")) == ["CVE-2026-0003"]
+
+
+def test_kev_group_holds_25_shows_5_newest_first(client: TestClient) -> None:
+    seed_kev(client, *[
+        kev_entry(f"CVE-2026-{n:04d}", f"2026-11-{n % 28 + 1:02d}", vendor="Bulkvendor")
+        for n in range(1, 31)
+    ])  # fmt: skip
+    html = page(client, "bulkvendor")
+    ids = kev_ids(html)
+    assert "Known exploited (KEV) (30)" in html and len(ids) == 25
+    assert "Show 20 more known exploited CVEs" in html and "Showing the newest 25 of 30" in html
+    added = re.findall(r"added (\d{4}-\d{2}-\d{2})", html.split('id="kev-h"')[1])
+    assert added == sorted(added, reverse=True)
+
+
+def test_groups_appear_in_the_design_order_and_kev_has_a_jump_link(stocked: TestClient) -> None:
+    seed_kev(stocked, kev_entry("CVE-2026-0010", "2026-12-01", vendor="OpenSSH"))
+    html = page(stocked, "openssh")
+    heads = [html.index(f'id="{h}"') for h in ("cve-h", "kev-h", "news-h", "nvd-kw-h")]
+    assert heads == sorted(heads)
+    assert 'href="#kev-h"' in html
+
+
+def test_empty_kev_group_is_flat_with_an_honest_message(stocked: TestClient) -> None:
+    html = page(stocked, "openssh")
+    assert "Known exploited (KEV) (0)" in html and "No entry in the CISA KEV catalogue" in html
+
+
+# --- aliases on the page and in the APIs (TASK-044) -------------------------------------------
+def test_an_alias_term_also_searches_the_groups_other_terms(client: TestClient) -> None:
+    add_cve(client, "CVE-2024-0100", "ConnectWise Control authentication bypass.")
+    seed_kev(
+        client, kev_entry("CVE-2026-0020", "2026-12-01", vendor="ConnectWise", product="Control")
+    )
+    add_news(client, {"a": [("ConnectWise Control exploited", "patch")]})
+    html = page(client, "screenconnect")
+    assert "Also searched: connectwise control." in html
+    assert cve_ids(html)[:1] == ["CVE-2024-0100"] and kev_ids(html) == ["CVE-2026-0020"]
+    assert news_titles(html) == ["ConnectWise Control exploited"]
+    assert "Also searched" not in page(client, "openssh")
+
+
+def test_news_page_search_uses_aliases_too(client: TestClient) -> None:
+    add_news(client, {"a": [("ConnectWise Control exploited", "patch")]})
+    html = client.get("/news", params={"q": "screenconnect"}).text
+    assert "ConnectWise Control exploited" in html
+
+
+def test_keyword_api_lists_also_searched_and_finds_alias_matches(client: TestClient) -> None:
+    j = client.get("/api/v1/keyword", params={"q": "screenconnect"}).json()
+    assert j["also_searched"] == ["connectwise control"]
+    assert client.get("/api/v1/keyword", params={"q": "openssh"}).json()["also_searched"] == []
+
+
+# --- highlighting (TASK-046) -------------------------------------------------------------------
+def test_matches_are_marked_and_nothing_else_is_added(stocked: TestClient) -> None:
+    html = stocked.get("/search", params={"q": "openssh"}).text
+    assert (
+        "<mark>OpenSSH</mark>" in html
+        and "Heap overflow in the <mark>OpenSSH</mark> server" in html
+    )
+
+
+def test_hostile_text_stays_escaped_and_only_mark_is_added(client: TestClient) -> None:
+    from markupsafe import escape
+
+    from secbrief.web.routes_search import _excerpt
+
+    desc = "<script>alert(1)</script> AT&T <b>bold</b> &amp; &lt; &gt; &#39; 'q' \"x\" amp lt"
+    add_cve(client, "CVE-2024-0200", desc)
+    for q in ("script", "alert", "bold", "amp", "lt", "at", "t", "b", "x", "q"):
+        html = client.get("/search", params={"q": q}).text
+        body = html.split('id="cve-h"')[1].split("</details>")[0]
+        assert "<script>alert" not in body and "<b>" not in body, q
+        shown = re.search(r"<p>(.*?)</p>", body, re.S)
+        assert shown, q
+        assert re.sub(r"</?mark>", "", shown[1]) == str(escape(_excerpt(desc))), q
+        assert set(re.findall(r"</?(\w+)", shown[1])) <= {"mark"}, q
+    body = client.get("/search", params={"q": "script"}).text
+    assert "&lt;<mark>script</mark>&gt;alert(1)&lt;/<mark>script</mark>&gt;" in body
+
+
+def test_highlighting_never_splits_the_entities_that_escaping_produces() -> None:
+    from markupsafe import escape
+
+    from secbrief.web.highlight import highlight
+
+    text = '<a href="x">AT&T</a> \'q\' "x" & < > amp lt gt quot 39 x'
+    terms = ["amp", "lt", "gt", "quot", "39", "x", "a", "t", "href", "q", "&", "<"]
+    out = str(highlight(text, terms))
+    assert re.sub(r"</?mark>", "", out) == str(escape(text))
+    assert not re.search(r"&#?\w*<mark>", out)  # no entity has a mark inside it
+
+
+def test_highlight_filter_directly() -> None:
+    from secbrief.web.highlight import highlight, terms_of
+
+    assert (
+        str(highlight("A&B <i>x</i>", ["a", "i"]))
+        == "<mark>A</mark>&amp;B &lt;<mark>i</mark>&gt;x&lt;/<mark>i</mark>&gt;"
+    )
+    assert str(highlight("plain", [])) == "plain" and str(highlight(None, ["x"])) == ""
+    assert terms_of([("ab", "abcd"), ("ab",)]) == ("abcd", "ab")
+
+
+# --- /api/v1/search (TASK-046) -----------------------------------------------------------------
+def test_search_api_has_the_documented_shape(stocked: TestClient) -> None:
+    seed_kev(
+        stocked, kev_entry("CVE-2026-0030", "2026-12-01", vendor="OpenSSH", name="OpenSSH flaw")
+    )
+    r = stocked.get("/api/v1/search", params={"q": "openssh"})
+    assert r.status_code == 200
+    j = r.json()
+    assert set(j) == {"query", "also_searched", "index", "groups"} and j["query"] == "openssh"
+    assert set(j["index"]) >= {"state", "records_held", "total_results", "last_success_at", "stale"}
+    g = j["groups"]
+    assert set(g) == {"stored_cves", "kev", "news", "nvd_index"}
+    assert g["stored_cves"]["items"][0].keys() == {"cve_id", "published_at", "description"}
+    assert g["kev"]["items"][0] == {"cve_id": "CVE-2026-0030", "vendor": "OpenSSH", "product": "Widget",
+                                    "name": "OpenSSH flaw", "date_added": "2026-12-01", "due_date": "2030-01-01"}  # fmt: skip
+    assert g["news"]["items"][0].keys() == {"title", "url", "source", "published_at"}
+    assert g["nvd_index"]["eligible"] is True and g["nvd_index"]["reason"] is None
+
+
+def test_search_api_returns_plain_text_with_no_markup(client: TestClient) -> None:
+    add_cve(client, "CVE-2024-0300", "<b>bold</b> overflow")
+    j = client.get("/api/v1/search", params={"q": "overflow"}).json()
+    assert (
+        j["groups"]["stored_cves"]["items"][0]["description"] == "<b>bold</b> overflow"
+    )  # raw text
+    assert "<mark>" not in str(j)
+
+
+def test_search_api_limits_and_errors(client: TestClient) -> None:
+    assert client.get("/api/v1/search", params={"q": "x" * 201}).status_code == 400
+    assert client.get("/api/v1/search", params={"q": "x" * 200}).status_code == 200
+    assert client.get("/api/v1/search", params={"q": "  "}).status_code == 400
+    assert client.get("/api/v1/search").status_code == 400
+
+
+def test_search_api_reports_ineligible_keywords_and_alias_terms(client: TestClient) -> None:
+    j = client.get("/api/v1/search", params={"q": "bad!word"}).json()
+    assert j["groups"]["nvd_index"]["eligible"] is False and j["groups"]["nvd_index"]["reason"]
+    assert client.get("/api/v1/search", params={"q": "ahv"}).json()["also_searched"] == [
+        "acropolis hypervisor",
+        "nutanix ahv",
+    ]
+
+
+def test_search_api_answers_a_cve_id_from_stored_data_or_the_nvd_index(client: TestClient) -> None:
+    add_cve(client, "CVE-2024-0400", "stored one")
+    with engine_of(client).begin() as c:
+        c.execute(text(
+            "INSERT INTO nvd_cve(cve_id, description, published_at, last_modified_at, vuln_status, "
+            "is_rejected, synced_at) VALUES ('CVE-2024-0401', 'mirror only', '2026-01-01T00:00:00Z', "
+            "'2026-01-01T00:00:00Z', 'Analyzed', 0, '2026-01-01T00:00:00Z')"))  # fmt: skip
+    stored = client.get("/api/v1/search", params={"q": "CVE-2024-0400"}).json()["groups"]
+    assert [i["cve_id"] for i in stored["stored_cves"]["items"]] == ["CVE-2024-0400"]
+    assert stored["nvd_index"]["items"] == []
+    mirror = client.get("/api/v1/search", params={"q": "cve-2024-0401"}).json()["groups"]
+    assert mirror["stored_cves"]["items"] == []
+    assert [i["cve_id"] for i in mirror["nvd_index"]["items"]] == ["CVE-2024-0401"]

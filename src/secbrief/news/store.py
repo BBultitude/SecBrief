@@ -11,8 +11,9 @@ from sqlalchemy import Engine, Integer, delete, func, insert, select, text, upda
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 
+from secbrief.aliases import Aliases, expand_query
 from secbrief.news.feeds import Feed
-from secbrief.news.text import fts_query, jaccard, title_tokens
+from secbrief.news.text import fts_match, jaccard, title_tokens
 from secbrief.storage.db import reflect_tables
 from secbrief.storage.timeutil import to_utc_iso
 
@@ -275,6 +276,7 @@ class NewsStore:
         q: str | None = None,
         page: int = 1,
         per_page: int = PER_PAGE,
+        aliases: Aliases | None = None,
     ) -> NewsPage:
         """Newest first (published date, then id: a stable order), one row per story.
 
@@ -289,7 +291,7 @@ class NewsStore:
         if source:
             conds.append(i.c.source_id == source)
         if q and q.strip():
-            match = fts_query(q)
+            match = fts_match(expand_query(q, aliases).alternatives)
             if match is None:  # text with no searchable word matches nothing
                 return NewsPage([], 0, page, per_page)
             conds.append(
