@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator, Callable
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -10,7 +10,7 @@ from xml.sax.saxutils import escape
 
 import httpx
 import pytest
-from helpers import FIX
+from helpers import FIX, FIXED_NOW
 from sqlalchemy import Engine, text
 
 from secbrief.config import Settings
@@ -29,7 +29,11 @@ from secbrief.news.text import (
 )
 from secbrief.storage.db import open_db
 
-NOW = datetime(2026, 12, 12, 6, 0, tzinfo=UTC)
+NOW = FIXED_NOW.replace(hour=6)
+
+
+def iso(d: datetime) -> str:
+    return d.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 # --- text helpers ------------------------------------------------------------------------------
@@ -333,7 +337,7 @@ async def test_changed_article_updates_in_place_with_updated_flag(engine: Engine
     [row] = r.q("SELECT title, description, published_at, is_updated, updated_at FROM news_item")
     assert row[0] == "Item 1 (revised)" and row[1] == "New text"
     assert row[2] == published  # the original published date is kept
-    assert row[3] == 1 and row[4] == "2026-12-12T07:00:00Z"
+    assert row[3] == 1 and row[4] == iso(NOW + timedelta(hours=1))
     assert r.q("SELECT count(*) FROM news_item") == [(1,)]
     assert await r.ing.poll() == 0  # unchanged again: no further update
 
@@ -380,7 +384,7 @@ async def test_unsafe_links_future_dates_and_hostile_text(engine: Engine) -> Non
     rows = {row[0]: row for row in r.q("SELECT title, description, published_at FROM news_item")}
     assert len(rows) == 2  # the javascript: item is dropped
     assert rows["Hello World"][1] == "safe & sound"
-    assert max(r[2] for r in rows.values()) <= "2026-12-12T06:00:00Z"  # future date clamped to now
+    assert max(r[2] for r in rows.values()) <= iso(NOW)  # future date clamped to now
 
 
 async def test_cve_ids_are_extracted_and_replaced_on_update(engine: Engine) -> None:
@@ -589,7 +593,7 @@ async def test_one_failing_feed_does_not_stop_the_others(engine: Engine) -> None
     [good] = r.q(
         "SELECT consecutive_failures, last_success_at FROM news_source WHERE source_id='good'"
     )
-    assert good == (0, "2026-12-12T06:00:00Z")
+    assert good == (0, iso(NOW))
     r.hosts.bodies["https://bad.example.com/bad.xml"] = rss(item(2))  # recovers
     await r.ing.poll()
     assert r.q(

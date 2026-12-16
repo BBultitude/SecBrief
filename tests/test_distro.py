@@ -2,14 +2,13 @@
 
 import json
 from collections.abc import Iterator
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from helpers import FIX, LOG4J, Upstream, make_client, seed_debian
+from helpers import FIX, FIXED_NOW, LOG4J, Upstream, make_client, seed_debian
 from sqlalchemy import Engine, text
 
 from secbrief.connectors.cveorg import CveOrgConnector
@@ -37,7 +36,7 @@ from secbrief.storage.debian import DebianStore
 from secbrief.storage.lifecycle import LifecycleStore
 
 SAMPLE = FIX / "debian/sample.json"
-NOW = datetime(2026, 12, 12, tzinfo=UTC)
+NOW = FIXED_NOW
 
 
 @pytest.fixture
@@ -311,10 +310,8 @@ def lookup(engine: Engine, up: Upstream) -> LookupService:
 def cache_cve(engine: Engine, cve: str) -> None:
     with engine.begin() as c:
         c.execute(
-            text(
-                "INSERT INTO cve(cve_id, state, cached_at) VALUES (:c, 'published', '2026-12-12T00:00:00Z')"
-            ),
-            {"c": cve},
+            text("INSERT INTO cve(cve_id, state, cached_at) VALUES (:c, 'published', :t)"),
+            {"c": cve, "t": NOW.strftime("%Y-%m-%dT%H:%M:%SZ")},
         )
 
 

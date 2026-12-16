@@ -11,7 +11,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from helpers import FIX, Clock, Upstream, make_client
+from helpers import FIX, FIXED_NOW, Clock, Upstream, make_client
 from sqlalchemy import Engine, inspect, text
 
 from secbrief.connectors.budget import Budget
@@ -328,7 +328,7 @@ def seed_keyword(engine: Engine, kw: str, requested: datetime) -> None:
 
 
 def test_prune_drops_keywords_unused_for_30_days_with_their_hits(engine: Engine) -> None:
-    now = datetime(2026, 12, 12, tzinfo=UTC)
+    now = FIXED_NOW
     seed_keyword(engine, "old", now - timedelta(days=31))
     seed_keyword(engine, "recent", now - timedelta(days=29))
     assert KeywordStore(engine).prune(now) == 1
@@ -338,7 +338,7 @@ def test_prune_drops_keywords_unused_for_30_days_with_their_hits(engine: Engine)
 
 
 def test_prune_caps_stored_keywords_dropping_the_least_recently_requested(engine: Engine) -> None:
-    now = datetime(2026, 12, 12, tzinfo=UTC)
+    now = FIXED_NOW
     for i in range(6):
         seed_keyword(engine, f"kw{i}", now - timedelta(days=i))
     assert KeywordStore(engine).prune(now, cap=4) == 2
@@ -491,8 +491,9 @@ async def test_keyword_prune_job_runs_daily_and_records_a_sync_run(engine: Engin
     from secbrief.services.jobs import register_jobs
 
     stub: Any = SimpleNamespace(sync=lambda: 0)
+    # real-clock: the keyword_prune job reads datetime.now() itself (retired in TASK-041)
     seed_keyword(engine, "old", datetime.now(UTC) - timedelta(days=40))
-    seed_keyword(engine, "new", datetime.now(UTC))
+    seed_keyword(engine, "new", datetime.now(UTC))  # real-clock: as above
     sched = Scheduler(engine)
     register_jobs(
         sched, stub, stub, stub, stub, None, None, 30,  # type: ignore[arg-type]

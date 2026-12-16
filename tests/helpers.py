@@ -19,17 +19,22 @@ from sqlalchemy import text
 
 FIX = Path(__file__).parent / "fixtures"
 LOG4J = "CVE-2021-44228"
+# The one fixed "now" for tests that must not depend on the real date (shared `clock` fixture).
+FIXED_NOW = datetime(2026, 12, 12, tzinfo=UTC)
 
 
 class Clock:
-    def __init__(self) -> None:
-        self.t = datetime.now(UTC)
+    def __init__(self, start: datetime | None = None) -> None:
+        self.t = start or datetime.now(UTC)  # real-clock: default start for the legacy callers
 
     def __call__(self) -> datetime:
         return self.t
 
     def advance(self, **kw: float) -> None:
         self.t += timedelta(**kw)
+
+    def iso(self) -> str:
+        return self.t.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class Upstream:

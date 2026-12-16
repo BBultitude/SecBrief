@@ -4,7 +4,6 @@ import io
 import json
 import re
 from collections.abc import AsyncIterator, Iterator
-from datetime import UTC, datetime
 from html import unescape
 from pathlib import Path
 from typing import Any
@@ -12,7 +11,7 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from helpers import FIX, Upstream, make_client
+from helpers import FIX, FIXED_NOW, Upstream, make_client
 from sqlalchemy import Engine, text
 
 from secbrief.connectors import amazon as amazon_mod
@@ -47,7 +46,7 @@ from secbrief.storage.amazon import AMAZON_JOB, AmazonStore
 from secbrief.storage.db import open_db
 from secbrief.storage.lifecycle import LifecycleStore
 
-NOW = datetime(2026, 12, 12, tzinfo=UTC)
+NOW = FIXED_NOW
 SSH, WEBP, XZ = "CVE-2024-6387", "CVE-2023-4863", "CVE-2024-3094"
 
 
@@ -605,10 +604,8 @@ def make_lookup(engine: Engine, up: Upstream) -> LookupService:
 def cache_cve(engine: Engine, cve: str) -> None:
     with engine.begin() as c:
         c.execute(
-            text(
-                "INSERT INTO cve(cve_id, state, cached_at) VALUES (:c, 'published', '2026-12-12T00:00:00Z')"
-            ),
-            {"c": cve},
+            text("INSERT INTO cve(cve_id, state, cached_at) VALUES (:c, 'published', :t)"),
+            {"c": cve, "t": NOW.strftime("%Y-%m-%dT%H:%M:%SZ")},
         )
 
 

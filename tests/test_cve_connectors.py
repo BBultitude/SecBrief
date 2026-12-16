@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 
 import httpx
 import pytest
+from helpers import FIXED_NOW
 
 from secbrief.connectors.cveorg import CveOrgConnector, parse_cve_org
 from secbrief.connectors.errors import CveNotFound, UpstreamError
@@ -14,7 +15,7 @@ from secbrief.connectors.records import CanonicalCve, NvdEnrichment
 from secbrief.cve_id import cve_path, normalise_cve_id
 
 FIX = Path(__file__).parent / "fixtures"
-NOW = datetime(2026, 12, 12, tzinfo=UTC)
+NOW = FIXED_NOW
 
 
 def load(rel: str) -> Any:

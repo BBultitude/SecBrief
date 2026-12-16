@@ -7,15 +7,23 @@
 | Project | SecBrief |
 | Repository | https://github.com/BBultitude/SecBrief (default branch `master`) |
 | Document path | `Docs/Improvements.md` |
-| Date updated | 2026-12-12 (Design-v2 tasks added) |
+| Date updated | 2026-12-16 (Design-v3 tasks TASK-039 to TASK-052 added) |
 | Author | Claude (Strategist role) |
 | Reviewed by | Bryan Bultitude |
-| Approval status | TASK-001 to TASK-021: approved and in use as the live tracking document. TASK-022, TASK-024, TASK-025, TASK-026 and the revised sequencing: approved by the user 2026-12-12 (added from Design-v2). |
-| Active architecture | `Docs/Design-v2.md` (Approved — Locked 2026-12-12; supersedes `Docs/Design-v1.md`, retained as a historical reference). |
+| Approval status | TASK-001 to TASK-021: approved and in use as the live tracking document. TASK-022, TASK-024, TASK-025, TASK-026 and the revised sequencing: approved by the user 2026-12-12 (added from Design-v2). **TASK-039 to TASK-052 and the revised sequencing (Design-v3): not approved; awaiting owner approval (Design-v3 approved 2026-12-16).** |
+| Active architecture | `Docs/Design-v3.md` (Approved — Locked 2026-12-16; supersedes `Docs/Design-v2.md`). Design-v2 and Design-v1 are retained as historical references. |
 
 ---
 
 ## 2. Summary of Current State
+
+**Update 2026-12-16 (Design-v3):**
+- TASK-027 to TASK-038 are built and are ratified by Design-v3 (R3-01 to R3-13; TASK-029's red `tag-failing` chip kept).
+- Design-v3 (approved and locked 2026-12-16) replaces the live NVD keyword search with a local NVD mirror and adds fourteen tasks (TASK-039 to TASK-052). TASK-041 supersedes the NVD-calling parts of TASK-022.
+- **Release scope changed:** `v1.0.0` implements **Design-v3** (owner decision, DC3-18). TASK-020 now depends on TASK-039 to TASK-052.
+- New design placeholders: P-06 (sync page size and memory), P-07 (mirror disk), P-08 (Pi backfill time) resolved in TASK-040; P-09 (endoflife.date extended-support field) resolved in TASK-049. P-05 retired.
+
+**As at 2026-12-12 (Design-v2):**
 
 - **Codebase:** TASK-001 to TASK-019 and TASK-021, TASK-022, TASK-024, TASK-025 and TASK-026 built (13 upstream sources, 16 seed feeds all enabled, migrations `0001` to `0008`, 11 scheduled jobs). 776 tests plus 34 live contract tests; ruff, mypy strict and Bandit clean. Details: section 7 (snapshot as at the start of the Design-v2 work).
 - **Open work from v1:** TASK-003 and TASK-004 await an arm64 build, a Pi memory check and first live GitHub Actions results; TASK-020 (release gate) not started. TASK-021 (visual pass) complete.
@@ -785,7 +793,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 
 **Impact:** Release quality.
 
-**Dependencies:** All prior tasks, including TASK-022 to TASK-026 (Design-v2 scope).
+**Dependencies:** All prior tasks, including TASK-022 to TASK-026 (Design-v2 scope). **Updated 2026-12-16:** `v1.0.0` implements Design-v3, so TASK-039 to TASK-052 are also prerequisites.
 
 **Risks:** Budgets not met on Pi 4. Mitigation: profile, tune, and report shortfalls to the user before tagging.
 
@@ -795,6 +803,13 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - [x] All P-01, P-02 and P-03 outcomes are recorded. *(Design-v2 Appendix table, and the TASK-007 to TASK-013 notes)*
 - [x] P-04 (Design-v2) resolved: Pi measurements recorded against Design-v2 §5.2; any shortfall reported to the user before tagging.
 - [ ] `v1.0.0` is tagged and the images are published to GHCR.
+
+**Additional acceptance criteria (Strategist, 2026-12-16, Design-v3 scope):**
+- [ ] ZAP baseline also covers `/api/v1/search` and the local `/api/v1/keyword` endpoints (the `/search/section/nvd` target no longer exists); the CSP `form-action` warning is gone (TASK-047).
+- [ ] Manual screen-reader check (NVDA or VoiceOver) of the search result groups and the phone menu, findings recorded.
+- [ ] Owner has reviewed NVD's terms of use for the local mirror (Design-v3 §17).
+- [ ] Pi re-check with the v3 image after the mirror is complete: memory ≤ 512 MB steady state, cached CVE page ≤ 500 ms, search ≤ 500 ms.
+- [ ] README arm64 line corrected (DC3-19).
 
 **Implementation Notes:**
 
@@ -881,6 +896,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Category | Feature |
 | Status | Complete |
 | Priority | Medium |
+
+> **Strategist note (2026-12-16):** the NVD `keywordSearch` path, keyword cache and keyword budget built here are retired by Design-v3 and replaced by the local mirror (TASK-040, TASK-041). Keyword watching and the watchlist v2 schema remain.
 
 **Description:** Implement Design-v2 FR-15, §7.9, §7.10, §8.5, §9 (migration `0008`) and §13: a keyword search service using NVD `keywordSearch` with a cache (`keyword_query`, `keyword_hit`), a progressive "Matching CVEs (NVD keyword search)" section on `/search` (`/search/section/nvd`, `?wait=1`), JSON endpoints `/api/v1/keyword` and `/api/v1/keyword/summary`, the `keyword_prune` job, two new settings (`SECBRIEF_KEYWORD_CACHE_TTL_HOURS`, `SECBRIEF_KEYWORD_QUERIES_PER_HOUR`), and keyword watching in the watchlist with the `secbrief.watchlist.v2` key and the v1→v2 migration.
 
@@ -1495,6 +1512,372 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 
 ---
 
+### TASK-039: Shared test clock fixture
+
+| Field | Detail |
+|---|---|
+| Category | Technical Debt |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Replace the fixed "now" of 2026-12-12 in `test_distro.py`, `test_news.py`, `test_msrc.py`, `test_cve_connectors.py`, `test_linux_families.py`, `test_keyword.py` and `test_redhat.py` with one shared pytest fixture that supplies a controllable clock, so no test mixes a fixed date with the real clock (Design-v3 §15, DC3-32).
+
+**Motivation:** `test_sources.py` failed CI from about 2026-12-14 for exactly this reason (DC3-20). New v3 tests (sync windows, staleness, weekly deltas) depend on time and need the fixture from the start.
+
+**Impact:** Tests only. No product code change.
+
+**Dependencies:** None. Done first so later tasks use it.
+
+**Risks:** Masking a genuine real-clock dependency in product code. Mitigation: the fixture patches the application's clock seam only; any test that still needs the real clock says so explicitly.
+
+**Acceptance Criteria:**
+- [ ] One shared fixture (in `conftest.py`) provides "now"; the seven files above use it.
+- [ ] No test file contains a hard-coded "now" date compared with a real-clock timestamp (checked by a grep in CI or a test).
+- [ ] Full suite, ruff and mypy pass.
+
+---
+
+### TASK-040: Local NVD mirror and `nvd_sync`
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | High |
+
+**Description:** Build the local NVD mirror (Design-v3 §7.12, §8.6, §9; N3-01): migration creating `nvd_cve`, `nvd_fts` and `nvd_sync_state`; the `nvd_sync` scheduled job (resumable backfill by `startIndex`, then incremental `lastMod` windows of ≤ 120 days every `SECBRIEF_NVD_SYNC_HOURS`, backfill-start rule, 1-hour overlap, 3 retries at 30/60/120 s); the NVD reserve rule in the rate limiter (§7.2: sync leaves ≥ 2 slots without a key, ≥ 25 with); the heavy-job lock for bulk jobs (§7.7); the `nvd_sync` row on `/sources` and in `/api/v1/sources/status` with the `building` state (§7.14). The v2 keyword path keeps working during this task.
+
+**Motivation:** Search must not depend on a live, rate-limited NVD call (DC3-13).
+
+**Impact:** Migration 1 (§9.4), `connectors/nvd`, scheduler, rate limiter, `/sources`, config (`SECBRIEF_NVD_SYNC_HOURS`), README and Compose, `tests/test_docs.py`.
+
+**Dependencies:** TASK-039.
+
+**Risks:** Pi memory and SQLite write-lock contention during the backfill; NVD response variability. Mitigation: one transaction per page with pause; lock released between pages; 256 MiB ceiling measured on the Pi (P-06); page size reducible.
+
+**Acceptance Criteria:**
+- [ ] Migration 1 is additive and reversible; no existing table altered.
+- [ ] Backfill resumes from `next_start_index` after a restart or failure (tested).
+- [ ] Incremental runs split any gap into windows of ≤ 120 days, oldest first; the first incremental window starts at `backfill_started_at − 1 h` (tested, including a gap > 120 days).
+- [ ] The sync never leaves fewer than 2 (no key) / 25 (key) NVD slots in a window; a lookup started during a backfill is never delayed by the sync (integration test).
+- [ ] No two heavy jobs run concurrently (integration test).
+- [ ] Rejected records are stored with `is_rejected = 1` and are not in `nvd_fts`.
+- [ ] Pages over 50 MB, or failing count or id validation, are refused and counted as failures.
+- [ ] `/sources` and `/api/v1/sources/status` show `nvd_sync` with state (`never` / `building` N of M / `ok` / `failing` / `stale` after 24 h), records held, mode, last success, attempt and error.
+- [ ] Live contract tests added: one NVD CVE list page (small `resultsPerPage`) and one `lastMod` window.
+- [ ] **Pi verification (P-06, P-07, P-08):** full backfill on a Pi 4 without a key; record duration, process `VmHWM`, database size, cached CVE page time and `/search` time during and after; peak ≤ 256 MiB and duration ≤ 60 minutes, or the shortfall and the chosen page size reported to the owner before TASK-041 starts.
+- [ ] README: new setting, the mirror, and first-start expectations. Full suite, ruff, mypy, Bandit pass.
+
+---
+
+### TASK-041: Search switch-over and retirement of the live keyword path
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | High |
+
+**Description:** Point all keyword and product search at the mirror and remove the live path (Design-v3 §7.9, §7.10, §7.14, §13; N3-02, N3-06, N3-09). `/search` renders its groups in one response (Stored CVEs, News, All CVEs (NVD index); the KEV group is added by TASK-042); NVD index group: newest first, contains 100, shows 10, total stated, rejected excluded, de-duplicated against Stored CVEs, disclosure text, "Search index last updated", "Index still building (N of M)" with partial results, stale notice after 24 h. `/api/v1/keyword` and `/api/v1/keyword/summary` read the mirror with the shapes in §13.2 and the shared `index` object. Watchlist: no per-keyword refresh calls; building rule; one-time silent re-baseline with `index_baseline_at`; stale notice on the keyword section. Remove `/search/section/nvd`, the keyword cache and its tables (migration 3), `keyword_prune`, the keyword sub-budget, back-off and per-IP keyword counting; retire `SECBRIEF_KEYWORD_CACHE_TTL_HOURS` and `SECBRIEF_KEYWORD_QUERIES_PER_HOUR` (ignored with one start-up warning each; README "Retired settings").
+
+**Motivation:** Removes the "busy" state and the quota attack surface (DC3-13, DC3-15, DC3-30).
+
+**Impact:** Search service, `/search` template, keyword API, rate limiter, scheduler, watchlist JS (Node tests), config, README, Compose, `tests/test_docs.py`, migration 3. Supersedes the NVD-calling parts of TASK-022.
+
+**Dependencies:** TASK-040 (including its Pi verification).
+
+**Risks:** Watched keywords flood with "new" ids at switch-over; partial index read as complete. Mitigation: re-baseline rule; building rule and visible N of M.
+
+**Acceptance Criteria:**
+- [ ] No search, keyword or watchlist path makes an upstream call (test asserts no NVD request).
+- [ ] Group counts, ordering, de-duplication, rejected exclusion and disclosure as Design-v3 FR-06 and §7.10.
+- [ ] Building, ok and stale states render as FR-19 on `/search`, the watchlist and JSON responses (tested with a partly built and a stale index).
+- [ ] Watchlist: building suspends highlighting; first complete read re-baselines silently; v2 files without `index_baseline_at` import (Node tests).
+- [ ] Migration 3 drops the keyword tables; downgrade recreates them empty (tested).
+- [ ] `/search/section/nvd` returns 404; retired settings log one warning each and are absent from Compose; `tests/test_docs.py` covers the retired list.
+- [ ] Search server time ≤ 500 ms on the Pi with a complete index (recorded).
+- [ ] Browser check at desktop and 375 px, both themes. Full suite, ruff, mypy, Bandit pass.
+
+---
+
+### TASK-042: Known exploited (KEV) group in search
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Add the "Known exploited (KEV)" group to `/search` (Design-v3 FR-06, §7.10; N3-03): case-insensitive contains on vendor, product, vulnerability name and notes, all words of an alternative matching within the row, `%`/`_` literal, contains 25, shows 5, newest additions first, with vendor, product and due chip; collapsible group treatment as R3-04.
+
+**Motivation:** KEV (~1,800 rows) is always loaded but was never searched (DC3-14).
+
+**Impact:** Search service and template; `/api/v1/search` group (TASK-046 exposes it).
+
+**Dependencies:** TASK-041.
+
+**Risks:** None significant.
+
+**Acceptance Criteria:**
+- [ ] Matching rules, limits and ordering as §7.10, including literal `%` and `_` (tested).
+- [ ] Group works without JavaScript and survives the open/closed rule.
+- [ ] Full suite, ruff, mypy pass.
+
+---
+
+### TASK-043: CNA affected products and CVE summary wording
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Parse the CNA container's `affected[]` from the CVE.org record into `cve_cna_affected` (migration 2, which also adds `lifecycle.extended_end` for TASK-049) and show it on the CVE page as "Affected products (from the CNA)" with source line, readable version ranges, raw `versionType`, the ≤ 500-row cap note and the fallback "The CNA did not list affected products." Add `cna_affected[]` and `cna_affected_truncated` to `/api/v1/cve/{id}`. Update the verdict strip: "No OS packages recorded" linked to the platforms section when there are no OS rows, and an affected-products count linked to its section (Design-v3 FR-02, FR-17, §7.3, §9; N3-04, N3-08). ADP containers are not read.
+
+**Motivation:** Application-level CVEs (Vite, TeamCity) show nothing affected today; "Platforms: None listed" reads as safe (DC3-24, DC3-28).
+
+**Impact:** CVE.org connector, storage, CVE page template and verdict strip, JSON API, copy (§4.5).
+
+**Dependencies:** TASK-041 (migration order).
+
+**Risks:** CNAs fill fields unevenly. Mitigation: show as stated; fallback text; fixtures from several CNAs.
+
+**Acceptance Criteria:**
+- [ ] Rows replaced per CVE in the record's transaction; package-name form, missing `versions[]`, `lessThan`, `lessThanOrEqual` and > 500 entries handled (fixtures from at least five different CNAs, including CVE-2026-140097 and CVE-2026-136858).
+- [ ] Section heading, attribution and "not remediation advice" wording per §4.5.
+- [ ] Verdict strip wording per N3-08.
+- [ ] JSON fields additive; existing fields unchanged.
+- [ ] Browser check at desktop and 375 px. Full suite, ruff, mypy pass.
+
+---
+
+### TASK-044: Product alias mechanism
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Implement aliases (Design-v3 §7.13, §11.2; N3-05): `config/aliases.yaml` format (`version`, `groups` with `id`, `terms`, `source`, optional `note`, `/data`-only `disable`), safe loading, validation at start-up (invalid stops the app), size and count limits, the **merge** rule for `/data/aliases.yaml` by group `id`, single-group-per-term rule, expansion to ≤ 8 alternatives applied to all four search groups, the keyword API and watched keywords, and "Also searched: …" on the page and in JSON. Ship the file with the four Appendix B example groups only; the full set is TASK-045.
+
+**Motivation:** Naming mismatches defeat any text match (DC3-25).
+
+**Impact:** Config loader, search service, templates, keyword API, README section "Product aliases".
+
+**Dependencies:** TASK-041, TASK-042.
+
+**Risks:** Over-broad expansion. Mitigation: term rules, cap of 8 alternatives, visible "Also searched".
+
+**Acceptance Criteria:**
+- [ ] Validation, merge, replace-by-id, disable and conflict rules tested; invalid file stops start-up with a clear log line.
+- [ ] Expansion is whole-word, case-insensitive, capped at 8, query as typed first (tested).
+- [ ] "Also searched" shown on `/search` and in `/api/v1/keyword` (and `/api/v1/search` once TASK-046 lands).
+- [ ] README documents the format, merge rule and restart requirement. Full suite, ruff, mypy pass.
+
+---
+
+### TASK-045: Alias data set
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Compile the shipped alias groups against Design-v3 Appendix B: every vendor in the CISA KEV catalogue at compile time, plus operating systems, hypervisors, firewalls and VPNs, switching/routing/wireless, storage/backup/hyperconverged, identity platforms, remote-access and IT-management tools, collaboration and email servers, web and application servers. Each group cites a public `source` URL and passes the verification rule (at least one term matches a CVE; expansion does not more than double any term's NVD index count without owner agreement).
+
+**Motivation:** Owner request: known aliases pre-populated for all major platforms and hardware.
+
+**Impact:** `config/aliases.yaml` only, plus a test that runs the verification rule against fixtures.
+
+**Dependencies:** TASK-044; complete mirror for verification.
+
+**Risks:** Inaccurate or speculative aliases. Mitigation: source URL per group; owner review before shipping.
+
+**Acceptance Criteria:**
+- [ ] Every group meets one Appendix B criterion and carries a working `source` URL (checked at compile time).
+- [ ] Verification rule results recorded in Implementation Notes (groups failing it removed or listed for the owner).
+- [ ] **Owner has reviewed and approved the list** before it merges to `master`.
+
+---
+
+### TASK-046: Search match highlighting and `/api/v1/search`
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Low |
+
+**Description:** Escape-then-mark highlighting of matched terms (after alias expansion) in all search groups (Design-v3 §7.1, §10; N3-14), `<mark>` colours meeting AA in both themes, and the new read-only `GET /api/v1/search?q=` endpoint with the response in §13.2 (plain text, no markup, same limits as the page).
+
+**Motivation:** Deferred from FR-06 (DC3-19).
+
+**Impact:** Search rendering, CSS, JSON API, robots disallow already covers `/api/`.
+
+**Dependencies:** TASK-042, TASK-044.
+
+**Risks:** Highlighting as an injection vector. Mitigation: operate on escaped text only; hostile-input tests.
+
+**Acceptance Criteria:**
+- [ ] Hostile descriptions and queries (HTML, entities, partial tags) render escaped, with only `<mark>` added (tested).
+- [ ] Contrast tests cover `<mark>` in both themes.
+- [ ] `/api/v1/search` matches §13.2 and returns 400 over 200 characters; included in the ZAP run (TASK-020).
+- [ ] Full suite, ruff, mypy pass.
+
+---
+
+### TASK-047: CSP `form-action 'self'`
+
+| Field | Detail |
+|---|---|
+| Category | Security |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Add `form-action 'self'` to the Content-Security-Policy (Design-v3 §10; N3-13) and update the header tests.
+
+**Motivation:** ZAP and CodeQL medium finding; the CSP string is fixed by design (DC3-19). Owner deferred it from v1.0.0 under Design-v2 (TASK-020, 2026-12-13); Design-v3 now includes it.
+
+**Impact:** Security header middleware, tests.
+
+**Dependencies:** None.
+
+**Risks:** A same-origin form breaking. Mitigation: every form is a same-origin GET; browser check of each form.
+
+**Acceptance Criteria:**
+- [ ] Header equals the §10 string exactly (tested).
+- [ ] Header search, `/news`, `/exploited` and CVE platform forms work in a browser.
+- [ ] ZAP no longer reports the missing directive (recorded in TASK-020).
+
+---
+
+### TASK-048: Theme "System" option
+
+| Field | Detail |
+|---|---|
+| Category | UI |
+| Status | Not started |
+| Priority | Low |
+
+**Description:** Extend the theme control to Dark (default) → Light → System (Design-v3 §7.1, §9.5; N3-12). Stored values `dark`/`light`/`system`; absent or invalid = dark; System follows `prefers-color-scheme` and reacts to OS changes; accessible name states the current choice.
+
+**Motivation:** Deferred from TASK-028 (DC3-19).
+
+**Impact:** `static/theme.js`, header button, tests (Node and contrast).
+
+**Dependencies:** None.
+
+**Risks:** Flash of the wrong theme. Mitigation: script stays in `<head>` before first paint.
+
+**Acceptance Criteria:**
+- [ ] Three states cycle and persist; invalid stored values fall back to dark (Node tests).
+- [ ] System follows an OS change without reload (browser check).
+- [ ] No inline script or style; contrast tests pass in both palettes.
+
+---
+
+### TASK-049: Extended-support lines in EOL notices
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Low |
+
+**Description:** Store endoflife.date's extended-support end date per release in `lifecycle.extended_end` (column from TASK-043's migration) and add the line "Extended security support (Ubuntu Pro (ESM) / SUSE LTSS) available to subscribers until <date>" to the EOL notice for Ubuntu and SLES (Design-v3 FR-04, §7.4; N3-15). EOL verdict unchanged; overrides never set the field. Resolve P-09 first.
+
+**Motivation:** Supported customers saw only "end of life" (DC3-19; Design-v2 known limitation).
+
+**Impact:** Lifecycle connector, storage, platform section template.
+
+**Dependencies:** TASK-043.
+
+**Risks:** Field absent or shaped differently (P-09). Mitigation: confirm against live responses before fixtures; report a different shape to the owner.
+
+**Acceptance Criteria:**
+- [ ] P-09 resolved and recorded in Implementation Notes.
+- [ ] Line shown only where a date exists; verdict, banner state and source link unchanged (tested).
+- [ ] Full suite, ruff, mypy pass.
+
+---
+
+### TASK-050: Weekly summary — change against the previous week
+
+| Field | Detail |
+|---|---|
+| Category | UI |
+| Status | Not started |
+| Priority | Low |
+
+**Description:** Show KEV additions and known-ransomware counts beside the previous 7 days ("13 added, 9 the week before"); due and overdue counts carry no comparison; "No KEV data for the previous week" when KEV has never synced (Design-v3 FR-20, §8.7; N3-10). Stored data only; existing 5-minute cache.
+
+**Motivation:** Week-on-week context (DC3-29).
+
+**Impact:** `routes_weekly.py`, `weekly.html`, tests.
+
+**Dependencies:** TASK-039.
+
+**Risks:** None significant.
+
+**Acceptance Criteria:**
+- [ ] Previous-week windows use the display time zone and are tested at week boundaries with the shared clock.
+- [ ] Empty-history wording shown when KEV is unsynced.
+- [ ] Print and 375 px checks still pass.
+
+---
+
+### TASK-051: Phone header navigation
+
+| Field | Detail |
+|---|---|
+| Category | UI |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Below 600 px, collapse the navigation into a native `<details>` menu whose summary reads "Menu — <current page>"; search box and theme control stay visible; current-page marker kept; at 600 px and wider the navigation renders as today (Design-v3 §7.1, §5.2; N3-11).
+
+**Motivation:** The header wraps to 211 px at 375 px since the Weekly link was added (DC3-31).
+
+**Impact:** `base.html`, `app.css`, tests.
+
+**Dependencies:** None.
+
+**Risks:** Screen-reader announcement of the menu. Mitigation: native elements; manual screen-reader check in TASK-020.
+
+**Acceptance Criteria:**
+- [ ] At 375 px the header is ≤ 171 px tall in both themes (measured in a real browser).
+- [ ] Menu opens and closes by keyboard and without JavaScript; `aria-current="page"` preserved.
+- [ ] Desktop layout unchanged at 1280 px. No inline script or style.
+
+---
+
+### TASK-052: Backup and rebuild documentation
+
+| Field | Detail |
+|---|---|
+| Category | Technical Debt |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** Update the README with the Design-v3 §11.1 rule and procedures: what in `/data` is rebuildable and what is owner-authored (`feeds.yaml`, `lifecycle-overrides.yaml`, `aliases.yaml`); watchlist lives in the browser (use export); copy-the-volume backup; uid-10001 restore; rebuild by deleting `secbrief.db*`; expected rebuild time (P-08 figure from TASK-040). Also the rollback note in §16.5 (run the downgrade with the current image before deploying an older one).
+
+**Motivation:** The mirror grows the volume and the design was silent (DC3-27).
+
+**Impact:** README only.
+
+**Dependencies:** TASK-040 (measured figures), TASK-044 (aliases file).
+
+**Risks:** Untested procedure. Mitigation: each procedure run once and recorded.
+
+**Acceptance Criteria:**
+- [ ] Backup, restore, rebuild and rollback procedures documented and each tested once (recorded in Implementation Notes).
+- [ ] `tests/test_docs.py` still passes.
+
+---
+
 ## 4. Sequencing
 
 | Order | Task | Rationale | Depends on |
@@ -1535,9 +1918,24 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | 34 | TASK-036 | CVE page platform filter | 016 |
 | 35 | TASK-037 | Trending CVEs panel | 015, 024 |
 | 36 | TASK-038 | Weekly summary page | 034, 035, 037 |
-| 31 | TASK-020 | Release gate (`v1.0.0` = Design-v2 scope) | All |
+| 37 | TASK-039 | Shared test clock first; later tasks rely on it | — |
+| 38 | TASK-040 | Mirror; beside the v2 keyword path; Pi verification gates the switch-over | 039 |
+| 39 | TASK-041 | Switch search, keyword API and watchlist to the mirror; retire the live path | 040 |
+| 40 | TASK-042 | KEV group (small; completes the search groups) | 041 |
+| 41 | TASK-043 | CNA affected products and summary wording (migration 2) | 041 |
+| 42 | TASK-044 | Alias mechanism over all groups | 041, 042 |
+| 43 | TASK-045 | Alias data set; owner review | 044 |
+| 44 | TASK-046 | Highlighting and JSON search once groups and aliases exist | 042, 044 |
+| 45 | TASK-047 | CSP `form-action` (independent) | — |
+| 46 | TASK-048 | Theme System option (independent) | — |
+| 47 | TASK-049 | Extended-support lines (needs migration 2) | 043 |
+| 48 | TASK-050 | Weekly deltas | 039 |
+| 49 | TASK-051 | Phone header menu (independent) | — |
+| 50 | TASK-052 | Backup and rebuild documentation with measured figures | 040, 044 |
+| 51 | TASK-020 | Release gate (`v1.0.0` = **Design-v3** scope) | All |
 
 **Parallelisation:**
+- Design-v3: TASK-047, TASK-048 and TASK-051 are independent and may run at any time. TASK-050 may run any time after TASK-039. TASK-041 must not start until TASK-040's Pi verification is recorded.
 - TASK-014 and TASK-015 can run in parallel with TASK-008 to TASK-013 once TASK-006 is complete.
 - TASK-011, TASK-012 and TASK-013 are independent of each other.
 - TASK-026, TASK-024 and TASK-025 are independent of each other and may run in any order or in parallel; TASK-022 may run in parallel with them but must finish before TASK-021.
@@ -1557,19 +1955,24 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | NVD keyword behaviour differs from P-05 assumption | Rework of result retrieval | Low–Medium | Confirm before recording fixtures; report to the user before proceeding |
 | Architectural gap discovered during build | Rework | Low | Raise with the user; resolve through Design-v2.md, never by editing Design-v1.md |
 | Security regression | Exposure of the public instance | Low | Security tasks first; CI gates; header and sanitisation tests |
+| Pi load during the NVD backfill (TASK-040) | Slow pages or failed lookups for up to an hour | Medium | Reserve rule, per-page transactions, heavy-job lock, 256 MiB ceiling measured on the Pi; page size reducible (P-06) |
+| Watched keywords flood at switch-over (TASK-041) | Misleading watchlist | Low | One-time silent re-baseline; building rule |
+| Inaccurate aliases (TASK-045) | Irrelevant search results | Medium | Appendix B criteria; source URL per group; owner review before merge |
+| endoflife.date extended-support data differs from P-09 assumption (TASK-049) | Rework | Low | Confirm live first; report to the owner before proceeding |
 
 ---
 
 ## 6. Operating Notes
 
 - **Approval:** No task may be implemented until this document is approved by the user. Tasks added later require separate approval.
-- **Design authority:** Design-v2.md is the active design (approved and locked 2026-12-12); Design-v1.md is a historical reference. Conflicts between this document and the active design are resolved in favour of the design and reported to the user.
+- **Design authority:** Design-v3.md is the active design (approved and locked 2026-12-16); Design-v2.md and Design-v1.md are historical references. Conflicts between this document and the active design are resolved in favour of the design and reported to the user.
 - **Placeholders:**
   - P-01 (endpoint contracts) is resolved within each connector task: 007, 008, 009, 010, 011, 012 and 013.
   - P-02 (feed URLs) is resolved in TASK-014.
   - P-03 (Photon OS lifecycle) is resolved in TASK-009.
   - P-01 to P-03 are resolved. Design-v2 adds P-04 (Pi measurements, resolved in TASK-020) and P-05 (NVD keyword ordering and page size, resolved in TASK-022).
-- **Pending design changes:** `Docs/Pending-Design-Changes.md` is closed by Design-v2. New gaps found after approval go in a new section of that file for Design-v3; Design-v2 is never edited.
+- **Pending design changes:** `Docs/Pending-Design-Changes.md` is closed by Design-v2 and `Docs/Pending-Design-Changes-v3.md` by Design-v3. New gaps found after Design-v3 is approved go in `Docs/Pending-Design-Changes-v4.md`; approved design documents are never edited.
+- **Design-v3 placeholders:** P-06, P-07 and P-08 are resolved in TASK-040; P-09 in TASK-049. P-05 is retired with the keyword path.
 - **Task closure:** Completed tasks are closed with `/close-task TASK-XXX` ("criteria met" or "override: [reason]") and moved to `Improvements-Archive.md`.
 - **Implementation Notes:** Claude Code records decisions, deviations and placeholder outcomes in each task's Implementation Notes before the task is marked Complete.
 

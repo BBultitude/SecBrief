@@ -1,6 +1,5 @@
 import json
 from collections.abc import Iterator
-from datetime import UTC, datetime
 from html import unescape
 from pathlib import Path
 from typing import Any
@@ -8,7 +7,7 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from helpers import FIX, Upstream, make_client
+from helpers import FIX, FIXED_NOW, Upstream, make_client
 from sqlalchemy import Engine, text
 
 from secbrief.connectors.errors import UpstreamError
@@ -19,7 +18,7 @@ from secbrief.storage.lifecycle import LifecycleStore
 
 WIN = "CVE-2024-38063"  # Windows TCP/IP RCE: 37 products, Mitigation + FAQ articles
 OLD = "CVE-2017-0144"  # EternalBlue: old products (Windows 7, 8.1, Server 2008 R2, Vista)
-NOW = datetime(2026, 12, 12, tzinfo=UTC)
+NOW = FIXED_NOW
 
 
 def load(kind: str, cve: str) -> dict[str, Any]:

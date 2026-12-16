@@ -3,7 +3,6 @@
 import json
 import re
 from collections.abc import AsyncIterator, Iterator
-from datetime import UTC, datetime
 from html import unescape
 from pathlib import Path
 from typing import Any
@@ -13,7 +12,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from helpers import FIX, LOG4J, Upstream, make_client
+from helpers import FIX, FIXED_NOW, LOG4J, Upstream, make_client
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import IntegrityError
 
@@ -32,7 +31,7 @@ from secbrief.services.platforms import (
 from secbrief.storage.db import make_engine, open_db
 from secbrief.storage.lifecycle import LifecycleStore
 
-NOW = datetime(2026, 12, 12, tzinfo=UTC)
+NOW = FIXED_NOW
 SSH = "CVE-2024-6387"
 WEBP = "CVE-2023-4863"
 
@@ -230,8 +229,9 @@ def test_migration_adds_statement_kind_and_keeps_existing_advisories(tmp_path: P
         command.upgrade(cfg, "0004")
         conn.execute(
             text(
-                "INSERT INTO cve(cve_id, state, cached_at) VALUES ('CVE-2030-0001','published','2026-12-12T00:00:00Z')"
-            )
+                "INSERT INTO cve(cve_id, state, cached_at) VALUES ('CVE-2030-0001','published', :t)"
+            ),
+            {"t": NOW.strftime("%Y-%m-%dT%H:%M:%SZ")},
         )
         conn.execute(
             text("INSERT INTO cve_advisory VALUES ('CVE-2030-0001','msrc','faq',0,'kept')")
@@ -269,10 +269,8 @@ def lookup(engine: Engine, up: Upstream) -> LookupService:
 def cache_cve(engine: Engine, cve: str) -> None:
     with engine.begin() as c:
         c.execute(
-            text(
-                "INSERT INTO cve(cve_id, state, cached_at) VALUES (:c, 'published', '2026-12-12T00:00:00Z')"
-            ),
-            {"c": cve},
+            text("INSERT INTO cve(cve_id, state, cached_at) VALUES (:c, 'published', :t)"),
+            {"c": cve, "t": NOW.strftime("%Y-%m-%dT%H:%M:%SZ")},
         )
 
 
