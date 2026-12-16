@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from html import unescape
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -274,6 +275,39 @@ def test_dashboard_shows_the_five_latest_headlines(client: TestClient) -> None:
     shown = re.findall(r"<h3><a [^>]*>(Headline \d)</a></h3>", html)
     assert shown == [f"Headline {n}" for n in range(5)] and 'href="/news"' in html
     assert 'action="/search"' in html  # the header search is on every page
+
+
+TODAY_TAG = '<span class="tag">Today</span>'
+
+
+def local_midnight_utc(tz: str) -> datetime:
+    zone = ZoneInfo(tz)
+    return datetime.now(zone).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+
+
+def test_today_tag_only_on_articles_published_today(client: TestClient) -> None:
+    seed(client, {"itn": [post(1, title="Fresh", age_h=0), post(2, title="Old", age_h=72)]})
+    for path in ("/", "/news"):  # compact (dashboard) and full layouts
+        html = client.get(path).text
+        assert html.count(TODAY_TAG) == 1, path
+        assert re.search(r"Fresh.*?" + TODAY_TAG, html, re.S) and html.index("Old") > html.index(
+            TODAY_TAG
+        )
+
+
+def test_today_follows_the_display_timezone(tmp_path: Path) -> None:
+    tz = "Australia/Sydney"
+    start = local_midnight_utc(tz)
+    for c in make_client(tmp_path, Upstream(), display_tz=tz):
+        # one minute after local midnight is today; one minute before is yesterday
+        items = [
+            ParsedItem(f"g{n}", f"https://news.example.com/a/{n}", f"Story {n}", "", when, None, ())
+            for n, when in ((1, start + timedelta(minutes=1)), (2, start - timedelta(minutes=1)))
+        ]
+        seed(c, {"itn": items})
+        html = c.get("/").text
+        assert html.count(TODAY_TAG) == 1
+        assert html.index("Story 1") < html.index(TODAY_TAG) < html.index("Story 2")
 
 
 # --- API shape ----------------------------------------------------------------------------------------------

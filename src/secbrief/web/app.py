@@ -196,6 +196,9 @@ def create_app(
     templates.env.filters["local_time"] = lambda d: (
         d.astimezone(tz).strftime("%Y-%m-%d %H:%M %Z") if isinstance(d, datetime) else ""
     )
+    templates.env.filters["is_today"] = lambda d: (
+        isinstance(d, datetime) and d.astimezone(tz).date() == datetime.now(tz).date()
+    )
     app.state.templates = templates
 
     register_error_handlers(app)

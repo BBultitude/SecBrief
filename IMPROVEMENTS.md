@@ -178,6 +178,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - Contract tests: marker `contract` registered in `pyproject.toml`; default `addopts` deselects them. The weekly job tolerates pytest exit code 5 (no tests collected) until the connector tasks add contract tests; any real failure still fails the job.
 - Verified locally: `actionlint` clean on all workflows; each CI command run locally (ruff, mypy, pytest, Bandit, pip-audit, export-drift diff, the exact Trivy command against the local image, exit 0). Bandit flagged the `0.0.0.0` bind in `__main__.py` (B104); kept deliberately (container-internal, Compose publishes to 127.0.0.1) with a justified `nosec`.
 - **Status update 2026-12-12:** the repository has since been pushed, so the three open criteria below depend on the **results of the GitHub Actions runs, which Claude Code cannot read from this environment** (no GitHub CLI or network access to the Actions API was available). Action for the user: report the outcome of the latest runs of `ci.yml` (pull request and push), `image.yml` (multi-arch build, Trivy, GHCR `:edge` push; the GHCR package may need its visibility and write access set after the first push) and the first `contract.yml` run, then these criteria can be ticked or the failures fixed. Since this task was written CI also runs `tests/test_docs.py` and the Node-based watchlist tests (GitHub's Ubuntu runners include Node; a missing Node fails the test when `CI` is set).
+- **Live run after TASK-032, 2026-12-13 (reported by the owner):** the `checks` job and the image creation completed successfully on the pushed fix; pytest reported 813 passed, 34 deselected. The Bandit step, which had failed the job and stopped the image build, now passes. The tag-publish criterion above is still open (needs a `vX.Y.Z` tag).
 - Maintenance note: Dependabot (`uv` ecosystem) updates `uv.lock`; the CI drift check then fails until `requirements.txt` / `requirements-dev.txt` are re-exported with the `uv export` commands in their headers.
 - **Open (needs a live run):** the three unchecked criteria cannot be confirmed until the repo is pushed to GitHub and the workflows run. Package `secbrief` on GHCR must also allow the repo's `GITHUB_TOKEN` to push (first push creates it; set package visibility to public if desired).
 - **Update after Dependabot PR #1 (base image bumped to Python 3.13):** CI now runs the checks on a 3.12 + 3.13 matrix (3.12 = supported minimum, 3.13 = shipped in the image). The 3.13 image was verified locally (builds, healthy, serves a live CVE page) and the full suite passes on 3.13.
@@ -825,6 +826,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
   - **Hardened image in CI and on the Pi:** the `Image` workflow for commit `2cb7088` passed (`checks` 3.12 and 3.13, multi-arch `image` job incl. the Trivy gate). The user pulled the published digest `sha256:14cc26df…` on the Raspberry Pi 4: `python -m pip` reports "No module named pip", the container recreated from `ghcr.io/bbultitude/secbrief:edge` and `/healthz` returned `{"status":"ok"}`. This confirms the Dockerfile change builds and starts on arm64. The package `ghcr.io/bbultitude/secbrief` is public; only the `edge` tag exists until `v1.0.0` is pushed.
   - **Gap for the user (not decided by me):** (1) add `form-action 'self'` to the CSP (Design-v2 change, then the header string and its tests); (2) the 47 unfixed HIGH Debian findings above are recorded as accepted, but the criterion reads "no unresolved high"; the user should confirm that acceptance or hold the tag until Debian ships fixes.
 - **User decisions, 2026-12-13:** (1) the Raspberry Pi verification is good (the Pi criterion stays ticked). (2) CSP `form-action`: leave as is for v1.0.0; the ZAP finding is accepted (every form is a same-origin GET) and `form-action 'self'` is left for a later release. (3) **Hold the tag:** the 47 unfixed HIGH Debian findings (11 distinct CVEs) are not accepted; do not tag `v1.0.0` until Debian ships fixes. The scans criterion therefore stays unchecked.
+- **First live `contract.yml` run, reported by the owner 2026-12-16:** 31 of 34 passed; the three ACSC feeds (`acsc-alerts`, `acsc-advisories`, `acsc-news` on `www.cyber.gov.au`) failed with "timed out after 10.0s" waiting for response headers from the GitHub runner. From the developer machine the same URLs answer in about 70 ms with HTTP 200, and the production poller fetched them, so the likely cause (not confirmed) is that the host stalls requests from GitHub's cloud address ranges. Owner chose to keep the feeds and make the contract test report this case as a skip: `tests/contract/test_news_live.py` now skips on a plain header timeout (`UpstreamError` itself, not its allow-list or budget subclasses) and still fails on a bad status, an empty feed or a parse failure. Not yet re-run on GitHub; the next manual run of `contract.yml` should show these three as skipped with the reason.
 - **Remaining for TASK-020:** (a) wait for Debian fixes to the 11 CVEs listed above (the weekly base image refresh and Dependabot bring them in), then re-run Trivy against the rebuilt image and confirm no unresolved HIGH or CRITICAL findings, then tick the scans criterion; (b) the first live `contract.yml` run and the tag-publish check (see TASK-004); (c) in the release commit, set the version in `pyproject.toml` and the `secbrief` entry in `uv.lock` from `0.0.0` to `1.0.0` (image tags come from the git tag, not from this file; both were checked consistent with `uv lock --check`); (d) the user tags `v1.0.0` and pushes, which publishes `:1.0.0` and `:latest` to GHCR (`image.yml` triggers on tags `vX.Y.Z`).
 
 ---
@@ -1230,6 +1232,208 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 
 ---
 
+### TASK-032: Code scanning clean-up (Bandit B406 and CodeQL alerts)
+
+| Field | Detail |
+|---|---|
+| Category | Security |
+| Status | Complete |
+| Priority | High |
+
+**Description:** After the UI work was pushed, the `checks` job failed on Bandit B406 (`xml.sax.saxutils.escape` imported in the new sitemap route) and GitHub code scanning reported five CodeQL alerts. All six are fixed without changing behaviour a visitor can see.
+
+**Motivation:** The failing Bandit step stopped the image build, so the published `:edge` image could not be refreshed with the new UI. Open alerts also hide real findings.
+
+**Impact:** `routes_seo.py`, `cve_id.py`, `routes_cve.py`, `routes_search.py`, and three test files plus `tests/helpers.py`. No data, API or design change.
+
+**Dependencies:** TASK-004, TASK-030, TASK-031.
+
+**Risks:** The two redirect alerts were false positives that a scanner cannot see through. Mitigation: the rebuilt path is covered by a test.
+
+**Acceptance Criteria:**
+- [x] `bandit -r src -q` exits 0 locally and in CI.
+- [x] The `checks` job and the multi-arch image job pass on GitHub Actions after the fix.
+- [x] The three test-code alerts (two "Bad HTML filtering regexp", one "Incomplete URL substring sanitization") are fixed at their source.
+- [x] The two "URL redirection from remote source" alerts are fixed at their source.
+- [x] GitHub code scanning shows the five alerts closed after the next scan (reported by the owner, 2026-12-13).
+
+**Implementation Notes:**
+- **Bandit B406:** `routes_seo.py` uses `html.escape` for the sitemap URLs instead of `xml.sax.saxutils.escape`; it escapes the same XML characters and the sitemap test still passes.
+- **Redirects (`/lookup`, and `/search` for a bare CVE ID):** the ID was already validated by a strict pattern and the target is a relative `/cve/...` path, so it could not leave the site. New `cve_path()` in `cve_id.py` rebuilds the path from the parsed year and sequence numbers, so no request text is copied into the `Location` header. Real IDs come back unchanged (tested for five real formats); a malformed ID with extra leading zeros (for example `CVE-2026-00123`) would be redirected as `CVE-2026-0123`.
+- **Test alerts:** a `script_tags()` helper in `tests/helpers.py` reads `<script>` tags with Python's HTML parser, replacing two regexes (`tests/test_web_watchlist.py`, `tests/test_sources.py`); `tests/test_cve_connectors.py` compares the URL host with `urlparse(...).hostname` instead of a `startswith` on the text.
+- **CI result reported by the owner, 2026-12-13:** after the fix the checks and the image creation completed successfully; the pytest step reported 813 passed, 34 deselected (the live contract tests), 1 warning (a Starlette deprecation about `httpx` in the test client).
+- **Confirmed by the owner, 2026-12-13:** all five CodeQL alerts are closed after the rescan, so the rebuilt redirect path satisfied the scanner without dismissing anything.
+
+---
+
+### TASK-033: "Today" flag on news articles
+
+| Field | Detail |
+|---|---|
+| Category | UI |
+| Status | Complete |
+| Priority | Medium |
+
+**Description:** A news article whose published date is today, in the display timezone (`SECBRIEF_DISPLAY_TZ`), shows a "Today" tag next to its time on the landing page, `/news` and search results.
+
+**Motivation:** The owner wants to see at a glance which headlines are new today.
+
+**Impact:** `web/app.py` (new `is_today` filter), `_macros.html` (`news_item`), `app.css` only if the tag needs a fit or contrast change, tests. UI only; no data or API change.
+
+**Dependencies:** TASK-027, TASK-028.
+
+**Risks:** "Today" is a calendar date, so a story from 23:30 yesterday is not flagged at 00:10. Mitigation: documented; the rule uses the same timezone as the times shown on the page.
+
+**Acceptance Criteria:**
+- [x] An article published today (display timezone) shows a "Today" tag in the compact and full layouts; an older article does not.
+- [x] The date boundary follows `SECBRIEF_DISPLAY_TZ` (a test with 23:30 UTC and Australia/Sydney).
+- [x] No horizontal scroll at 375 px; both themes; the tag meets the contrast tests.
+- [x] Full test suite, ruff and mypy pass.
+
+**Implementation Notes:**
+- New Jinja filter `is_today` in `web/app.py` (same `tz` as `local_time`: the article's published instant converted to `SECBRIEF_DISPLAY_TZ`, compared with today's date there). `news_item` in `_macros.html` renders `<span class="tag">Today</span>` using the existing `.tag` style: in the compact (dashboard) layout it sits in the left-hand source span so the time stays right-aligned; in the full layout (`/news`, search) it follows the time. No CSS change was needed.
+- Tests (`tests/test_web_news.py`): flagged vs not on the dashboard and `/news`; the boundary with `display_tz` Australia/Sydney (one minute after local midnight is flagged, one minute before is not).
+- **Browser check (local copy, Playwright, display zone Australia/Brisbane):** dashboard at 1280 px and 375 px (no horizontal scroll, all tags inside the viewport, a deliberately long title wraps), `/news` at 1100 px in the light theme; today's three stories flagged, yesterday's and older not; the time shown matches the flag. Dark theme checked on the dashboard.
+- Full suite 814 passed (one test deselected, see next point), ruff, mypy and Bandit clean. **One existing test fails independently of this task:** `tests/test_sources.py::test_lookup_records_each_attempt_and_a_failure_keeps_the_last_success` fails the same way on the committed code (HEAD `d67dca2`); it uses a fixed 2026-12-12 clock and appears to depend on the real date (it passed in CI on 2026-12-13). Not fixed here (out of scope); needs a decision.
+
+---
+
+### TASK-034: KEV due-date countdown and EPSS/CVSS cues
+
+| Field | Detail |
+|---|---|
+| Category | UI |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** KEV rows show "overdue" or "due in N days" next to CISA's due date, plus the EPSS score and, where the CVE is cached, the CVSS score. The copy says the date is CISA's US federal deadline and a guide only.
+
+**Motivation:** The due date is a plain date today; a countdown and risk cues help patch coordinators decide what to look at first.
+
+**Impact:** `_macros.html` (`kev_table`), `index.html`, `storage/datasets.py` (`kev_since` left joins, no schema change), `routes_cve.py` and `cve.html` (`kev_due_date`, additive), `app.css`, tests.
+
+**Dependencies:** TASK-024, TASK-029 (shared colour rules).
+
+**Risks:** Wider KEV table on a phone. Mitigation: 375 px check; the table already scrolls inside a focusable region.
+
+**Acceptance Criteria:**
+- [ ] Overdue, due soon, future and missing due dates each render correctly and are not conveyed by colour alone.
+- [ ] EPSS and CVSS show when known and a dash when not; no upstream call is made.
+- [ ] The API summary gains `kev_due_date` without removing or renaming a field.
+- [ ] Existing dashboard and `/exploited` tests still pass; browser check at desktop and 375 px.
+
+**Implementation Notes:** (to be completed)
+
+---
+
+### TASK-035: `/exploited` filters as shareable URLs
+
+| Field | Detail |
+|---|---|
+| Category | UI |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** `/exploited` and `/api/v1/kev` accept `vendor` (repeatable), `ransomware=1`, `due=soon|overdue` and `since=YYYY-MM-DD`, from a plain GET form, so a filtered view is a shareable URL. `since` also answers "what changed since my last visit" with nothing stored. No CSV (Design-v2 section 4.4).
+
+**Motivation:** Engineers only care about the vendors they run.
+
+**Impact:** `routes_exploited.py`, `storage/datasets.py`, `exploited.html`, tests.
+
+**Dependencies:** TASK-024, TASK-034.
+
+**Risks:** Unvalidated parameters. Mitigation: parsed or enumerated values, length caps, HTTP 400 as `/news` does.
+
+**Acceptance Criteria:**
+- [ ] Each filter and combinations return the expected rows; invalid values return 400 with a clear message.
+- [ ] Parameters are echoed safely (escaped) and the form works without JavaScript.
+- [ ] Browser check at desktop and 375 px; full suite, ruff, mypy, Bandit pass.
+
+**Implementation Notes:** (to be completed)
+
+---
+
+### TASK-036: "My platforms" filter on the CVE page
+
+| Field | Detail |
+|---|---|
+| Category | UI |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** `/cve/{id}?platform=windows,redhat` shows only those platform families and collapses the rest, with a visible "Show all platforms" control. Stateless: no new browser storage.
+
+**Motivation:** A CVE covered by every family shows about 65 rows.
+
+**Impact:** `partials/platforms.html`, `routes_cve.py`, tests.
+
+**Dependencies:** TASK-009 to TASK-012 (platform data), TASK-016.
+
+**Risks:** The progressive (htmx) and no-JavaScript paths could diverge. Mitigation: test both.
+
+**Acceptance Criteria:**
+- [ ] Known families filter the view; unknown families are rejected or ignored with a clear rule (decided in the approach note); empty means all.
+- [ ] Both the htmx section and the `?wait=1` page honour the filter.
+- [ ] Browser check; full suite, ruff, mypy pass.
+
+**Implementation Notes:** (to be completed)
+
+---
+
+### TASK-037: Trending CVEs panel
+
+| Field | Detail |
+|---|---|
+| Category | Feature |
+| Status | Not started |
+| Priority | Medium |
+
+**Description:** A panel on `/exploited` lists CVEs cited by two or more distinct news sources in the last 7 days, ignoring roundup items that cite more than three CVEs (D-09), with their KEV flag and EPSS.
+
+**Motivation:** It surfaces what is being discussed before it reaches KEV.
+
+**Impact:** a query in `storage/datasets.py` or the news store, `exploited.html`, tests. An additive index migration only if `news_item_cve(cve_id)` is not indexed.
+
+**Dependencies:** TASK-015, TASK-024.
+
+**Risks:** Query cost on the Pi. Mitigation: check the index first; the window is 7 days.
+
+**Acceptance Criteria:**
+- [ ] The two-source threshold, the roundup exclusion and the 7-day window are each tested.
+- [ ] KEV and EPSS cues show; the panel has an honest empty state.
+- [ ] Browser check; full suite, ruff, mypy pass.
+
+**Implementation Notes:** (to be completed)
+
+---
+
+### TASK-038: Weekly briefing page
+
+| Field | Detail |
+|---|---|
+| Category | UI |
+| Status | Not started |
+| Priority | Low |
+
+**Description:** A new `/briefing` HTML page with print styling: KEV additions this week, ransomware and overdue counts, top vendors, EPSS movers, trending CVEs and the latest ACSC alerts. On screen and print only (no PDF or file export). A short in-memory cache keeps the Pi light.
+
+**Motivation:** One page for managers to read or print.
+
+**Impact:** a new route and `briefing.html`, `app.css` (print), `routes_seo.py` (`PAGES`), navigation, tests. The route is not in Design-v2 section 13.1; TASK-030 is the precedent for adding a page here.
+
+**Dependencies:** TASK-034, TASK-035, TASK-037.
+
+**Risks:** Close to the "report export" non-goal. Mitigation: HTML only, no generated file.
+
+**Acceptance Criteria:**
+- [ ] Each block shows stored data only and has an honest empty state; no upstream call.
+- [ ] The print stylesheet is readable in both themes; browser check at desktop and 375 px.
+- [ ] Full suite, ruff, mypy pass.
+
+**Implementation Notes:** (to be completed)
+
+---
+
 ## 4. Sequencing
 
 | Order | Task | Rationale | Depends on |
@@ -1263,7 +1467,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | 27 | TASK-029 | Review follow-ups; separable | 025, 027, 028 |
 | 28 | TASK-030 | Search-engine configuration for the public site | 019, 027 |
 | 29 | TASK-031 | Collapsible search result groups in one column | 016, 022, 027, 028 |
-| 30 | TASK-020 | Release gate (`v1.0.0` = Design-v2 scope) | All |
+| 30 | TASK-032 | Code scanning clean-up so the image job passes | 004, 030, 031 |
+| 31 | TASK-020 | Release gate (`v1.0.0` = Design-v2 scope) | All |
 
 **Parallelisation:**
 - TASK-014 and TASK-015 can run in parallel with TASK-008 to TASK-013 once TASK-006 is complete.
