@@ -18,7 +18,7 @@ TABLES = {
     "lifecycle", "kev", "epss_latest", "epss_snapshot", "news_source", "news_item",
     "news_group", "news_item_cve", "sync_run", "cve_source", "cve_cwe", "cve_advisory",
     "affected_vendor_product", "debian_tracker", "alpine_secfixes", "amazon_alas",
-    "nvd_cve", "nvd_sync_state",
+    "nvd_cve", "nvd_sync_state", "cve_cna_affected",
 }  # fmt: skip
 
 
@@ -170,7 +170,7 @@ def test_migrate_is_idempotent(engine: Engine) -> None:
     migrate(engine)
     migrate(engine)
     with engine.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0011"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0012"
 
 
 def test_reopen_existing_database(tmp_path: Path) -> None:
@@ -284,3 +284,35 @@ def test_migration_0011_adds_and_removes_the_kev_name_column(
         cfg.attributes["connection"] = conn
         command.upgrade(cfg, "0011")
     assert "name" in columns()
+
+
+def test_migration_0012_adds_the_cna_table_and_columns_and_down_removes_them(
+    engine: Engine,
+) -> None:
+    def cols(table: str) -> set[str]:
+        return {c["name"] for c in inspect(engine).get_columns(table)}
+
+    cfg = Config()
+    cfg.set_main_option(
+        "script_location", str(Path(__file__).parents[1] / "src/secbrief/storage/migrations")
+    )
+    assert "cve_cna_affected" in inspect(engine).get_table_names()
+    assert "cna_affected_truncated" in cols("cve") and "extended_end" in cols("lifecycle")
+    with engine.connect() as c:  # the inspector does not list expression indexes
+        idx = set(c.execute(text("SELECT name FROM sqlite_master WHERE type='index'")).scalars())
+    assert {"ix_cna_affected_cve", "ix_cna_affected_product"} <= idx
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO cve(cve_id,state,cached_at) VALUES ('CVE-2026-1','published',:t)"),
+            {"t": TS},
+        )
+        cfg.attributes["connection"] = conn
+        command.downgrade(cfg, "0011")
+    assert "cve_cna_affected" not in inspect(engine).get_table_names()
+    assert "cna_affected_truncated" not in cols("cve") and "extended_end" not in cols("lifecycle")
+    with engine.connect() as c:
+        assert c.execute(text("SELECT cve_id FROM cve")).scalar() == "CVE-2026-1"  # rows kept
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, "0012")
+    assert "cve_cna_affected" in inspect(engine).get_table_names()

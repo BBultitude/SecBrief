@@ -482,3 +482,82 @@ async def test_invalid_overrides_file_fails_before_any_network_call(
     with pytest.raises(OverridesError):
         await run_sync(engine, up, tmp_path)
     assert not up.calls and count(engine, "SELECT count(*) FROM lifecycle") == 0
+
+
+# --- extended support (TASK-049, P-09: endoflife.date `eoesFrom`) ---------------------------------
+def test_eoes_from_is_read_as_a_date_or_null_for_ubuntu_and_sles() -> None:
+    ubuntu, sles = rows_of("ubuntu"), rows_of("sles")
+    assert (
+        ubuntu["22.04"]["extended_end"] == "2032-04-21"
+        and ubuntu["18.04"]["extended_end"] == "2028-04-26"
+    )
+    assert ubuntu["25.10"]["extended_end"] is None  # interim releases have none (null upstream)
+    assert sles["15.6"]["extended_end"] == "2028-12-31"
+    odd = {"result": {"name": "x", "releases": [{"name": "1", "eoesFrom": True}, {"name": "2", "eoesFrom": "soon"}]}}  # fmt: skip
+    assert [r["extended_end"] for r in parse_product(odd)] == [None, None]  # not dates: no date
+
+
+def seed_cve(engine: Engine, store: LifecycleStore, family: str, product: str, release: str, status: str = "affected") -> None:  # fmt: skip
+    pid = store.ensure_platform(family, product, release)
+    with engine.begin() as c:
+        c.execute(text("INSERT OR IGNORE INTO cve(cve_id,state,cached_at) VALUES ('CVE-2024-1','published','2026-01-01T00:00:00Z')"))  # fmt: skip
+        c.execute(text("INSERT INTO affected_platform VALUES ('CVE-2024-1', :p, :s)"), {"p": pid, "s": status})  # fmt: skip
+
+
+def test_resync_updates_extended_end_and_the_read_side_names_the_programme(
+    store: LifecycleStore, engine: Engine
+) -> None:
+    ubuntu = rows_of("ubuntu")
+    store.upsert([{**ubuntu["18.04"], "extended_end": None}])
+    seed_cve(engine, store, "debian", "Ubuntu", "18.04")
+    [p] = store.platforms_for_cve("CVE-2024-1", TODAY)
+    assert p["extended_end"] is None and p["extended_programme"] is None
+    store.upsert([ubuntu["18.04"]])  # the next daily sync brings the date
+    [p] = store.platforms_for_cve("CVE-2024-1", TODAY)
+    assert p["extended_end"] == "2028-04-26" and p["extended_programme"] == "Ubuntu Pro (ESM)"
+    assert p["is_eol"] is True  # the verdict is untouched
+
+
+def test_extended_programme_needs_a_future_date_a_mapped_product_and_endoflife_data(
+    store: LifecycleStore, engine: Engine
+) -> None:
+    store.upsert(
+        [*rows_of("ubuntu").values(), *rows_of("sles").values(), *rows_of("debian").values()]
+    )
+    seed_cve(engine, store, "debian", "Ubuntu", "16.04")  # EOL; ESM ended 2026-04-02
+    seed_cve(
+        engine, store, "suse", "SUSE Linux Enterprise Server", "15.4"
+    )  # EOL; LTSS to 2026-12-31
+    seed_cve(engine, store, "debian", "Debian", "11")  # EOL, but not a mapped programme
+    by = {r["product"]: r for r in store.platforms_for_cve("CVE-2024-1", TODAY)}
+    assert (
+        by["Ubuntu"]["extended_end"] == "2026-04-02" and by["Ubuntu"]["extended_programme"] is None
+    )
+    assert by["SUSE Linux Enterprise Server"]["extended_programme"] == "SUSE LTSS"
+    assert by["Debian"]["extended_programme"] is None
+    by = {r["product"]: r for r in store.platforms_for_cve("CVE-2024-1", date(2027, 1, 1))}
+    assert by["SUSE Linux Enterprise Server"]["extended_programme"] is None  # the date has passed
+    by = {r["product"]: r for r in store.platforms_for_cve("CVE-2024-1", date(2026, 12, 31))}
+    assert (
+        by["SUSE Linux Enterprise Server"]["extended_programme"] == "SUSE LTSS"
+    )  # last day counts
+
+
+def test_an_override_never_sets_or_clears_extended_end(
+    store: LifecycleStore, engine: Engine, tmp_path: Path
+) -> None:
+    path = write(tmp_path, GOOD)
+    overrides = load_overrides(path, TODAY)
+    assert all("extended_end" not in r for r in overrides)
+    store.upsert([rows_of("ubuntu")["18.04"]])
+    gap = {**overrides[0], "product": "ubuntu", "release": "18.04"}
+    store.upsert([gap], only_over="override")  # an override only fills gaps, never replaces data
+    store.upsert([{**overrides[0], "product": "newproduct", "release": "1"}], only_over="override")
+    with engine.connect() as c:
+        got = {
+            r[0]: r[1]
+            for r in c.execute(
+                text("SELECT product || '/' || release, extended_end FROM lifecycle")
+            )
+        }
+    assert got["ubuntu/18.04"] == "2028-04-26" and got["newproduct/1"] is None

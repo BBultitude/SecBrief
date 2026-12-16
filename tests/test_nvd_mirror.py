@@ -472,7 +472,10 @@ def test_migration_0009_down_drops_only_the_mirror_tables(tmp_path: Path) -> Non
             command.downgrade(cfg, "0008")
         after = set(inspect(engine).get_table_names())
         assert not {t for t in after if t.startswith("nvd_")}
-        assert {t for t in before - after if not t.startswith("nvd_")} == set()
+        later = {
+            "cve_cna_affected"
+        }  # created by migration 0012, so a downgrade to 0008 drops it too
+        assert {t for t in before - after if not t.startswith("nvd_")} == later
     finally:
         engine.dispose()
 

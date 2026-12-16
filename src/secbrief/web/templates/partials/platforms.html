@@ -93,7 +93,7 @@
       {# The upgrade advice only applies to a CVE that actually affects the platform. #}
       <p class="source">Security support ended {{ p.security_end or "(date unknown)" }}; this CVE does not affect it. · {{ lc_link(p) }}</p>
       {% elif p.is_eol %}
-      <p class="notice eol"><strong>End of life.</strong> {{ EOL_TEXT }}{% if p.security_end %} Security support ended {{ p.security_end }}.{% endif %} {{ lc_link(p) }}</p>
+      <p class="notice eol"><strong>End of life.</strong> {{ EOL_TEXT }}{% if p.security_end %} Security support ended {{ p.security_end }}.{% endif %} {% if p.extended_programme %}Extended security support ({{ p.extended_programme }}) available to subscribers until {{ p.extended_end }}. {% endif %}{{ lc_link(p) }}</p>
       {% elif p.has_lifecycle and p.security_end %}
       <p class="source">Security support until {{ p.security_end }} · {{ lc_link(p) }}</p>
       {% elif p.has_lifecycle %}

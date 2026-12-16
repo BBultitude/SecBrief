@@ -1,6 +1,7 @@
 """SQLite engine (WAL), automatic migrations, reflected tables and online backup."""
 
 import sqlite3
+import warnings
 from pathlib import Path
 
 from alembic import command
@@ -49,7 +50,10 @@ def open_db(data_dir: Path) -> Engine:
 def reflect_tables(engine: Engine) -> MetaData:
     """Table objects for query building, reflected from the migrated database."""
     md = MetaData()
-    md.reflect(engine, resolve_fks=False)
+    with warnings.catch_warnings():
+        # Only tables and columns are used; the product index is on lower() expressions (0012).
+        warnings.filterwarnings("ignore", message="Skipped unsupported reflection of expression")
+        md.reflect(engine, resolve_fks=False)
     for name in [t for t in md.tables if t.startswith(_FTS_PREFIXES) or t == "alembic_version"]:
         md.remove(md.tables[name])
     return md

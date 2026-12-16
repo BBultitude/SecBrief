@@ -147,6 +147,8 @@ EOL_TEXT = (
     "This OS no longer receives security updates. "
     "Upgrading is recommended over remediating individual CVEs."
 )
+# Products whose EOL notice mentions a paid extended-support programme (Design-v3 §7.4, N3-15).
+EXTENDED_SUPPORT = {"Ubuntu": "Ubuntu Pro (ESM)", "SUSE Linux Enterprise Server": "SUSE LTSS"}
 APPLIANCE_TEXT = (
     "If this OS underpins a vendor appliance, apply the vendor's appliance update; "
     "do not patch base OS packages directly."

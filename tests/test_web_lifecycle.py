@@ -1,6 +1,6 @@
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from html import unescape
 from pathlib import Path
 
@@ -245,3 +245,103 @@ def test_guidance_without_release_rows_is_not_called_no_entry(client: TestClient
     assert "published guidance for this CVE but records no affected or fixed releases" in sec
     assert "Bind the server to localhost." in sec
     assert "has no entry for this CVE" not in sec
+
+
+# --- extended-support line in the EOL notice (TASK-049) -----------------------------------------
+UBUNTU = ("debian", "Ubuntu", "18.04", "affected")  # EOL since 2023
+SLES = ("suse", "SUSE Linux Enterprise Server", "15.4", "affected")  # general support ended 2023
+FAR = {("ubuntu", "18.04"): "2099-12-31", ("sles", "15.4"): "2099-06-30"}
+UBUNTU_LINE = (
+    "Extended security support (Ubuntu Pro (ESM)) available to subscribers until 2099-12-31."
+)
+SLES_LINE = "Extended security support (SUSE LTSS) available to subscribers until 2099-06-30."
+
+
+def seed_extended(
+    c: TestClient,
+    *platforms: tuple[str, str, str, str],
+    dates: Mapping[tuple[str, str], str | None],
+) -> None:
+    """Real Ubuntu, SLES and Debian lifecycle rows, then explicit `extended_end` dates so the tests
+    do not depend on today's date, then the platforms."""
+    assert c.get(f"/cve/{LOG4J}?wait=1").status_code == 200
+    engine: Engine = c.app.state.engine  # type: ignore[attr-defined]
+    store = LifecycleStore(engine)
+    for slug in ("ubuntu", "sles", "debian"):
+        store.upsert(parse_product(json.loads((FIX / f"endoflife/{slug}.json").read_text())))
+    with engine.begin() as conn:
+        for (product, release), value in dates.items():
+            conn.execute(
+                text("UPDATE lifecycle SET extended_end=:d WHERE product=:p AND release=:r"),
+                {"d": value, "p": product, "r": release},
+            )
+    ids = [(store.ensure_platform(f, p, r), st) for f, p, r, st in platforms]
+    with engine.begin() as conn:
+        for pid, status in ids:
+            conn.execute(
+                text("INSERT INTO affected_platform VALUES (:c,:p,:s)"),
+                {"c": LOG4J, "p": pid, "s": status},
+            )
+
+
+def test_eol_notice_adds_the_ubuntu_and_sles_extended_support_line(client: TestClient) -> None:
+    seed_extended(client, UBUNTU, SLES, dates=FAR)
+    sec = section(client.get(f"/cve/{LOG4J}").text)
+    assert EOL_TEXT in sec and UBUNTU_LINE in sec and SLES_LINE in sec
+    assert sec.count("Extended security support") == 2
+
+
+def test_the_line_changes_nothing_else_in_the_notice(client: TestClient) -> None:
+    seed_extended(client, UBUNTU, SLES, dates=FAR)
+    with_line = section(client.get(f"/cve/{LOG4J}").text)
+    with client.app.state.engine.begin() as conn:  # type: ignore[attr-defined]
+        conn.execute(text("UPDATE lifecycle SET extended_end = NULL"))
+    without = section(client.get(f"/cve/{LOG4J}").text)
+    assert "Extended security support" not in without
+    stripped = with_line.replace(UBUNTU_LINE + " ", "").replace(SLES_LINE + " ", "")
+    assert stripped == without  # verdict, banner text and class, lifecycle link all identical
+    assert 'class="notice eol"' in with_line and with_line.count("Lifecycle source") == 2
+
+
+def test_no_line_for_a_past_date_a_supported_release_or_a_platform_this_cve_does_not_affect(
+    client: TestClient,
+) -> None:
+    seed_extended(
+        client,
+        UBUNTU,
+        ("suse", "SUSE Linux Enterprise Server", "15.4", "not_affected"),
+        ("debian", "Ubuntu", "22.04", "affected"),
+        dates={**FAR, ("ubuntu", "22.04"): "2099-01-01", ("ubuntu", "18.04"): "2000-01-01"},
+    )
+    with client.app.state.engine.begin() as conn:  # type: ignore[attr-defined]
+        conn.execute(  # a release with a long-future security end date is plainly supported
+            text(
+                "UPDATE lifecycle SET security_end='2099-01-01', is_eol=0 WHERE product='ubuntu' AND release='22.04'"
+            )
+        )
+    sec = section(client.get(f"/cve/{LOG4J}").text)
+    assert "Extended security support" not in sec  # past date, not_affected, and supported
+    assert "Security support until 2099-01-01" in sec and "does not affect it" in sec
+
+
+def test_no_line_for_products_without_a_programme_even_with_a_date(client: TestClient) -> None:
+    seed_extended(
+        client, ("debian", "Debian", "11", "affected"), dates={("debian", "11"): "2099-01-01"}
+    )
+    sec = section(client.get(f"/cve/{LOG4J}").text)
+    assert EOL_TEXT in sec and "Extended security support" not in sec
+
+
+def test_the_line_renders_the_same_through_wait_and_the_htmx_section(client: TestClient) -> None:
+    seed_extended(client, UBUNTU, dates=FAR)
+    for url in (f"/cve/{LOG4J}?wait=1", f"/cve/{LOG4J}/section/platforms"):
+        assert UBUNTU_LINE in section(client.get(url).text), url
+
+
+def test_api_platforms_gain_the_extended_fields_without_changing_the_old_ones(
+    client: TestClient,
+) -> None:
+    seed_extended(client, UBUNTU, dates=FAR)
+    [p] = client.get(f"/api/v1/cve/{LOG4J}").json()["platforms"]
+    assert p["is_eol"] is True and p["security_end"] == "2023-05-31" and p["status"] == "affected"
+    assert p["extended_end"] == "2099-12-31" and p["extended_programme"] == "Ubuntu Pro (ESM)"

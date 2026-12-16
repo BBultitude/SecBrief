@@ -9,6 +9,8 @@ Real responses recorded 2026-12-12 (CVE.org CVE Services API and NVD API 2.0), u
 | NVD "Awaiting Analysis" (CNA score only) | CVE-2026-120011 |
 | Rejected | CVE-2016-1000014 |
 | Not in the CVE List | CVE-2099-99999 |
+| CNA `affected[]`, free-text version ranges, CISA-ADP container (GitHub_M), recorded 2026-12-17 | CVE-2026-140097 |
+| CNA `affected[]`, version `0` with a `lessThan` list and `defaultStatus` (JetBrains), recorded 2026-12-17 | CVE-2026-136858 |
 
 ## KEV and EPSS (recorded 2026-12-12)
 

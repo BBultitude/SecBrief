@@ -66,6 +66,7 @@ def parse_product(data: dict[str, Any], today: date | None = None) -> list[dict[
                 "release": str(rel["name"]),
                 "support_end": _iso(rel.get("eoasFrom")),
                 "security_end": security_end,
+                "extended_end": _iso(rel.get("eoesFrom")),  # P-09: Ubuntu ESM, SLES LTSS, ...
                 "is_eol": int(derive_is_eol(security_end, bool(rel.get("isEol")), today)),
                 "source_url": url,
                 "origin": ENDOFLIFE,

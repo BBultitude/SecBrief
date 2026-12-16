@@ -8,11 +8,16 @@ from typing import Any
 
 from secbrief.connectors.base import CveConnector, Record, require_ok
 from secbrief.connectors.errors import CveNotFound, UpstreamError
-from secbrief.connectors.records import CanonicalCve, Metric, Reference
+from secbrief.connectors.lifecycle import _https_url
+from secbrief.connectors.records import CanonicalCve, CnaAffected, Metric, Reference
 from secbrief.cve_id import normalise_cve_id
 
 API = "https://cveawg.mitre.org/api/cve/"
 MAX_REFERENCES = 500
+MAX_AFFECTED_ROWS = 500  # Design-v3 §7.3
+MAX_TEXT = 200
+_STATUSES = frozenset({"affected", "unaffected", "unknown"})
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _CVSS_KEYS = (("cvssV4_0", "4.0"), ("cvssV3_1", "3.1"), ("cvssV3_0", "3.0"))
 _CWE = re.compile(r"^CWE-\d+$")
 
@@ -25,6 +30,53 @@ def _dt(value: Any) -> datetime | None:
     except ValueError:
         return None
     return d if d.tzinfo else d.replace(tzinfo=UTC)
+
+
+def _text(value: Any) -> str | None:
+    """Plain text for display: control characters removed, trimmed, at most MAX_TEXT characters."""
+    if not isinstance(value, str):
+        return None
+    return _CONTROL.sub("", value).strip()[:MAX_TEXT] or None
+
+
+def _status(value: Any) -> str | None:
+    return value if value in _STATUSES else None
+
+
+def parse_affected(cna: dict[str, Any]) -> tuple[tuple[CnaAffected, ...], bool]:
+    """The CNA container's `affected[]` as rows, and whether the cap cut the list short.
+    Each `versions[]` element is a row; an entry without versions is one row with its default
+    status. Only the CNA container is read (never ADP). Malformed parts are skipped."""
+    entries = cna.get("affected")
+    rows: list[CnaAffected] = []
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        default = _status(entry.get("defaultStatus"))
+        common = {
+            "vendor": _text(entry.get("vendor")),
+            "product": _text(entry.get("product")),
+            "package_name": _text(entry.get("packageName")),
+            "collection_url": _https_url(entry.get("collectionURL")),
+            "default_status": default,
+        }
+        versions: list[dict[str, Any]] = [
+            v for v in entry.get("versions") or [] if isinstance(v, dict)
+        ]
+        for v in versions or [{}]:
+            if len(rows) == MAX_AFFECTED_ROWS:
+                return tuple(rows), True
+            rows.append(
+                CnaAffected(
+                    **common,
+                    version=_text(v.get("version")),
+                    less_than=_text(v.get("lessThan")),
+                    less_than_or_equal=_text(v.get("lessThanOrEqual")),
+                    version_type=_text(v.get("versionType")),
+                    status=_status(v.get("status")) or "unknown",
+                )
+            )
+    return tuple(rows), False
 
 
 def parse_cve_org(data: dict[str, Any], cve_id: str, retrieved_at: datetime) -> CanonicalCve:
@@ -65,6 +117,7 @@ def parse_cve_org(data: dict[str, Any], cve_id: str, retrieved_at: datetime) -> 
             if _CWE.match(str(d.get("cweId", "")))
         )
     )
+    affected, truncated = parse_affected(cna)
     return CanonicalCve(
         source_id=CveOrgConnector.source_id,
         source_url=CveOrgConnector.page_url(cve_id),
@@ -78,6 +131,8 @@ def parse_cve_org(data: dict[str, Any], cve_id: str, retrieved_at: datetime) -> 
         metrics=metrics,
         references=refs,
         cwes=cwes,
+        cna_affected=affected,
+        cna_affected_truncated=truncated,
     )
 
 

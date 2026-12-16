@@ -182,6 +182,8 @@ async def cve_api(request: Request, cve_id: str) -> dict[str, Any]:
         "references": v.references,
         "platforms": v.platforms,
         "advisories": v.advisories,
+        "cna_affected": v.cna_affected,
+        "cna_affected_truncated": v.cna_affected_truncated,
         "source_status": {
             s.source_id: {
                 "status": "busy"

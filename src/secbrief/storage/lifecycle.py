@@ -6,13 +6,13 @@ from typing import Any
 from sqlalchemy import Engine, case, delete, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from secbrief.services.platforms import is_appliance_base, lifecycle_candidates
+from secbrief.services.platforms import EXTENDED_SUPPORT, is_appliance_base, lifecycle_candidates
 from secbrief.storage.db import reflect_tables
 
 LIFECYCLE_JOB = "lifecycle_sync"
 ENDOFLIFE = "endoflife.date"
 OVERRIDE = "override"
-_COLS = ("support_end", "security_end", "is_eol", "source_url", "origin")
+_COLS = ("support_end", "security_end", "extended_end", "is_eol", "source_url", "origin")
 
 
 def derive_is_eol(security_end: str | None, flag: bool, today: date | None = None) -> bool:
@@ -133,7 +133,8 @@ class LifecycleStore:
             select(
                 plat.c.platform_id, plat.c.family, plat.c.product, plat.c.release,
                 plat.c.is_appliance_base, ap.c.status,
-                lc.c.support_end, lc.c.security_end, lc.c.is_eol, lc.c.source_url, lc.c.origin,
+                lc.c.support_end, lc.c.security_end, lc.c.extended_end, lc.c.is_eol,
+                lc.c.source_url, lc.c.origin,
                 lc.c.lifecycle_id, lc.c.release.label("lifecycle_release"),
             )
             .select_from(
@@ -165,6 +166,16 @@ class LifecycleStore:
                 r["security_end"], bool(r["is_eol"]), today
             )
             r["is_appliance_base"] = bool(r["is_appliance_base"])
+            # Informational only (N3-15): never changes is_eol. A date that has passed is not shown.
+            programme = EXTENDED_SUPPORT.get(r["product"])
+            r["extended_programme"] = (
+                programme
+                if programme
+                and r["extended_end"]
+                and r["origin"] == ENDOFLIFE
+                and r["extended_end"] >= (today or datetime.now(UTC).date()).isoformat()
+                else None
+            )
         return rows
 
     def advisories_for_cve(self, cve_id: str) -> list[dict[str, Any]]:

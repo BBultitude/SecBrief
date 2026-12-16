@@ -1689,7 +1689,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Parse the CNA container's `affected[]` from the CVE.org record into `cve_cna_affected` (migration 2, which also adds `lifecycle.extended_end` for TASK-049) and show it on the CVE page as "Affected products (from the CNA)" with source line, readable version ranges, raw `versionType`, the ≤ 500-row cap note and the fallback "The CNA did not list affected products." Add `cna_affected[]` and `cna_affected_truncated` to `/api/v1/cve/{id}`. Update the verdict strip: "No OS packages recorded" linked to the platforms section when there are no OS rows, and an affected-products count linked to its section (Design-v3 FR-02, FR-17, §7.3, §9; N3-04, N3-08). ADP containers are not read.
@@ -1705,11 +1705,22 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** CNAs fill fields unevenly. Mitigation: show as stated; fallback text; fixtures from several CNAs.
 
 **Acceptance Criteria:**
-- [ ] Rows replaced per CVE in the record's transaction; package-name form, missing `versions[]`, `lessThan`, `lessThanOrEqual` and > 500 entries handled (fixtures from at least five different CNAs, including CVE-2026-140097 and CVE-2026-136858).
-- [ ] Section heading, attribution and "not remediation advice" wording per §4.5.
-- [ ] Verdict strip wording per N3-08.
-- [ ] JSON fields additive; existing fields unchanged.
-- [ ] Browser check at desktop and 375 px. Full suite, ruff, mypy pass.
+- [x] Rows replaced per CVE in the record's transaction; package-name form, missing `versions[]`, `lessThan`, `lessThanOrEqual` and > 500 entries handled (fixtures from at least five different CNAs, including CVE-2026-140097 and CVE-2026-136858).
+- [x] Section heading, attribution and "not remediation advice" wording per §4.5.
+- [x] Verdict strip wording per N3-08.
+- [x] JSON fields additive; existing fields unchanged.
+- [x] Browser check at desktop and 375 px. Full suite, ruff, mypy pass.
+
+*Complete 2026-12-17 (Bundle C): built and tested, pending the owner's commit.*
+
+**Implementation Notes (2026-12-17):**
+- **Built:** migration `0012_cna_affected` (table `cve_cna_affected` as Design-v3 §9 with indexes on `(cve_id)` and `(lower(vendor), lower(product))`; `cve.cna_affected_truncated`; `lifecycle.extended_end` for TASK-049). `connectors/cveorg.py` `parse_affected` (CNA container only, never ADP; one row per `versions[]` element or one row with the default status; text trimmed, control characters removed, capped at 200 characters; `collectionURL` kept only if https; stops at 500 rows and flags it), `CnaAffected` in `connectors/records.py`. `LookupService._store_canonical` replaces the rows in the record's transaction; `CveView.cna_affected`, `cna_affected_truncated` and `cna_products`. CVE page: new section 5 "Affected products (from the CNA)" (attribution and "not remediation advice" sentence, table with vendor, product or package plus https collection link, readable version range, raw `versionType`, status, 10 rows then "Show N more", truncation notice, fallback "The CNA did not list affected products.", source line); Weaknesses and References renumber to 6 and 7 with the jump list. Verdict strip: "No OS packages recorded" linked to the platforms section replaces "None listed"; new "Affected products" cell (distinct vendor and product pairs, "+" when truncated, "Not listed by the CNA" when empty). `/api/v1/cve/{id}` gains `cna_affected[]` and `cna_affected_truncated`; no existing field changed.
+- **Gaps and choices:** DC4-07 (the `cve.cna_affected_truncated` column; owner choice) and DC4-08 (rendering details) in `Docs/Pending-Design-Changes-v4.md`. `reflect_tables` now ignores SQLAlchemy's "unsupported reflection of expression-based index" warning (the `lower()` index).
+- **Known limit (design, §7.3):** no bulk back-fill. A CVE cached before this release shows "The CNA did not list affected products." until its next CVE.org refresh (up to 24 h after it is next viewed).
+- **Fixtures:** two real records added unmodified (`CVE-2026-140097` GitHub_M, `CVE-2026-136858` JetBrains), recorded 2026-12-17; six CNAs in all (apache, microsoft, redhat, sap, GitHub_M, JetBrains). The over-500 case uses a generated record (no real one recorded).
+- **Tests:** `tests/test_cna_affected.py` (26: real-record parsing for six CNAs, ADP ignored, cap at exactly 500 and over, row-versus-entry counting, cleaning and https rule, malformed input, replace-not-append, flag set and cleared, cascade delete, page wording, ranges, show-more, fallback, truncation, strip, numbering and jump list, hostile text and a tampered `javascript:` URL, JSON shape); migration 0012 up and down in `tests/test_storage.py`.
+- **Browser (Playwright, scratch copy, live CVE.org fetches):** CVE-2026-136858 at 1280 px dark (section 5, strip "1 listed by the CNA", jump list 1 to 7, no overflow); CVE-2024-6387 at 375 px light (17 rows, package-name form with collection links, "Show 7 more" opens, no page overflow, table scrolls inside its own region).
+- **Results (Bundle C, 2026-12-17):** full suite **988 passed**, 35 contract tests deselected (two tests needed updating for the new section and table: the section-order test in `test_web_cve.py` and the 0009 downgrade table set in `test_nvd_mirror.py`; both fixed and re-run with the other affected files); ruff, ruff format and mypy (131 files) clean; Bandit 0 issues.
 
 ---
 
@@ -1881,7 +1892,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | Low |
 
 **Description:** Store endoflife.date's extended-support end date per release in `lifecycle.extended_end` (column from TASK-043's migration) and add the line "Extended security support (Ubuntu Pro (ESM) / SUSE LTSS) available to subscribers until <date>" to the EOL notice for Ubuntu and SLES (Design-v3 FR-04, §7.4; N3-15). EOL verdict unchanged; overrides never set the field. Resolve P-09 first.
@@ -1897,9 +1908,19 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Field absent or shaped differently (P-09). Mitigation: confirm against live responses before fixtures; report a different shape to the owner.
 
 **Acceptance Criteria:**
-- [ ] P-09 resolved and recorded in Implementation Notes.
-- [ ] Line shown only where a date exists; verdict, banner state and source link unchanged (tested).
-- [ ] Full suite, ruff, mypy pass.
+- [x] P-09 resolved and recorded in Implementation Notes.
+- [x] Line shown only where a date exists; verdict, banner state and source link unchanged (tested).
+- [x] Full suite, ruff, mypy pass.
+
+*Complete 2026-12-17 (Bundle C): built and tested, pending the owner's commit.*
+
+**Implementation Notes (2026-12-17):**
+- **P-09 resolved (live check of `https://endoflife.date/api/v1/products/{slug}`, 2026-12-17):** the field is `eoesFrom` on each release (label "Expanded Security Maintenance" for Ubuntu, "Long Term Service Pack Support" for SLES). Ubuntu: 8 of 45 releases carry a date, the rest are `null` (22.04: 2032-04-21 with `eolFrom` 2027-06-01); SLES: all 26 carry a date (15.6: 2028-12-31 with `eolFrom` 2025-12-31). The date is always later than `eolFrom`. The recorded `ubuntu.json` and `sles.json` fixtures already hold the field, so no new fixture was needed. Debian and RHEL also publish it but have no programme line in v3.
+- **Built:** `parse_product` stores `extended_end` (date or null); `LifecycleStore._COLS` includes it so the next daily sync fills existing rows; override rows never carry it. `EXTENDED_SUPPORT` in `services/platforms.py` maps Ubuntu to "Ubuntu Pro (ESM)" and SUSE Linux Enterprise Server to "SUSE LTSS". `platforms_for_cve` adds `extended_programme` only when the date exists, is today or later, the product is mapped and the row came from endoflife.date. The EOL notice for an affected platform adds "Extended security support (<programme>) available to subscribers until <date>."; the not-affected neutral line and supported releases get nothing. `is_eol`, the banner text and class and the lifecycle source link are unchanged (tested by removing the sentence and comparing).
+- **Owner choice (2026-12-17):** a past `eoesFrom` shows no line (DC4-08). Seen in real data: Ubuntu 16.04 (2026-04-02).
+- **Tests:** `parse_product` on real Ubuntu and SLES data and on non-date values; re-sync updates the column; programme only for a future or same-day date; unmapped product (Debian) and override rows get none; seven web tests including the same output through `?wait=1` and the HTMX section, and the JSON `platforms` gaining the two fields without changing old ones.
+- **Browser (Playwright, scratch copy, real Ubuntu and SLES lifecycle data with two explicit dates):** Ubuntu 18.04 and SLES 15.4 show the exact line inside the End of life notice; Ubuntu 16.04 (date passed) shows none.
+- **Results (Bundle C, 2026-12-17):** full suite **988 passed**, 35 contract tests deselected (two tests needed updating for the new section and table: the section-order test in `test_web_cve.py` and the 0009 downgrade table set in `test_nvd_mirror.py`; both fixed and re-run with the other affected files); ruff, ruff format and mypy (131 files) clean; Bandit 0 issues.
 
 ---
 

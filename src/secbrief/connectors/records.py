@@ -22,6 +22,23 @@ class Reference:
 
 
 @dataclass(frozen=True, kw_only=True)
+class CnaAffected:
+    """One row of the CNA's `affected[]` statement (Design-v3 §7.3): a version element, or an entry
+    with no versions carrying only its default status. Strings are already cleaned and capped."""
+
+    vendor: str | None
+    product: str | None
+    package_name: str | None
+    collection_url: str | None  # absolute https URL only
+    version: str | None
+    less_than: str | None
+    less_than_or_equal: str | None
+    version_type: str | None
+    status: str  # affected | unaffected | unknown
+    default_status: str | None
+
+
+@dataclass(frozen=True, kw_only=True)
 class CanonicalCve(Record):
     cve_id: str
     state: str  # 'published' or 'rejected'
@@ -32,6 +49,8 @@ class CanonicalCve(Record):
     metrics: tuple[Metric, ...]
     references: tuple[Reference, ...]
     cwes: tuple[str, ...]
+    cna_affected: tuple[CnaAffected, ...] = ()
+    cna_affected_truncated: bool = False  # the CNA listed more than MAX_AFFECTED_ROWS
 
 
 @dataclass(frozen=True, kw_only=True)

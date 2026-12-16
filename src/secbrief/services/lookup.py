@@ -100,10 +100,17 @@ class CveView:
     )  # last OK bulk sync per dataset
     platforms: list[dict[str, Any]] = field(default_factory=list)  # affected platforms + lifecycle
     advisories: list[dict[str, Any]] = field(default_factory=list)  # CVE-level vendor text
+    cna_affected: list[dict[str, Any]] = field(default_factory=list)  # the CNA's affected[]
+    cna_affected_truncated: bool = False  # the CNA listed more than the 500-row cap
 
     @property
     def stale(self) -> bool:
         return any(s.stale for s in self.sources.values())
+
+    @property
+    def cna_products(self) -> int:
+        """Distinct products the CNA lists (a product with many version rows counts once)."""
+        return len({(a["vendor"], a["product"] or a["package_name"]) for a in self.cna_affected})
 
 
 def _metric_rows(cve_id: str, metrics: Sequence[Metric]) -> list[dict[str, Any]]:
@@ -117,6 +124,20 @@ def _metric_rows(cve_id: str, metrics: Sequence[Metric]) -> list[dict[str, Any]]
             "vector": m.vector,
         }
         for m in metrics
+    ]
+
+
+CNA_AFFECTED_FIELDS = (
+    "vendor", "product", "package_name", "collection_url", "version",
+    "less_than", "less_than_or_equal", "version_type", "status", "default_status",
+)  # fmt: skip
+
+
+def _affected_rows(cve_id: str, rec: CanonicalCve) -> list[dict[str, Any]]:
+    return [
+        {"cve_id": cve_id, "ordinal": i, "source": "cna"}
+        | {k: getattr(a, k) for k in CNA_AFFECTED_FIELDS}
+        for i, a in enumerate(rec.cna_affected)
     ]
 
 
@@ -188,6 +209,15 @@ class LookupService:
                 .mappings()
                 .all()
             )
+            affected = (
+                c.execute(
+                    select(t["cve_cna_affected"])
+                    .where(t["cve_cna_affected"].c.cve_id == cve_id)
+                    .order_by(t["cve_cna_affected"].c.ordinal)
+                )
+                .mappings()
+                .all()
+            )
             srcs = (
                 c.execute(select(t["cve_source"]).where(t["cve_source"].c.cve_id == cve_id))
                 .mappings()
@@ -215,6 +245,8 @@ class LookupService:
             ],
             references=[{"url": r["url"], "tags": r["tags"]} for r in refs],
             cwes=[{"cwe_id": w["cwe_id"], "source": w["source"]} for w in cwes],
+            cna_affected=[{k: a[k] for k in CNA_AFFECTED_FIELDS} for a in affected],
+            cna_affected_truncated=bool(row["cna_affected_truncated"]),
             sources={
                 s["source_id"]: SourceInfo(
                     s["source_id"], s["source_url"], _dt(s["retrieved_at"]), s["status"], s["error"]
@@ -309,6 +341,7 @@ class LookupService:
             "last_modified_at": _iso(rec.last_modified_at),
             "state": rec.state,
             "cached_at": to_utc_iso(rec.retrieved_at),
+            "cna_affected_truncated": int(rec.cna_affected_truncated),
         }
         with self._engine.begin() as conn:
             conn.execute(
@@ -323,6 +356,7 @@ class LookupService:
                 for r in rec.references
             ]
             self._replace(conn, "cve_reference", cid, refs)
+            self._replace(conn, "cve_cna_affected", cid, _affected_rows(cid, rec))
             self._replace(conn, "cve_cwe", cid, _cwe_rows(cid, rec.cwes, "cna"), source="cna")
             self._upsert_source(conn, cid, rec.source_id, rec.source_url, rec.retrieved_at, None)
 
