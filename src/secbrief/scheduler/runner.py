@@ -7,12 +7,14 @@ share a dataset never overlap. Requires a single application process (one Uvicor
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from contextlib import AbstractAsyncContextManager, nullcontext
+from contextlib import AbstractAsyncContextManager, nullcontext, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from apscheduler.jobstores.base import JobLookupError
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from sqlalchemy import Engine, delete, func, insert, select, update
 
@@ -23,6 +25,9 @@ log = logging.getLogger("secbrief.scheduler")
 
 JobFunc = Callable[[], Awaitable[int]]
 PRUNE_JOB = "sync_run_prune"
+# A failed job that runs once a day or less often is retried sooner than its next slot (TASK-053).
+RETRY_DELAYS = (timedelta(minutes=15), timedelta(hours=1), timedelta(hours=3))
+RETRY_MIN_INTERVAL = timedelta(days=1)
 
 
 @dataclass(frozen=True)
@@ -86,8 +91,8 @@ class Scheduler:
                 )
             )
 
-    async def run(self, name: str) -> None:
-        """Run a job now (used by the scheduler and, directly, by tests)."""
+    async def run(self, name: str) -> str:
+        """Run a job now (used by the scheduler and, directly, by tests). Returns its status."""
         job = self._jobs[name]
         async with self._locks[job.dataset or name], self._heavy(job):
             run_id = await asyncio.to_thread(self._begin, name)
@@ -98,6 +103,27 @@ class Scheduler:
                 log.exception("job failed: %s", name)
                 status, error = "error", f"{type(exc).__name__}: {exc}"[:500]
             await asyncio.to_thread(self._finish, run_id, status, changed, error)
+        return status
+
+    async def _scheduled(self, name: str, attempt: int = 0) -> None:
+        """What the clock runs: the job, then a sooner retry if it failed. A retry is an ordinary
+        run (own `sync_run` row, same locks). The attempt count lives in memory: a restart resets
+        it, and start-up already runs any overdue job."""
+        retry_id = f"{name}:retry"
+        if await self.run(name) == "ok":
+            with suppress(JobLookupError):  # a pending retry is no longer needed
+                self._aps.remove_job(retry_id)
+            return
+        if self._jobs[name].interval < RETRY_MIN_INTERVAL or attempt >= len(RETRY_DELAYS):
+            return
+        self._aps.add_job(
+            self._scheduled,
+            DateTrigger(run_date=self._now() + RETRY_DELAYS[attempt]),
+            args=[name, attempt + 1],
+            id=retry_id,
+            replace_existing=True,
+            misfire_grace_time=None,
+        )
 
     def _heavy(self, job: Job) -> AbstractAsyncContextManager[Any]:
         return self.heavy_lock if job.heavy else nullcontext()
@@ -138,7 +164,7 @@ class Scheduler:
             due = last + job.interval if last else now
             first = max(due, now) + index * self._stagger  # overdue jobs run once, staggered
             self._aps.add_job(
-                self.run,
+                self._scheduled,
                 IntervalTrigger(seconds=job.interval.total_seconds(), start_date=first),
                 args=[job.name],
                 id=job.name,

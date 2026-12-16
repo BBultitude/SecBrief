@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Engine, text
 
-from secbrief.scheduler.runner import PRUNE_JOB, Job, Scheduler
+from secbrief.scheduler.runner import PRUNE_JOB, RETRY_DELAYS, Job, Scheduler
 from secbrief.storage.db import open_db
 from secbrief.storage.timeutil import to_utc_iso
 
@@ -154,3 +154,86 @@ async def test_sync_history_older_than_30_days_pruned(engine: Engine) -> None:
     jobs = {r[0] for r in runs(engine)}
     assert "old" not in jobs and "edge" in jobs
     assert (PRUNE_JOB, "ok", 1, None) in runs(engine)
+
+
+# --- TASK-053: a failed daily job is retried sooner than its next slot -------------------------------
+def retry_job(s: Scheduler, name: str):  # type: ignore[no-untyped-def]
+    return s._aps.get_job(f"{name}:retry")
+
+
+async def test_a_failed_daily_job_is_retried_at_15_minutes_1_hour_then_3_hours(
+    engine: Engine,
+) -> None:
+    async def bad() -> int:
+        raise RuntimeError("database is locked")
+
+    future = datetime(
+        2099, 1, 1, tzinfo=UTC
+    )  # a started scheduler: nothing may fire during the test
+    s = Scheduler(engine, now=lambda: future)
+    s.add(Job("alpine_sync", timedelta(days=1), bad))
+    s._aps.start()  # only a started scheduler replaces a pending job of the same id
+    try:
+        for attempt, delay in enumerate(RETRY_DELAYS):
+            await s._scheduled("alpine_sync", attempt)
+            pending = retry_job(s, "alpine_sync")
+            assert pending is not None
+            assert pending.trigger.run_date == future + delay
+            assert pending.args == ("alpine_sync", attempt + 1)
+        await s._scheduled("alpine_sync", len(RETRY_DELAYS))  # the last retry failed too
+        assert retry_job(s, "alpine_sync").args == ("alpine_sync", 3)  # nothing newer was queued
+        assert [r[1] for r in runs(engine)] == ["error"] * 4
+    finally:
+        s.shutdown()
+
+
+async def test_a_success_resets_the_streak_and_drops_the_pending_retry(engine: Engine) -> None:
+    ok = False
+
+    async def flaky() -> int:
+        if not ok:
+            raise RuntimeError("timed out")
+        return 1
+
+    s = Scheduler(engine, now=lambda: NOW)
+    s.add(Job("debian_sync", timedelta(days=1), flaky))
+    await s._scheduled("debian_sync")
+    assert retry_job(s, "debian_sync") is not None
+    ok = True
+    await s._scheduled("debian_sync", 1)
+    assert retry_job(s, "debian_sync") is None
+    ok = False
+    await s._scheduled("debian_sync")  # a new failure starts again at the first delay
+    assert retry_job(s, "debian_sync").trigger.run_date == NOW + RETRY_DELAYS[0]
+
+
+async def test_jobs_that_run_more_often_than_daily_are_not_retried_this_way(
+    engine: Engine,
+) -> None:
+    async def bad() -> int:
+        raise RuntimeError("nope")
+
+    s = Scheduler(engine, now=lambda: NOW)
+    s.add(Job("news_poll", timedelta(minutes=30), bad))
+    s.add(Job("kev_sync", timedelta(hours=6), bad))
+    await s._scheduled("news_poll")
+    await s._scheduled("kev_sync")
+    assert retry_job(s, "news_poll") is None and retry_job(s, "kev_sync") is None
+
+
+async def test_a_retry_shares_the_dataset_and_heavy_locks_with_other_runs(engine: Engine) -> None:
+    active = peak = 0
+
+    async def work() -> int:
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        await asyncio.sleep(0.05)
+        active -= 1
+        return 0
+
+    s = Scheduler(engine, now=lambda: NOW)
+    s.add(Job("alpine_sync", timedelta(days=1), work, dataset="alpine", heavy=True))
+    s.add(Job("debian_sync", timedelta(days=1), work, dataset="debian", heavy=True))
+    await asyncio.gather(s._scheduled("alpine_sync", 1), s._scheduled("debian_sync"))
+    assert peak == 1

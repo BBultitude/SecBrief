@@ -1898,6 +1898,41 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 
 ---
 
+### TASK-053: Retry a failed daily job sooner than its next slot
+
+| Field | Detail |
+|---|---|
+| Category | Reliability |
+| Status | Complete |
+| Priority | Medium |
+
+**Description:** Added by the owner 2026-12-16 (not part of Design-v3; to be carried into Design-v4). When a scheduled job whose interval is one day or longer fails, the scheduler retries it after 15 minutes, then 1 hour, then 3 hours, then waits for the normal interval. A retry is recorded as an ordinary `sync_run` row and takes the same dataset and heavy-job locks as any run. A success ends the streak. Jobs with a shorter interval (news poll, KEV, `nvd_sync`) are not retried this way: they already run again within hours, and `nvd_sync` has its own page retries (Design-v3 §7.12).
+
+**Motivation:** Today a failed job waits out its whole interval, so one transient failure (for example a SQLite `database is locked` error or a slow upstream) leaves a daily data set a day older, and two in a row leave it two days older.
+
+**Impact:** `src/secbrief/scheduler/runner.py` and `tests/test_scheduler.py`. No schema change, no new setting.
+
+**Dependencies:** TASK-040 (heavy-job lock). Runs before TASK-041.
+
+**Risks:** A permanently broken source is called three extra times a day. Mitigation: the streak is capped at three retries. The retry count is held in memory, so a restart resets it; start-up already runs any overdue job once.
+
+**Acceptance Criteria:**
+- [x] A failed job with an interval of one day or longer is retried after 15 minutes, 1 hour and 3 hours, then not again until its normal slot (tested with an injected clock and a fake sleep).
+- [x] A success at any point resets the streak; a later failure starts again at 15 minutes.
+- [x] Jobs with an interval under one day are never retried this way.
+- [x] A retry takes the dataset lock and, for heavy jobs, the heavy-job lock, so it cannot overlap another run.
+- [x] Each retry appears as its own `sync_run` row.
+- [x] Full suite, ruff and mypy pass.
+
+**Implementation Notes (2026-12-16):**
+- **Built:** `Scheduler._scheduled(name, attempt)` is now what the clock runs. It calls `run()` (which now returns its status) and, on failure for a job with an interval of at least one day (`RETRY_MIN_INTERVAL`), queues a one-off `DateTrigger` job `"<name>:retry"` after `RETRY_DELAYS` (15 min, 1 h, 3 h) with the next attempt number. A success removes any pending retry. The attempt count is held in memory only.
+- **Not changed:** the `sync_run` schema, the settings, and any job's own interval. A retry that succeeds does not move the normal slot, so the job may run again at its usual time.
+- **Tests (4, `tests/test_scheduler.py`):** the 15 min, 1 h, 3 h schedule and the stop after three retries; a success clears the streak and the pending retry; jobs under one day are not retried; a retry shares the dataset and heavy-job locks. The schedule test uses a started scheduler on a 2099 clock because an un-started APScheduler ignores `replace_existing`.
+- **Results:** 915 passed, 36 contract tests deselected, ruff, ruff format, mypy (126 files) clean; Bandit no issues.
+- **Open:** first real evidence is a daily job failing on the Pi and its retry appearing on `/sources`. Not in Design-v3: carry into Design-v4.
+
+---
+
 ## 4. Sequencing
 
 | Order | Task | Rationale | Depends on |
@@ -1940,6 +1975,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | 36 | TASK-038 | Weekly summary page | 034, 035, 037 |
 | 37 | TASK-039 | Shared test clock first; later tasks rely on it | — |
 | 38 | TASK-040 | Mirror; beside the v2 keyword path; Pi verification gates the switch-over | 039 |
+| 38a | TASK-053 | Retry a failed daily job sooner; added by the owner while the Pi backfill runs | 040 |
 | 39 | TASK-041 | Switch search, keyword API and watchlist to the mirror; retire the live path | 040 |
 | 40 | TASK-042 | KEV group (small; completes the search groups) | 041 |
 | 41 | TASK-043 | CNA affected products and summary wording (migration 2) | 041 |
