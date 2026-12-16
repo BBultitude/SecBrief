@@ -72,7 +72,7 @@ def test_robots_and_sitemap_when_a_public_url_is_set(indexed: TestClient) -> Non
     assert "Disallow: /\n" not in robots.text.replace("Disallow: /search", "")
     sm = indexed.get("/sitemap.xml")
     assert sm.status_code == 200 and "xml" in sm.headers["content-type"]
-    for p in ("/", "/news", "/exploited", "/about"):
+    for p in ("/", "/news", "/exploited", "/weekly", "/about"):
         assert f"<loc>{URL}{p}</loc>" in sm.text
 
 

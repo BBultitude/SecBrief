@@ -408,7 +408,8 @@ def test_cve_unknown_to_red_hat_says_so_and_outage_degrades_only_that_source(
     client: TestClient, up: Upstream
 ) -> None:
     sec = section(client.get("/cve/CVE-2024-38063?wait=1").text)
-    assert "Red Hat Security Data has no entry for this CVE." in sec
+    assert "No affected or fixed releases are recorded for: Red Hat family" in sec
+    assert "Red Hat Security Data: retrieved" in sec
     up.redhat_status = 503
     r = client.get(f"/cve/{SSH}?wait=1")
     assert r.status_code == 200 and "Source unavailable" in section(r.text)

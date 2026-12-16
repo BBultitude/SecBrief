@@ -311,3 +311,20 @@ button[disabled] { opacity: 0.6; cursor: not-allowed; }
   a, button, nav a { transition: border-color 0.15s, color 0.15s, background-color 0.15s; }
   .fold > summary::before { transition: transform 0.1s ease-in-out; }
 }
+
+/* ---- print: the weekly summary (and any page) on white paper, without the site chrome ------------ */
+@media print {
+  :root, :root[data-theme="light"], :root[data-theme="dark"] {
+    color-scheme: light; --bg: #fff; --card: #fff; --card-2: #fff; --border: #bbb; --border-strong: #888;
+    --text: #000; --muted: #333; --link: #000; --red: #8a1018; --blue: #0b3a8c; --orange: #7a3800; --green: #0d5229;
+    --glow-a: 0%; --glow-b: 0%;
+  }
+  body { background: #fff; color: #000; }
+  header, footer, nav, #theme-toggle, .head-actions, .skip { display: none !important; }
+  main > section, .card, .panel { background: none; box-shadow: none; border: 0; border-top: 1px solid #888; border-radius: 0; padding: 0.75rem 0; margin-block: 0.5rem; break-inside: auto; }
+  h2, h3 { break-after: avoid; }
+  tr, .verdict > div, .news-item { break-inside: avoid; }
+  .table-wrap { overflow: visible; border: 0; }
+  a { color: #000; text-decoration: underline; }
+  .notice, .tag, .sev { box-shadow: none; }
+}

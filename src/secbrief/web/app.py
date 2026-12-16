@@ -66,6 +66,7 @@ from secbrief.web.routes_news import router as news_router
 from secbrief.web.routes_search import router as search_router
 from secbrief.web.routes_seo import router as seo_router
 from secbrief.web.routes_sources import router as sources_router
+from secbrief.web.routes_weekly import router as weekly_router
 from secbrief.web.sanitise import plain_code, plain_text, vendor_html
 from secbrief.web.security import SecurityHeadersMiddleware
 
@@ -214,6 +215,7 @@ def create_app(
     app.include_router(search_router)
     app.include_router(seo_router)
     app.include_router(sources_router)
+    app.include_router(weekly_router)
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
 
     @app.get("/healthz")

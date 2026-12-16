@@ -60,7 +60,9 @@ def section(html: str) -> str:
 
 def test_no_platforms_says_so_instead_of_an_empty_list(client: TestClient) -> None:
     sec = section(client.get(f"/cve/{LOG4J}?wait=1").text)
-    assert "<li>" not in sec and "lists no Windows products" in sec
+    # Windows answered with nothing: said so; the other quiet families fold into one summary line
+    assert "lists no Windows products" in sec
+    assert "No affected or fixed releases are recorded for:" in sec
 
 
 def test_eol_banner_with_exact_text_and_vendor_source_link(client: TestClient) -> None:
@@ -226,3 +228,20 @@ def test_wait_and_htmx_section_render_the_same_platforms(client: TestClient) -> 
         return re.sub(r"\s+", " ", h.split('<section id="platforms"')[1].split("</section>")[0])
 
     assert norm(full) == norm(partial) and "platform-family" in norm(partial)
+
+
+def test_guidance_without_release_rows_is_not_called_no_entry(client: TestClient) -> None:
+    """Red Hat may publish a mitigation for a CVE it lists no releases for: not 'no data'."""
+    client.get(f"/cve/{LOG4J}?wait=1")  # caches the CVE and its sources first
+    with client.app.state.engine.begin() as c:  # type: ignore[attr-defined]
+        c.execute(
+            text(
+                "INSERT INTO cve_advisory (cve_id, source_id, kind, ordinal, text) "
+                "VALUES (:c, 'redhat', 'mitigation', 0, 'Bind the server to localhost.')"
+            ),
+            {"c": LOG4J},
+        )
+    sec = section(client.get(f"/cve/{LOG4J}?wait=1").text)
+    assert "published guidance for this CVE but records no affected or fixed releases" in sec
+    assert "Bind the server to localhost." in sec
+    assert "has no entry for this CVE" not in sec

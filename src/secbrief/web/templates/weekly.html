@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_macros.html" import dataset_note, kev_table, news_item with context %}
+{% block title %}Weekly summary: exploited vulnerabilities and security news · SecBrief{% endblock %}
+{% block description %}The last seven days in one page: new CISA KEV entries, ransomware and overdue counts, top vendors, rising EPSS scores, CVEs trending in the news and the latest ACSC alerts.{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">Last 7 days</p><h1>Weekly <span class="accent">summary</span></h1></div>
+  <p class="lede source">{{ since }} to {{ until }}. Stored data only. To print, use your browser's print command.</p>
+</div>
+
+<dl class="verdict" aria-label="This week at a glance">
+  <div><dt>Added to <abbr title="CISA Known Exploited Vulnerabilities catalogue">KEV</abbr></dt><dd>{{ added_total }}</dd></div>
+  <div><dt>Known ransomware use</dt><dd>{{ counts.ransomware }}</dd></div>
+  <div><dt>Past CISA date</dt><dd>{{ counts.overdue }}</dd></div>
+  <div><dt>Due within {{ soon_days }} days</dt><dd>{{ counts.soon }}</dd></div>
+</dl>
+<p class="source">The counts cover this week's KEV additions. CISA sets the dates for US federal agencies, so treat them as a guide only.</p>
+
+<section aria-labelledby="added-h">
+  <h2 id="added-h">Added to KEV</h2>
+  {% if kev_stale %}<p class="notice warn">KEV data may be out of date{% if not kev_synced %}: it has not been synced yet{% endif %}.</p>{% endif %}
+  {% if added %}
+  {% if added_total > added|length %}<p class="source">Showing the newest {{ added|length }} of {{ added_total }}. <a href="/exploited?since={{ since }}">All of them on the exploited page</a>.</p>{% endif %}
+  {{ kev_table(added) }}
+  {% else %}<p>No entries were added to KEV in the last 7 days.</p>{% endif %}
+  {{ dataset_note("CISA KEV catalogue", "https://www.cisa.gov/known-exploited-vulnerabilities-catalog", kev_synced) }}
+</section>
+
+<section aria-labelledby="vendors-h">
+  <h2 id="vendors-h">Top vendors</h2>
+  {% if vendors %}
+  <table>
+    <thead><tr><th scope="col">Vendor</th><th scope="col">KEV entries this week</th></tr></thead>
+    <tbody>{% for name, n in vendors %}<tr><th scope="row">{{ name }}</th><td>{{ n }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p>No vendors to rank: nothing was added this week.</p>{% endif %}
+</section>
+
+<section aria-labelledby="movers-h">
+  <h2 id="movers-h">Rising EPSS scores</h2>
+  <p>EPSS score up by at least {{ threshold }} over 7 days.</p>
+  {% if epss_stale %}<p class="notice warn">EPSS data may be out of date{% if not epss_synced %}: it has not been synced yet{% endif %}.</p>{% endif %}
+  {% if movers.rows %}
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Rising EPSS scores">
+  <table>
+    <thead><tr><th scope="col">CVE</th><th scope="col">Score now</th><th scope="col">Score {{ movers.baseline_date }}</th><th scope="col">Change</th></tr></thead>
+    <tbody>{% for r in movers.rows %}<tr><th scope="row" class="nw"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a></th><td>{{ "%.3f"|format(r.score) }}</td><td>{{ "%.3f"|format(r.old) }}</td><td>+{{ "%.3f"|format(r.delta) }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% elif movers.baseline_date %}<p>No CVE moved by that much between {{ movers.baseline_date }} and {{ movers.latest_date }}.</p>
+  {% elif movers.latest_date %}<p>Movers need a snapshot at least 7 days old; EPSS history is still being collected.</p>
+  {% else %}<p>EPSS data has not been synced yet.</p>{% endif %}
+  {{ dataset_note("FIRST EPSS", "https://www.first.org/epss/", epss_synced) }}
+</section>
+
+<section aria-labelledby="trending-h">
+  <h2 id="trending-h">Trending in the news</h2>
+  <p>CVEs cited by two or more different news sources in the last 7 days.</p>
+  {% if trending %}
+  <div class="table-wrap" tabindex="0" role="region" aria-label="CVEs trending in the news">
+  <table>
+    <thead><tr><th scope="col">CVE</th><th scope="col">Sources</th><th scope="col">Cited by</th><th scope="col">KEV</th></tr></thead>
+    <tbody>{% for r in trending %}<tr><th scope="row" class="nw mono"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a></th><td>{{ r.sources }}</td><td>{{ r.source_names|join(", ") }}</td><td>{% if r.in_kev %}<span class="tag">In KEV</span>{% else %}Not in KEV{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p>No CVE has been cited by two or more sources in the last 7 days.</p>{% endif %}
+</section>
+
+<section aria-labelledby="alerts-h">
+  <h2 id="alerts-h">Latest ACSC alerts</h2>
+  {% if alerts %}{% for it in alerts %}{{ news_item(it, 3, compact=true) }}{% endfor %}
+  <p class="source"><a href="/news?source=acsc-alerts">More ACSC alerts</a></p>
+  {% else %}<p>No ACSC alerts have been fetched yet.</p>{% endif %}
+</section>
+{% endblock %}

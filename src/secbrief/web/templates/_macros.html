@@ -1,7 +1,9 @@
 {# Source attribution + status line for one data source. `s` is a SourceInfo or none. #}
-{% macro source_note(s, label) %}
+{# `link` false: the source has no page for this CVE (some vendors publish one only when they hold data), so no dead link. #}
+{% macro source_note(s, label, link=true) %}
 <p class="source">
   {% if s is none %}Source not queried.
+  {% elif s.status == 'ok' and not link %}Source: {{ label }} · retrieved {{ s.retrieved_at|local_time }}. It has no page for this CVE.
   {% elif s.status == 'ok' %}Source: <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a> · retrieved {{ s.retrieved_at|local_time }}
   {% elif s.busy and s.stale %}Source busy: showing cached data from {{ s.retrieved_at|local_time }}. <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a>
   {% elif s.busy %}Source busy. Try again shortly. <a href="{{ s.source_url }}" rel="noopener noreferrer">{{ label }}</a>
@@ -45,7 +47,7 @@
   <thead><tr><th scope="col">CVE</th><th scope="col">Vendor / product</th><th scope="col">Added to KEV</th><th scope="col">Due (CISA)</th><th scope="col">EPSS</th><th scope="col">CVSS</th><th scope="col">Ransomware use</th>{% if show_age %}<th scope="col">CVE age at listing</th>{% endif %}</tr></thead>
   <tbody>
   {% for r in rows %}
-    <tr><th scope="row" class="nw"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a></th><td>{{ r.vendor }} {{ r.product }}</td><td class="nw">{{ r.date_added }}</td><td class="nw">{{ due_cell(r.due_date) }}</td><td class="nw">{% if r.epss_score is not none %}{{ "%.2f"|format(r.epss_score * 100) }}%{% else %}n/a{% endif %}</td><td class="nw">{{ r.cvss_score if r.cvss_score is not none else "n/a" }}</td><td>{{ r.known_ransomware_use or "n/a" }}</td>{% if show_age %}<td>{{ (r.age_days / 365)|round(1) }} years</td>{% endif %}</tr>
+    <tr><th scope="row" class="nw"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a></th><td>{{ r.vendor }}{% if r.product != r.vendor %} {{ r.product }}{% endif %}</td><td class="nw">{{ r.date_added }}</td><td class="nw">{{ due_cell(r.due_date) }}</td><td class="nw">{% if r.epss_score is not none %}{{ "%.2f"|format(r.epss_score * 100) }}%{% else %}n/a{% endif %}</td><td class="nw">{{ r.cvss_score if r.cvss_score is not none else "n/a" }}</td><td>{{ r.known_ransomware_use or "n/a" }}</td>{% if show_age %}<td>{{ (r.age_days / 365)|round(1) }} years</td>{% endif %}</tr>
   {% endfor %}
   </tbody>
 </table>

@@ -256,7 +256,8 @@ def _families(html: str) -> list[str]:
 
 def test_platform_filter_shows_only_the_chosen_families(client: TestClient) -> None:
     every = _families(client.get(f"/cve/{LOG4J}?wait=1").text)
-    assert {"Windows", "Debian family", "Red Hat family", "SUSE"} <= set(every)
+    assert {"Windows", "Debian family", "Red Hat family"} <= set(every)
+    assert "SUSE" not in every  # SUSE has no rows: folded into the one-line summary, not a card
     r = client.get(f"/cve/{LOG4J}?wait=1&platform=windows,redhat")
     assert r.status_code == 200
     assert _families(r.text) == ["Windows", "Red Hat family"]
@@ -273,9 +274,11 @@ def test_platform_filter_hides_vendor_text_of_hidden_families(client: TestClient
 
 
 def test_platform_filter_accepts_repeated_parameters_like_a_form_sends(client: TestClient) -> None:
-    html = client.get(f"/cve/{LOG4J}?wait=1&platform=suse&platform=alpine").text
-    assert _families(html) == ["SUSE", "Alpine Linux"]
-    assert 'value="suse" checked' in html and 'value="debian" checked' not in html
+    html = client.get(f"/cve/{LOG4J}?wait=1&platform=debian&platform=alpine").text
+    assert _families(html) == ["Debian family", "Alpine Linux"]
+    assert 'value="debian" checked' in html and 'value="windows" checked' not in html
+    # a family folded into the summary still shows when the URL asks for it by name
+    assert "SUSE" in _families(client.get(f"/cve/{LOG4J}?wait=1&platform=suse").text)
 
 
 def test_without_a_filter_every_family_shows_and_the_form_is_all_checked(
@@ -283,7 +286,7 @@ def test_without_a_filter_every_family_shows_and_the_form_is_all_checked(
 ) -> None:
     html = client.get(f"/cve/{LOG4J}?wait=1").text
     assert "Hidden by your choice" not in html and "Show all platforms" not in html
-    assert html.count('name="platform" type="checkbox"') >= 7
+    assert html.count('name="platform" type="checkbox"') >= 4  # families with something to show
     assert 'name="platform" type="checkbox" value="windows" checked' in html
 
 

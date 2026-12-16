@@ -12,10 +12,22 @@
 {% set known = FAMILY_ORDER|list %}
 {% set other = v.platforms|rejectattr("family", "in", known)|list %}
 {% set plat = plat|default(()) %}
-{# families that have something to show, so the filter only offers real choices #}
+{# Which families have something to show. A family with no platform rows, no vendor text from its
+   source, and every one of its sources answered is "quiet": it folds into one line below instead of
+   a card saying nothing. A family whose source failed or has not synced stays a full card, because
+   its absence is not known. The filter only offers families that are shown. #}
+{# These vendors publish a per-CVE page only when they hold data for it: no rows, no link (it would 404). #}
+{% set data_page = {"ubuntu": v.platforms|selectattr("product", "equalto", "Ubuntu")|list|length > 0} %}
+{% for sid in ("amazon", "photon", "suse") %}{% set _ = data_page.update({sid: v.platforms|selectattr("family", "equalto", sid)|list|length > 0}) %}{% endfor %}
+{% set text_source = {"windows": "msrc", "redhat": "redhat"} %}
 {% set present = [] %}
+{% set quiet = [] %}
 {% for fam in known + (["other"] if other else []) %}
-  {% if (other if fam == "other" else v.platforms|selectattr("family", "equalto", fam)|list) or ([] if fam == "other" else family_sources[fam])|select("in", v.sources)|list %}{% set _ = present.append(fam) %}{% endif %}
+  {% set frows = other if fam == "other" else v.platforms|selectattr("family", "equalto", fam)|list %}
+  {% set fq = [] if fam == "other" else family_sources[fam]|select("in", v.sources)|list %}
+  {% set ftext = fam in text_source and (v.advisories|selectattr("source_id", "equalto", text_source[fam])|list|length > 0) %}
+  {% set fbad = [] %}{% for sid in fq if v.sources[sid].status != "ok" %}{% set _ = fbad.append(sid) %}{% endfor %}
+  {% if frows or fq %}{% if not frows and fq and not ftext and not fbad and fam not in plat %}{% set _ = quiet.append(fam) %}{% else %}{% set _ = present.append(fam) %}{% endif %}{% endif %}
 {% endfor %}
 {% set hidden = present|reject("in", plat)|list if plat else [] %}
 {# Nothing affected and every platform source answered: one line instead of seven "no entry" cards.
@@ -27,10 +39,11 @@
 {% if compact %}
 <section id="platforms" data-label="affected platforms" aria-labelledby="platforms-h">
   <h2 id="platforms-h" data-n="4">Affected platforms and remediation</h2>
-  <p>No affected platforms found. Every source checked (Windows, Debian, Ubuntu, Red Hat, SUSE, Photon OS, Alpine and Amazon Linux) answered and none lists this CVE.</p>
+  <p>No affected platforms found. Every source checked (Windows, Debian, Ubuntu, Red Hat, SUSE, Photon OS, Alpine and Amazon Linux) answered and none records an affected or fixed release for this CVE. A vendor's own page can still mention a CVE without recording releases (for example a package request), so follow the source links if you need that.</p>
   <details><summary>Sources checked</summary>
-    <ul>{% for s in asked %}<li>{{ source_labels.get(s.source_id, s.source_id) }}: retrieved {{ s.retrieved_at|local_time }}{% if s.source_url.startswith("https://") %} · <a href="{{ s.source_url }}" rel="noopener noreferrer">source</a>{% endif %}</li>{% endfor %}</ul>
+    <ul>{% for s in asked %}<li>{{ source_labels.get(s.source_id, s.source_id) }}: retrieved {{ s.retrieved_at|local_time }}{% if s.source_url.startswith("https://") and data_page.get(s.source_id, true) %} · <a href="{{ s.source_url }}" rel="noopener noreferrer">source</a>{% endif %}</li>{% endfor %}</ul>
   </details>
+  <p class="source">{{ ALPINE_NOTE_TEXT }} {{ AMAZON_NOTE_TEXT }}</p>
 </section>
 {% else %}
 <section id="platforms" data-label="affected platforms" aria-labelledby="platforms-h">
@@ -50,7 +63,7 @@
   {% set rows = other if fam == "other" else v.platforms|selectattr("family", "equalto", fam)|list %}
   {% set sids = [] if fam == "other" else family_sources[fam] %}
   {% set queried = sids|select("in", v.sources)|list %}
-  {% if (rows or queried) and (not plat or fam in plat) %}
+  {% if (rows or queried) and fam not in quiet and (not plat or fam in plat) %}
   <div class="platform-family">
   <h3>{{ "Other platforms" if fam == "other" else FAMILY_LABELS[fam] }}</h3>
   {% if rows %}
@@ -101,19 +114,30 @@
   {% if fam == "alpine" and rows %}<p class="source">{{ ALPINE_NOTE_TEXT }}</p>{% endif %}
   {% if fam == "amazon" and rows %}<p class="source">{{ AMAZON_NOTE_TEXT }}</p>{% endif %}
   {# empty states: a source that answered but has nothing for this family #}
+  {# "no entry" is only said when the source has nothing at all; vendor text (guidance) counts as data #}
+  {% set ftext = fam in text_source and (v.advisories|selectattr("source_id", "equalto", text_source[fam])|list|length > 0) %}
   {% if fam == "windows" and ms and ms.status == "ok" and not rows %}
-  <p>Microsoft's Security Update Guide lists no Windows products for this CVE.</p>
+  <p>{% if ftext %}Microsoft published an assessment for this CVE but lists no Windows products. See the assessment below.{% else %}Microsoft's Security Update Guide lists no Windows products for this CVE.{% endif %}</p>
   {% endif %}
   {% for sid, label, products in distro if sid in sids %}
   {% set src = v.sources.get(sid) %}
   {% if src and src.status == "ok" and not rows|selectattr("product", "in", products)|list %}
-  <p>{{ label }} has no entry for this CVE.</p>
+  <p>{% if sid == "redhat" and ftext %}Red Hat published guidance for this CVE but records no affected or fixed releases. See the mitigation and statement below.{% else %}{{ label }} records no affected or fixed releases for this CVE.{% endif %}</p>
   {% endif %}
   {% endfor %}
-  {% for sid in sids if v.sources.get(sid) %}{{ source_note(v.sources.get(sid), source_labels[sid]) }}{% endfor %}
+  {% for sid in sids if v.sources.get(sid) %}{{ source_note(v.sources.get(sid), source_labels[sid], data_page.get(sid, true)) }}{% endfor %}
   </div>
   {% endif %}
   {% endfor %}
+  {% if quiet %}
+  <div class="platform-family quiet">
+    <p>No affected or fixed releases are recorded for: {% for fam in quiet %}{{ FAMILY_LABELS[fam] }}{{ ", " if not loop.last }}{% endfor %}. Every source for those answered.</p>
+    <details><summary>Sources checked</summary>
+      <ul>{% for fam in quiet %}{% for sid in family_sources[fam] if sid in v.sources %}{% set s = v.sources[sid] %}<li>{{ source_labels.get(sid, sid) }}: retrieved {{ s.retrieved_at|local_time }}{% if s.source_url.startswith("https://") and data_page.get(s.source_id, true) %} · <a href="{{ s.source_url }}" rel="noopener noreferrer">source</a>{% endif %}</li>{% endfor %}{% endfor %}</ul>
+    </details>
+    <p class="source">A vendor's own page can still mention this CVE without recording releases (for example a package request or a version-range match), so follow the source links if you need that.{% if "alpine" in quiet %} {{ ALPINE_NOTE_TEXT }}{% endif %}{% if "amazon" in quiet %} {{ AMAZON_NOTE_TEXT }}{% endif %}</p>
+  </div>
+  {% endif %}
   {% for sid, vendor, plain in vendors if not plat or ("windows" if sid == "msrc" else "redhat") in plat %}
   {% for kind, title in (("exploitability", vendor ~ " exploitability assessment"), ("mitigation", "Mitigations (" ~ vendor ~ ")"), ("workaround", "Workarounds (" ~ vendor ~ ")"), ("statement", "Statement (" ~ vendor ~ ")"), ("faq", "FAQ (" ~ vendor ~ ")")) %}
     {% set items = v.advisories|selectattr("source_id", "equalto", sid)|selectattr("kind", "equalto", kind)|list %}

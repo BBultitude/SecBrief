@@ -1454,15 +1454,15 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 
 ---
 
-### TASK-038: Weekly briefing page
+### TASK-038: Weekly summary page
 
 | Field | Detail |
 |---|---|
 | Category | UI |
-| Status | Not started |
+| Status | Complete |
 | Priority | Low |
 
-**Description:** A new `/briefing` HTML page with print styling: KEV additions this week, ransomware and overdue counts, top vendors, EPSS movers, trending CVEs and the latest ACSC alerts. On screen and print only (no PDF or file export). A short in-memory cache keeps the Pi light.
+**Description:** A new `/weekly` HTML page (renamed from `/briefing`, which clashed with the home page's "Briefing" label; owner decision 2026-12-16) with print styling: KEV additions this week, ransomware and overdue counts, top vendors, EPSS movers, trending CVEs and the latest ACSC alerts. On screen and print only (no PDF or file export). A short in-memory cache keeps the Pi light.
 
 **Motivation:** One page for managers to read or print.
 
@@ -1473,11 +1473,25 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Close to the "report export" non-goal. Mitigation: HTML only, no generated file.
 
 **Acceptance Criteria:**
-- [ ] Each block shows stored data only and has an honest empty state; no upstream call.
-- [ ] The print stylesheet is readable in both themes; browser check at desktop and 375 px.
-- [ ] Full suite, ruff, mypy pass.
+- [x] Each block shows stored data only and has an honest empty state; no upstream call.
+- [x] The print stylesheet is readable in both themes; browser check at desktop and 375 px.
+- [x] Full suite, ruff, mypy pass.
 
-**Implementation Notes:** (to be completed)
+**Implementation Notes:**
+- **Owner decisions (2026-12-16):** the page is "Weekly summary" at `/weekly` (the home page stays "Briefing"), and an on-screen printable page with no file output is within the Design-v2 section 4.4 "report export" boundary.
+- `routes_weekly.py` (new): `build()` reads stored data only: the last 7 days of KEV additions (`kev_since`), counts of known ransomware use, past the CISA date and due within 7 days (via `due_status`, in the display timezone, over **this week's additions**, which the page says), the top 5 vendors, `epss_movers` (10), `trending_cves`, and the newest 5 stories from the `acsc-alerts` feed. No upstream call. The result is cached in memory for 5 minutes (`CACHE_TTL_S`), per process.
+- `weekly.html`: at-a-glance strip (reuses the TASK-029 `verdict` style), then Added to KEV (newest 25, with a link to `/exploited?since=` for the rest), Top vendors, Rising EPSS scores, Trending in the news and Latest ACSC alerts, each with an honest empty state and the stale-data notices used on `/exploited`.
+- Wiring: nav link "Weekly" (the long label would not fit), `PAGES` in `routes_seo.py` (sitemap), page description. The page is indexable (no filter parameters).
+- **Print stylesheet (`app.css`, `@media print`):** forces light colours whatever the chosen theme, hides the header, footer, nav and theme toggle, drops card backgrounds and shadows, keeps rows and cards from splitting across pages, and lets tables overflow-free. It applies to every page, not only this one.
+- Also fixed: the shared KEV table showed "Vite Vite" when vendor equals product; it now matches the home page (shows it once).
+- **Platform section corrections, found on live CVEs (CVE-2026-140097, CVE-2026-136858), done in this batch:** (1) a family whose sources all answered, with no release rows and no vendor text, now folds into one "No affected or fixed releases are recorded for: ..." line with a "Sources checked" list, instead of one empty card each (the filter offers only the families that still show; naming a folded family in `?platform=` still shows its card). (2) "has no entry for this CVE" is no longer said: it was wrong where the vendor holds something that is not a release row. Wording is now "records no affected or fixed releases", and where Red Hat or Microsoft published guidance it says so and points at the text below. (3) Source links to per-CVE pages that only exist when the vendor holds data (Amazon, SUSE, Photon, Ubuntu) are omitted when no rows came from them: they returned 404. (4) Fold copy tells the reader a vendor page can still mention a CVE without recording releases, and keeps the Alpine and Amazon "fixed versions only" notes.
+- **Checked, not a throttling or backfill fault:** Debian, Alpine and Amazon are bulk mirrors synced daily into the local DB, so nothing is fetched or throttled per CVE. For both CVEs the mirrors and the upstream files hold no rows. What the vendor pages showed is not release data: Debian records "NOT-FOR-US: JetBrains" (CVE-2026-136858) and an intent-to-package bug (CVE-2026-140097); Alpine's page is an NVD version-range match, not a fix. Capturing those is a new data source, so it is logged as DC3-23 in the v3 draft, not built.
+- Tests (`tests/test_web_weekly.py`, 9, plus the sitemap test): week window and counts, vendor ranking, movers, trending and ACSC, empty states, the 25-row cap and link, cache hit and expiry with no upstream call, navigation, print rules, vendor dedupe.
+- **Browser-verified (Playwright, local copy with real synced data):** 1280 px (13 additions, counts, five sections, nav marks "Weekly" current), print emulation (white paper, no header or footer, full-page render clean) and 375 px (no horizontal scroll). **Not verified:** a physical printer or the browser's print preview pagination. **Known cost:** on a 375 px phone the extra nav link wraps to a second row, so the header grows from 171 to 211 px.
+
+---
+
+
 
 ---
 
@@ -1515,6 +1529,12 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | 28 | TASK-030 | Search-engine configuration for the public site | 019, 027 |
 | 29 | TASK-031 | Collapsible search result groups in one column | 016, 022, 027, 028 |
 | 30 | TASK-032 | Code scanning clean-up so the image job passes | 004, 030, 031 |
+| 31 | TASK-033 | Today flag on news (small, independent) | 027 |
+| 32 | TASK-034 | KEV due countdown, EPSS and CVSS cues | 033 |
+| 33 | TASK-035 | /exploited filters | 034 |
+| 34 | TASK-036 | CVE page platform filter | 016 |
+| 35 | TASK-037 | Trending CVEs panel | 015, 024 |
+| 36 | TASK-038 | Weekly summary page | 034, 035, 037 |
 | 31 | TASK-020 | Release gate (`v1.0.0` = Design-v2 scope) | All |
 
 **Parallelisation:**

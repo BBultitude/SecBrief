@@ -423,8 +423,8 @@ def test_cve_unknown_to_both_distros_says_so(client: TestClient, up: Upstream) -
     seed_debian(client.app.state.engine)  # type: ignore[attr-defined]
     up.ubuntu_status = 404
     sec = section(client.get("/cve/CVE-2024-38063?wait=1").text)
-    assert "Debian Security Tracker has no entry for this CVE." in sec
-    assert "Ubuntu Security has no entry for this CVE." in sec
+    assert "No affected or fixed releases are recorded for: Debian family" in sec
+    assert "Debian Security Tracker: retrieved" in sec and "Ubuntu Security: retrieved" in sec
 
 
 def test_no_remediation_message_for_open_packages(client: TestClient, up: Upstream) -> None:

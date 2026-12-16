@@ -32,7 +32,7 @@
   {%- endmacro %}
   <header>
     <a class="brand" href="/">SecBrief</a>
-    <nav aria-label="Main">{{ nav_link("/", "Briefing") }}{{ nav_link("/news", "News") }}{{ nav_link("/exploited", "Exploited") }}{{ nav_link("/watchlist", "Watchlist") }}</nav>
+    <nav aria-label="Main">{{ nav_link("/", "Briefing") }}{{ nav_link("/news", "News") }}{{ nav_link("/exploited", "Exploited") }}{{ nav_link("/weekly", "Weekly") }}{{ nav_link("/watchlist", "Watchlist") }}</nav>
     <form class="site-search" action="/search" method="get" role="search" aria-label="Site search">
       <label for="site-q" class="sr-only">Search by CVE ID or keyword</label>
       <input id="site-q" name="q" type="text" required maxlength="200" value="{{ q|default("") }}" autocomplete="off" spellcheck="false" placeholder="CVE ID or keyword">

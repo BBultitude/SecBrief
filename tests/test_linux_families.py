@@ -734,8 +734,9 @@ def test_unsynced_mirrors_only_mark_their_own_source_unavailable(client: TestCli
 
 def test_cve_unknown_to_every_new_source_says_so(client: TestClient) -> None:
     sec = section(client.get("/cve/CVE-2021-44228?wait=1").text)
-    assert "SUSE Security has no entry for this CVE." in sec
-    assert "Photon OS Security Advisories has no entry for this CVE." in sec
+    # SUSE and Photon answered with nothing: one folded line, and no link to a page that 404s
+    assert "SUSE, Photon OS" in sec and "No affected or fixed releases are recorded for:" in sec
+    assert "suse.com/security/cve/" not in sec and "photon_cve_metadata" not in sec
 
 
 def test_a_due_platform_source_triggers_the_progressive_load_even_if_msrc_is_fresh(

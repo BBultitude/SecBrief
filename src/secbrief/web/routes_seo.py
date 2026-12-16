@@ -11,7 +11,7 @@ from fastapi.responses import PlainTextResponse, Response
 from secbrief.web.routes_exploited import latest_kev
 
 router = APIRouter()
-PAGES = ("/", "/news", "/exploited", "/about")
+PAGES = ("/", "/news", "/exploited", "/weekly", "/about")
 SITEMAP_CVES = 500  # newest KEV additions; the protocol allows 50,000 URLs
 
 
