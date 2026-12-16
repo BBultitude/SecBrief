@@ -25,12 +25,13 @@
 
 <section aria-labelledby="watch-kw-h">
 <h2 id="watch-kw-h">Keywords</h2>
-<p class="source">Keyword matches come from NVD descriptions. They may include unrelated CVEs and miss CVEs that do not name the product. A keyword is checked against what this site has stored; a few stale keywords are refreshed from NVD each time you open this page.</p>
+<p class="source">Keyword matches come from the NVD CVE list kept on this site, matched against descriptions. They may include unrelated CVEs and miss CVEs that do not name the product. Nothing is fetched when you open this page: new matches appear as the site's copy of the list is updated.</p>
 <form id="watch-kw-form" class="row" action="/watchlist" method="get">
   <label for="watch-kw-input">Watch a keyword (up to 20)</label>
   <input id="watch-kw-input" type="text" required minlength="2" maxlength="64" autocomplete="off" placeholder="e.g. meraki, apache http server">
   <button type="submit">Watch keyword</button>
 </form>
+<p id="watch-kw-index" class="notice warn" role="status" hidden></p>
 <p id="watch-kw-empty" hidden>You are not watching any keywords.</p>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Watched keywords" id="watch-kw-table" hidden>
   <table>

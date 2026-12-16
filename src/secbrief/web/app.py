@@ -1,6 +1,8 @@
 """FastAPI application factory."""
 
 import asyncio
+import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
@@ -14,10 +16,11 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import Engine, text
 
-from secbrief.config import Settings
+from secbrief.config import Settings, retired_in_use
 from secbrief.connectors.alpine import AlpineCveConnector, AlpineSecdbConnector
 from secbrief.connectors.amazon import AmazonAlasConnector, AmazonCveConnector
 from secbrief.connectors.budget import nvd_budget
+from secbrief.connectors.client import SCHEDULED_TIMEOUT_S
 from secbrief.connectors.cveorg import CveOrgConnector
 from secbrief.connectors.debian import (
     DEBIAN_TIMEOUT_S,
@@ -29,7 +32,6 @@ from secbrief.connectors.kev import KevConnector
 from secbrief.connectors.lifecycle import LifecycleConnector, load_overrides, overrides_path
 from secbrief.connectors.msrc import MsrcConnector, msrc_budget
 from secbrief.connectors.nvd import NvdConnector
-from secbrief.connectors.nvd_keyword import NvdKeywordConnector
 from secbrief.connectors.nvd_list import NvdListConnector
 from secbrief.connectors.photon import PhotonConnector, photon_budget
 from secbrief.connectors.redhat import RedHatConnector, redhat_budget
@@ -40,7 +42,6 @@ from secbrief.news.ingester import NewsIngester, build_client
 from secbrief.news.store import NewsStore
 from secbrief.scheduler.runner import Scheduler
 from secbrief.services.jobs import register_jobs
-from secbrief.services.keyword import KeywordService
 from secbrief.services.lookup import LookupService
 from secbrief.services.nvd_sync import NvdSyncService
 from secbrief.services.platforms import (
@@ -60,7 +61,6 @@ from secbrief.storage.amazon import AmazonStore
 from secbrief.storage.datasets import Datasets
 from secbrief.storage.db import open_db
 from secbrief.storage.debian import DebianStore
-from secbrief.storage.keywords import KeywordStore
 from secbrief.storage.lifecycle import LifecycleStore
 from secbrief.storage.nvd_mirror import NvdMirrorStore
 from secbrief.web.due import due_status
@@ -89,6 +89,8 @@ def create_app(
     """`transport` is a test seam: replaces the network for all upstream connectors.
     `run_scheduler` starts the in-process jobs; only the production factory enables it."""
     settings = settings or Settings.from_env()
+    for name in retired_in_use(os.environ):
+        logging.getLogger("secbrief").warning("%s is retired and ignored (Design-v3 §7.9)", name)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -106,7 +108,10 @@ def create_app(
             "nvd": NvdConnector.build_client(nvd_bud, transport=transport),
             # Shares the NVD budget but always leaves lookups headroom (Design-v3 §7.2).
             "nvd_sync": NvdListConnector.build_client(
-                nvd_bud, transport=transport, reserve=25 if settings.nvd_api_key else 2
+                nvd_bud,
+                timeout_s=SCHEDULED_TIMEOUT_S,
+                transport=transport,
+                reserve=25 if settings.nvd_api_key else 2,
             ),
             "msrc": MsrcConnector.build_client(msrc_budget(), transport=transport),
             "ubuntu": UbuntuConnector.build_client(ubuntu_budget(), transport=transport),
@@ -115,17 +120,26 @@ def create_app(
                 suse_budget(), timeout_s=SUSE_TIMEOUT_S, transport=transport
             ),
             "photon": PhotonConnector.build_client(photon_budget(), transport=transport),
-            "alpine": AlpineSecdbConnector.build_client(transport=transport),
-            "amazon": AmazonAlasConnector.build_client(transport=transport),
+            "alpine": AlpineSecdbConnector.build_client(
+                timeout_s=SCHEDULED_TIMEOUT_S, transport=transport
+            ),
+            "amazon": AmazonAlasConnector.build_client(
+                timeout_s=SCHEDULED_TIMEOUT_S, transport=transport
+            ),
             "debian": DebianTrackerConnector.build_client(
                 timeout_s=DEBIAN_TIMEOUT_S, transport=transport
             ),
             "epss": EpssConnector.build_client(transport=transport),
-            "epss_bulk": EpssBulkConnector.build_client(transport=transport),
-            "kev": KevConnector.build_client(transport=transport),
-            "eol": LifecycleConnector.build_client(transport=transport),
+            "epss_bulk": EpssBulkConnector.build_client(
+                timeout_s=SCHEDULED_TIMEOUT_S, transport=transport
+            ),
+            "kev": KevConnector.build_client(timeout_s=SCHEDULED_TIMEOUT_S, transport=transport),
+            "eol": LifecycleConnector.build_client(
+                timeout_s=SCHEDULED_TIMEOUT_S, transport=transport
+            ),
             "news": build_client(feeds, transport),
         }
+        app.state.clients = clients  # read by tests that check each client's timeout
         app.state.lookup = lookup = LookupService(
             app.state.engine,
             CveOrgConnector(clients["cve"]),
@@ -142,13 +156,6 @@ def create_app(
                 EpssConnector(clients["epss"], datasets),
             ],
             ttl=timedelta(hours=settings.cve_cache_ttl_hours),
-        )
-        keyword_store = KeywordStore(app.state.engine)
-        app.state.keywords = KeywordService(
-            keyword_store,
-            NvdKeywordConnector(clients["nvd"], settings.nvd_api_key),
-            timedelta(hours=settings.keyword_cache_ttl_hours),
-            settings.keyword_queries_per_hour,
         )
         news_store = NewsStore(app.state.engine)
         app.state.news_store = news_store
@@ -177,7 +184,6 @@ def create_app(
                 news_store=news_store,
                 news_poll_minutes=settings.news_poll_minutes,
                 news_retention_days=settings.news_retention_days,
-                keyword_store=keyword_store,
                 nvd=NvdSyncService(
                     NvdListConnector(clients["nvd_sync"], settings.nvd_api_key),
                     NvdMirrorStore(app.state.engine),

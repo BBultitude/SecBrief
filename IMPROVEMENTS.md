@@ -1542,7 +1542,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | In progress |
+| Status | Complete |
 | Priority | High |
 
 **Description:** Build the local NVD mirror (Design-v3 §7.12, §8.6, §9; N3-01): migration creating `nvd_cve`, `nvd_fts` and `nvd_sync_state`; the `nvd_sync` scheduled job (resumable backfill by `startIndex`, then incremental `lastMod` windows of ≤ 120 days every `SECBRIEF_NVD_SYNC_HOURS`, backfill-start rule, 1-hour overlap, 3 retries at 30/60/120 s); the NVD reserve rule in the rate limiter (§7.2: sync leaves ≥ 2 slots without a key, ≥ 25 with); the heavy-job lock for bulk jobs (§7.7); the `nvd_sync` row on `/sources` and in `/api/v1/sources/status` with the `building` state (§7.14). The v2 keyword path keeps working during this task.
@@ -1565,11 +1565,11 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - [x] Pages over 50 MB, or failing count or id validation, are refused and counted as failures.
 - [x] `/sources` and `/api/v1/sources/status` show `nvd_sync` with state (`never` / `building` N of M / `ok` / `failing` / `stale` after 24 h), records held, mode, last success, attempt and error.
 - [x] Live contract tests added: one NVD CVE list page (small `resultsPerPage`) and one `lastMod` window.
-- [ ] **Pi verification (P-06, P-07, P-08):** full backfill on a Pi 4 without a key; record duration, process `VmHWM`, database size, cached CVE page time and `/search` time during and after; peak ≤ 256 MiB and duration ≤ 60 minutes, or the shortfall and the chosen page size reported to the owner before TASK-041 starts.
+- [x] **Pi verification (P-06, P-07, P-08), recorded 2026-12-16 (see notes; peak memory accepted by the owner above the 256 MiB design ceiling, DC4-01; page times measured after the backfill only):** full backfill on a Pi 4 without a key; record duration, process `VmHWM`, database size, cached CVE page time and `/search` time during and after; peak ≤ 256 MiB and duration ≤ 60 minutes, or the shortfall and the chosen page size reported to the owner before TASK-041 starts.
 - [x] README: new setting, the mirror, and first-start expectations. Full suite, ruff, mypy, Bandit pass.
 
 **Implementation Notes:**
-*In progress: code complete and verified locally on x86-64; the Pi verification (P-06, P-07, P-08) is the one open criterion and gates TASK-041.*
+*Complete 2026-12-16: code verified locally and on a Raspberry Pi 4. Pi results below; one accepted deviation (peak memory above the 256 MiB design ceiling, DC4-01).*
 - **Built:** migration `0009_nvd_mirror` (`nvd_cve`, `nvd_fts` external-content FTS5, `nvd_sync_state` single row; downgrade drops only these); `connectors/nvd_list.py` (page parser and `NvdListConnector`, 50 MB cap via `get_limited`); `storage/nvd_mirror.py` (one transaction per page, FTS5 `'delete'` of the old values before a replace, skipped for a row that was rejected because it is not in the index); `services/nvd_sync.py` (backfill, incremental windows, retries at 30/60/120 s, waits for a request slot instead of failing); `Budget.try_acquire(reserve)` / `retry_after(reserve)` and `UpstreamClient(reserve=)`; a second NVD client sharing the lookup budget with reserve 2 (no key) or 25 (key); `Scheduler.heavy_lock` and `Job.heavy`; `SECBRIEF_NVD_SYNC_HOURS` (1 to 24, default 6); the `nvd_sync` row on `/sources` and `/api/v1/sources/status` (additive `records_held`, `total_results`, `mode`); `.tag-building` style.
 - **Heavy-job lock:** `epss_sync`, `debian_sync`, `alpine_sync` and `amazon_sync` are `heavy=True` and hold the lock for the whole run (dataset lock first, then heavy lock, so `epss_prune` is still serialised against `epss_sync`). `nvd_sync` is not `heavy` at job level: it takes the same lock itself around each page, so a bulk job waits at most one page (tested).
 - **Deviations from the wording of the design, all inside its intent:**
@@ -1587,15 +1587,22 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - **Not verified:** any call to the real NVD API (page shape, the 119-day window, real page sizes and timings); memory and duration on the Pi; disk size of the mirror (the 0.4 to 0.6 GB in the README is the design's estimate).
 - **Open (owner):** run the Pi verification: full no-key backfill on a Pi 4, record duration, process `VmHWM`, database size, cached CVE page time and `/search` time during and after. Peak must be at most 256 MiB and duration at most 60 minutes. If not, reduce `PAGE_SIZE` in `connectors/nvd_list.py` (1,000, then 500) and report before TASK-041 starts. Record the outcome here, set P-06 to P-08 resolved, and mark this task Complete.
 
----
+**Pi verification results (owner, Raspberry Pi 4, no API key, image `:edge`, 2026-12-16):**
+- **Backfill duration (P-06/P-08):** started 13:10:32 UTC, finished by 13:49 UTC (database last written 13:49): about **39 minutes**, target at most 60. Final state `incremental`, 448,021 of 448,021 records, no error.
+- **Peak memory (P-06):** process `VmHWM` **315,676 kB (308 MiB)** at the end, and unchanged after the last 48,000 records. This **exceeds the 256 MiB design ceiling**. Owner decision: keep 2,000 records per page and accept any peak up to the 512 MB overall budget (recorded as DC4-01 in `Docs/Pending-Design-Changes-v4.md`). The peak includes the other jobs in the same process (Debian peaked at 202 MB earlier), so it is not NVD pages alone.
+- **Database size (P-08):** `secbrief.db` **559,632,384 bytes (534 MiB)** in total after the backfill. README figures updated from estimates to this measurement.
+- **Page timings (P-07), measured on the LAN address after the backfill:** cached `/cve/CVE-2021-44228` **0.078 to 0.107 s** (three runs, all HTTP 200; target at most 0.5 s). `/search?q=apache` 0.18 to 0.27 s (old path, page shell only: the NVD section loads separately; re-measure after TASK-041). Earlier readings over the public URL (2.67 s and 0.87 s) went through Cloudflare and the home link and are not a test of the target. **Not measured: page times while the backfill was still running.**
+- **Memory after the backfill:** `VmRSS` 285,272 kB (279 MiB) against the 315,676 kB high-water mark, so the process keeps most of the memory it used (Python frees to its allocator, not always to the system). A restart resets both. If steady-state memory stays near 280 MiB after a restart and a quiet day, look at the allocator (`MALLOC_ARENA_MAX`, `MALLOC_TRIM_THRESHOLD_`) before release. `docker stats` shows `0B / 0B` on this Pi because memory cgroup accounting is off, so no container memory limit is enforced.
+- The `/search` figure is the old path (still the live NVD keyword section) until TASK-041.
 
+---
 
 ### TASK-041: Search switch-over and retirement of the live keyword path
 
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | In progress |
 | Priority | High |
 
 **Description:** Point all keyword and product search at the mirror and remove the live path (Design-v3 §7.9, §7.10, §7.14, §13; N3-02, N3-06, N3-09). `/search` renders its groups in one response (Stored CVEs, News, All CVEs (NVD index); the KEV group is added by TASK-042); NVD index group: newest first, contains 100, shows 10, total stated, rejected excluded, de-duplicated against Stored CVEs, disclosure text, "Search index last updated", "Index still building (N of M)" with partial results, stale notice after 24 h. `/api/v1/keyword` and `/api/v1/keyword/summary` read the mirror with the shapes in §13.2 and the shared `index` object. Watchlist: no per-keyword refresh calls; building rule; one-time silent re-baseline with `index_baseline_at`; stale notice on the keyword section. Remove `/search/section/nvd`, the keyword cache and its tables (migration 3), `keyword_prune`, the keyword sub-budget, back-off and per-IP keyword counting; retire `SECBRIEF_KEYWORD_CACHE_TTL_HOURS` and `SECBRIEF_KEYWORD_QUERIES_PER_HOUR` (ignored with one start-up warning each; README "Retired settings").
@@ -1609,14 +1616,31 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Watched keywords flood with "new" ids at switch-over; partial index read as complete. Mitigation: re-baseline rule; building rule and visible N of M.
 
 **Acceptance Criteria:**
-- [ ] No search, keyword or watchlist path makes an upstream call (test asserts no NVD request).
-- [ ] Group counts, ordering, de-duplication, rejected exclusion and disclosure as Design-v3 FR-06 and §7.10.
-- [ ] Building, ok and stale states render as FR-19 on `/search`, the watchlist and JSON responses (tested with a partly built and a stale index).
-- [ ] Watchlist: building suspends highlighting; first complete read re-baselines silently; v2 files without `index_baseline_at` import (Node tests).
-- [ ] Migration 3 drops the keyword tables; downgrade recreates them empty (tested).
-- [ ] `/search/section/nvd` returns 404; retired settings log one warning each and are absent from Compose; `tests/test_docs.py` covers the retired list.
+- [x] No search, keyword or watchlist path makes an upstream call (test asserts no NVD request).
+- [x] Group counts, ordering, de-duplication, rejected exclusion and disclosure as Design-v3 FR-06 and §7.10.
+- [x] Building, ok and stale states render as FR-19 on `/search`, the watchlist and JSON responses (tested with a partly built and a stale index).
+- [x] Watchlist: building suspends highlighting; first complete read re-baselines silently; v2 files without `index_baseline_at` import (Node tests).
+- [x] Migration 3 drops the keyword tables; downgrade recreates them empty (tested).
+- [x] `/search/section/nvd` returns 404; retired settings log one warning each and are absent from Compose; `tests/test_docs.py` covers the retired list.
 - [ ] Search server time ≤ 500 ms on the Pi with a complete index (recorded).
-- [ ] Browser check at desktop and 375 px, both themes. Full suite, ruff, mypy, Bandit pass.
+- [x] Browser check at desktop and 375 px, both themes. Full suite, ruff, mypy, Bandit pass.
+
+*In progress: built and verified locally. Open: the Pi search timing (owner), and the deletion of the retired files (owner, command below), after which the full suite needs one more run.*
+
+**Implementation Notes (2026-12-17):**
+- **Built:** `services/nvd_search.py` (new): `index_status` (the one never / building / ok / failing / stale rule, now also used by `/sources`), `index_info` (the shared `index` object), `api_status`, `search_nvd` (FTS5 `MATCH` on `nvd_fts` joined to `nvd_cve`, newest first, total, excluded ids, rejected never indexed), `keyword_ids`. `/search` renders the new "All CVEs (NVD index)" group in the page (newest 100, first 10 shown, disclosure, last-updated line, building and stale notices, de-duplicated against Stored CVEs). `/api/v1/keyword` and `/api/v1/keyword/summary` read the index with the Design-v3 §13.2 shapes. Watchlist: `indexReady`, building rule, one-time silent re-baseline via `index_baseline_at`; per-visit refresh calls and `staleKeywords` removed. Migration `0010_retire_keyword_cache`. `/about` states the local NVD copy (Appendix A). README: retired-settings paragraph, keyword rows removed, search wording.
+- **Retired:** `/search/section/nvd` (404), `?wait=1`, the keyword service, store, NVD keyword connector, `keyword_prune`, the keyword sub-budget, back-off and per-IP keyword limit, `SECBRIEF_KEYWORD_CACHE_TTL_HOURS` and `SECBRIEF_KEYWORD_QUERIES_PER_HOUR` (ignored; one start-up warning each; absent from Compose). The retired source files and four recorded keyword fixtures are deleted by the owner (`git rm`, listed in the session): they are unreferenced.
+- **Deviations and choices:**
+  1. The keyword API keeps the unreleased v2 keys `results`, `problem` (always null) and `source_url` beside the Design-v3 fields (Design-v3 §16.4: no field removed). Say if they should be dropped.
+  2. Summary `cached` is true once the index holds any record; `retrieved_at` carries the index's last success time.
+  3. A summary for 20 keywords runs 20 index queries. Measured on a synthetic 448,000-row table on x86: 0.2 ms for a rare word, 50 to 75 ms for a word in a third of the rows. A Pi 4 is several times slower, so a worst-case summary of broad words could take seconds; the 500 ms target is for one `/search`.
+  4. Watchlist status text still says "No changes since you last looked" while the index is building; the keyword table and the notice say why nothing is flagged.
+- **Tests:** `tests/test_nvd_search.py` (26 new: search function, exclusion, rejected, index states, the page in ok, building, stale and ineligible cases, escaping, no upstream call, both endpoints, retired settings and their warning); `tests/test_keyword.py` cut to eligibility and migrations, plus a 0010 up and down test; `tests/test_docs.py` (retired list); `tests/test_sources.py` (About statement); `tests/test_storage.py` (head 0010); Node: 45 tests including the building rule, silent re-baseline and import of v2 files without `index_baseline_at`. The mock NVD keyword handler and its fixtures were removed from `tests/helpers.py`.
+- **Results:** full suite 898 passed, 36 deselected, with one intro-text test that failed only because the text and test were changed while the run was in progress (71 search tests pass on rerun); ruff, ruff format, mypy (129 files) clean; Bandit 0 issues; Node 45 passed.
+- **Browser (Playwright, scratch instances on a seeded mirror, scheduler off):** `/search` in ok, building and stale states; light and dark at 1280 px; 375 px no overflow; no inline scripts; markup in a description shown escaped; `/watchlist`: an old-style keyword re-baselined silently (24 matches, none flagged), then two removed ids flagged "2 new" with links, and a building index flagged nothing, left `seen_ids` untouched and showed "Search index still building (24 of 400,000 records)". Console clean after reloading scripts.
+- **Also changed (owner request 2026-12-17, outside the task):** scheduled pulls now wait up to 120 s (`SCHEDULED_TIMEOUT_S` in `connectors/client.py`): KEV, EPSS bulk, lifecycle, Alpine, Amazon, Debian and `nvd_sync`. Per-CVE lookup clients keep 10 s (SUSE 14 s) inside the 15 s uncached-lookup deadline, and the news feeds keep 10 s because they are polled one after another. The `/sources` "Looked up per CVE" Ubuntu `timed out after 10.0s` is that lookup path: it shows as degraded and is retried on the next view. Raising it would need a decision on the 15 s lookup deadline (Design-v1 §4.2). Test: `test_scheduled_pulls_wait_up_to_120_s_...` in `tests/test_distro.py`.
+- **Found on the way (deploy risk):** scripts and styles have no version in their URL, so a returning visitor's browser can keep an old `watchlist-core.js` while loading the new `watchlist.js`; the module then fails ("does not provide an export named"). The same cause as the stale CSS on the public site. A content hash on static URLs would fix both; not done, needs owner approval.
+- **Not verified:** search time on the Pi with the real index (owner: `curl` of `/search?q=apache` and a broad word such as `windows` on `http://192.168.12.120:8085`, three runs each); the first live backfill reaching `ok` through the new code path on the Pi.
 
 ---
 

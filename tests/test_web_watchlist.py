@@ -253,9 +253,11 @@ def test_watchlist_page_has_the_keyword_section_and_search_has_the_watch_button(
         'id="watch-kw-form"',
         'id="watch-kw-rows"',
         'id="watch-kw-input"',
-        "NVD descriptions",
+        'id="watch-kw-index"',  # the building / stale notice (TASK-041)
+        "NVD CVE list kept on this site",
     ):
         assert needle in html, needle
+    assert "refreshed from NVD" not in html  # nothing is fetched per keyword any more
     page = client.get("/search", params={"q": "meraki"}).text
     assert 'id="watch-keyword"' in page and 'data-keyword="meraki"' in page
     assert "/static/watchlist.js" in page and not re.search(r"<script(?![^>]* src=)", page)

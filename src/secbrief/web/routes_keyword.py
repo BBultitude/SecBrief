@@ -1,23 +1,27 @@
-"""Keyword search over NVD descriptions (Design-v2 §8.5): the JSON API and the `/search` section."""
+"""Keyword search over the local NVD copy (Design-v3 §7.10, §13.2): the JSON API.
+
+Both endpoints read stored data only. No call leaves the process, so there is no busy state and no
+keyword-specific rate limit (§13.3). The `/search` page renders the same data in `routes_search`."""
 
 import asyncio
+from datetime import UTC, datetime
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, Response
 
 from secbrief.keyword import check_keyword
-from secbrief.services.keyword import BUSY, KeywordService, KeywordView
-from secbrief.web.errors import RateLimited
-from secbrief.web.ratelimit import enforce_lookup_miss
+from secbrief.services.nvd_search import (
+    API_LIMIT,
+    api_status,
+    index_info,
+    keyword_ids,
+    search_nvd,
+)
 
 router = APIRouter()
 MAX_SUMMARY_KEYWORDS = 20  # Design-v2 §8.5
-
-
-def _svc(request: Request) -> KeywordService:
-    svc: KeywordService = request.app.state.keywords
-    return svc
+NVD_SEARCH_URL = "https://nvd.nist.gov/vuln/search/results"
 
 
 def _eligible(raw: str, param: str) -> str:
@@ -27,66 +31,63 @@ def _eligible(raw: str, param: str) -> str:
     return kw
 
 
-async def load_keyword(request: Request, keyword: str) -> tuple[KeywordView, bool]:
-    """The keyword's view, refreshed from NVD when due. The flag is True when the per-IP limit on
-    uncached lookups stopped the refresh: the stored view (if any) is returned marked busy."""
-    svc = _svc(request)
-    if await asyncio.to_thread(svc.needs_refresh, keyword):
-        try:
-            enforce_lookup_miss(request)  # only lookups that would call NVD are counted
-        except RateLimited:
-            return await asyncio.to_thread(svc.stored, keyword, BUSY, touch=True), True
-    return await svc.refresh(keyword), False
-
-
-def _iso(value: Any) -> str | None:
-    return value.strftime("%Y-%m-%dT%H:%M:%SZ") if value else None
-
-
-@router.get("/search/section/nvd", response_class=HTMLResponse)
-async def nvd_section(request: Request, q: str = "") -> Response:
-    keyword = _eligible(q, "q")
-    view, _ = await load_keyword(request, keyword)
-    return request.app.state.templates.TemplateResponse(  # type: ignore[no-any-return]
-        request, "partials/keyword.html", {"kv": view, "oob": True}
-    )
-
-
 @router.get("/api/v1/keyword/summary")
 async def keyword_summary(
     request: Request, k: Annotated[list[str] | None, Query()] = None
 ) -> dict[str, Any]:
-    """Watchlist summaries for up to 20 keywords. Read-only: stored data only, never calls NVD."""
+    """Watchlist summaries for up to 20 keywords, from the local copy. `refresh_due` is always
+    false (kept for compatibility: nothing is refreshed per keyword any more)."""
     k = k or []
     if not k:
         raise HTTPException(400, "Parameter 'k' is required: repeat it for each keyword.")
     if len(k) > MAX_SUMMARY_KEYWORDS:
         raise HTTPException(400, f"Parameter 'k' accepts at most {MAX_SUMMARY_KEYWORDS} keywords.")
     wanted = list(dict.fromkeys(_eligible(raw, "k") for raw in k))
-    summaries = await asyncio.to_thread(_svc(request).summary, wanted)
-    return {"summaries": summaries}
+    engine = request.app.state.engine
+    index = await asyncio.to_thread(index_info, engine, datetime.now(UTC))
+    ids = await asyncio.to_thread(keyword_ids, engine, wanted)
+    held = index["records_held"] > 0  # "cached" once the index holds records
+    return {
+        "index": index,
+        "summaries": [
+            {
+                "keyword": kw,
+                "cached": held,
+                "retrieved_at": index["last_success_at"],
+                "refresh_due": False,
+                "cve_ids": ids[kw],
+            }
+            for kw in wanted
+        ],
+    }
 
 
 @router.get("/api/v1/keyword")
 async def keyword_api(request: Request, q: str = "") -> dict[str, Any]:
-    view, limited = await load_keyword(request, _eligible(q, "q"))
-    if view.problem == BUSY and not view.has_data:
-        raise RateLimited(60 if limited else 30)  # nothing stored to serve while the budget is out
-    if view.problem and not view.has_data:
-        raise HTTPException(503, "NVD could not be reached and nothing is stored for this keyword.")
+    kw = _eligible(q, "q")
+    engine = request.app.state.engine
+    index = await asyncio.to_thread(index_info, engine, datetime.now(UTC))
+    total, rows = await asyncio.to_thread(search_nvd, engine, kw, limit=API_LIMIT)
+    hits = [
+        {
+            "cve_id": r["cve_id"],
+            "published_at": r["published_at"],
+            "description": r["description"],
+            "cvss_severity": r["cvss_severity"],
+        }
+        for r in rows
+    ]
     return {
-        "keyword": view.keyword,
-        "total_results": view.total_results,
-        "retrieved_at": _iso(view.retrieved_at),
-        "stale": view.stale,
-        "problem": view.problem,
-        "source_url": view.source_url,
-        "results": [
-            {
-                "cve_id": h["cve_id"],
-                "published_at": h["published_at"],
-                "description": h["description"],
-            }
-            for h in view.hits
-        ],
+        "keyword": kw,
+        "also_searched": [],  # filled by the alias mechanism (TASK-044)
+        "total_results": total,
+        "retrieved_at": index["last_success_at"],
+        "stale": index["stale"],
+        "status": api_status(index),
+        "index": index,
+        "hits": hits,
+        # Kept from the unreleased v2 response so nothing already written against it breaks.
+        "results": [{k: h[k] for k in ("cve_id", "published_at", "description")} for h in hits],
+        "problem": None,
+        "source_url": f"{NVD_SEARCH_URL}?{urlencode({'query': kw, 'search_type': 'all'})}",
     }

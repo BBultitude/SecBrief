@@ -12,6 +12,10 @@ from secbrief.services import sources
 router = APIRouter()
 
 NVD_NOTICE = "This product uses the NVD API but is not endorsed or certified by the NVD."
+NVD_COPY = (
+    "SecBrief keeps a local copy of the NVD CVE list (identifiers, descriptions, dates, status and "
+    "scores), refreshed every few hours, to search it on this device."
+)
 CVE_TRADEMARK = "CVE® is a registered trademark of The MITRE Corporation."
 DISCLAIMER = (
     "SecBrief aggregates vendor-published information. "
@@ -27,7 +31,7 @@ ABOUT_SOURCES: tuple[tuple[str, str, str, str], ...] = (
     ),
     (
         "NVD (NIST)",
-        "NVD CVSS scores and CWE ids",
+        "NVD CVSS scores and CWE ids; the local copy of the NVD CVE list that search reads",
         "Terms of use",
         "https://nvd.nist.gov/developers/terms-of-use",
     ),
@@ -128,6 +132,7 @@ def about(request: Request) -> Response:
     ctx = {
         "sources": ABOUT_SOURCES,
         "nvd_notice": NVD_NOTICE,
+        "nvd_copy": NVD_COPY,
         "cve_trademark": CVE_TRADEMARK,
         "disclaimer": DISCLAIMER,
     }

@@ -18,6 +18,7 @@ from typing import Any
 from sqlalchemy import Engine, text
 
 from secbrief.news.store import NEWS_POLL_JOB
+from secbrief.services.nvd_search import index_status
 from secbrief.storage.alpine import ALPINE_JOB
 from secbrief.storage.amazon import AMAZON_JOB
 from secbrief.storage.datasets import EPSS_JOB, KEV_JOB
@@ -25,7 +26,6 @@ from secbrief.storage.debian import DEBIAN_JOB
 from secbrief.storage.lifecycle import LIFECYCLE_JOB
 from secbrief.storage.nvd_mirror import NVD_SYNC_JOB, NvdMirrorStore
 
-NVD_STALE_AFTER = timedelta(hours=24)  # four missed runs at the default interval (Design-v3 §7.14)
 RECENT = timedelta(hours=24)  # how recent a success must be for "degraded" rather than "failing"
 OVERDUE_FACTOR = 2
 ATTENTION = frozenset({"degraded", "failing", "stale"})
@@ -181,14 +181,7 @@ def nvd_mirror(engine: Engine, now: datetime) -> SourceStatus:
     """The local NVD search index (Design-v3 §7.14): never / building / ok / failing / stale."""
     st = NvdMirrorStore(engine).state()
     last_success, last_attempt = _dt(st.last_success_at), _dt(st.last_attempt_at)
-    if last_attempt is None:
-        status = "never"
-    elif st.mode == "backfill":
-        status = "failing" if st.last_error else "building"
-    elif last_success is None or now - last_success > NVD_STALE_AFTER:
-        status = "stale"
-    else:
-        status = "failing" if st.last_error else "ok"
+    status = index_status(st, now)  # the same rule search uses
     if status == "never":
         detail = "waiting for the first run"
     elif st.mode == "backfill":

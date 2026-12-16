@@ -12,7 +12,10 @@ import httpx
 from secbrief.connectors.budget import Budget
 from secbrief.connectors.errors import HostNotAllowed, SourceBusy, UpstreamError
 
-DEFAULT_TIMEOUT_S = 10.0
+DEFAULT_TIMEOUT_S = 10.0  # a visitor is waiting (per-CVE lookups share a 15 s deadline)
+# Scheduled pulls have no visitor waiting, and some hosts are slow to start answering (seen in
+# production: the Debian tracker): the response wait and each read may take up to 2 minutes.
+SCHEDULED_TIMEOUT_S = 120.0
 MAX_REDIRECTS = 5
 _REDIRECTS = {301, 302, 303, 307, 308}
 

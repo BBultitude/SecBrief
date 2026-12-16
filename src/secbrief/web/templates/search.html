@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% from "_macros.html" import news_item with context %}
-{% block head %}<script type="module" src="/static/watchlist.js"></script><script src="/static/sections.js" defer></script>{% endblock %}
+{% block head %}<script type="module" src="/static/watchlist.js"></script>{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block title %}{% if q %}Search: {{ q }}{% else %}Search{% endif %} · SecBrief{% endblock %}
 {% block content %}
 <div class="page-head">
   <div><p class="eyebrow">Find</p><h1><span class="accent">Search</span></h1></div>
-  <p class="lede source">CVE results cover records already stored on this site (CVEs that have been looked up, or added to the CISA KEV catalogue). A full CVE ID, such as CVE-2021-44228, opens that CVE directly.</p>
+  <p class="lede source">Stored CVEs are records already looked up on this site (or added to the CISA KEV catalogue). All CVEs searches this site's copy of the NVD CVE list. A full CVE ID, such as CVE-2021-44228, opens that CVE directly.</p>
 </div>
 {% if q %}
 {# One column, each group collapsible with a native <details> (open by default, works without JavaScript).
@@ -28,7 +28,7 @@
   <nav class="jump" aria-label="Jump to results">
     <a href="#cve-h">Stored CVEs <span class="count">{{ total_cves }}</span></a>
     <a href="#news-h">News <span class="count">{{ news.total }}</span></a>
-    {% if keyword or keyword_note %}<a id="nvd-jump" href="#nvd-kw-h">NVD matches{% if kv and kv.total_results is not none %} <span class="count">{{ "{:,}".format(kv.total_results) }}</span>{% endif %}</a>{% endif %}
+    {% if keyword or keyword_note %}<a id="nvd-jump" href="#nvd-kw-h">All CVEs{% if nvd %} <span class="count">{{ "{:,}".format(nvd.total) }}</span>{% endif %}</a>{% endif %}
   </nav>
   {% if keyword %}<p><button id="watch-keyword" type="button" data-keyword="{{ keyword }}" aria-pressed="false" hidden>☆ Watch this keyword</button> <span id="watch-status" class="source" role="status" aria-live="polite"></span></p>{% endif %}
 </div>
@@ -62,18 +62,34 @@
 {% endif %}
 
 {% if keyword %}
-{# The heading lives outside the htmx swap, so a visitor's open/closed choice survives the load (the swap
-   replaces only #nvd-body and updates the count out of band). #}
-<p id="section-status" class="source" role="status" aria-live="polite"></p>
+{# All CVEs (NVD index): read from the local copy of the NVD list, so it needs no network call and no script. #}
 <details class="panel fold" open>
-  <summary><h2 id="nvd-kw-h">NVD keyword matches<span id="nvd-count">{% if kv and kv.total_results is not none %} ({{ "{:,}".format(kv.total_results) }}){% endif %}</span></h2></summary>
-  {% if kv %}
-    {% include "partials/keyword.html" %}
-  {% else %}
-  <div id="nvd-body" data-label="NVD keyword matches" hx-get="/search/section/nvd?q={{ keyword|urlencode }}" hx-trigger="load" hx-swap="outerHTML" aria-busy="true">
-    <p class="load-msg"><span class="load-text">Loading NVD matches…</span> <a href="/search?q={{ q|urlencode }}&amp;wait=1">Load without waiting for JavaScript</a></p>
-  </div>
+  <summary><h2 id="nvd-kw-h">All CVEs (NVD index) <span id="nvd-count">({{ "{:,}".format(nvd.total) }})</span></h2></summary>
+  <p class="source">Matches in the descriptions of the NVD CVE list, kept on this site. They may include unrelated CVEs and miss CVEs that do not name the product.</p>
+  {% if nvd.index.state in ("never", "building") %}
+  <p class="notice" role="status">Search index still building{% if nvd.index.total_results %} ({{ "{:,}".format(nvd.index.records_held) }} of {{ "{:,}".format(nvd.index.total_results) }} records){% endif %}. Results are partial until it completes.</p>
+  {% elif nvd.index.stale %}
+  <p class="notice warn" role="status">Search index last updated {% if nvd.updated %}{{ nvd.updated|local_time }}{% else %}never{% endif %}: updates have been failing; results may be missing recent CVEs.</p>
   {% endif %}
+  {% if nvd.hits %}
+  {% macro hit_list(hits) %}
+  <ul class="results">
+    {% for h in hits %}
+    <li>
+      <a href="/cve/{{ h.cve_id }}"><strong>{{ h.cve_id }}</strong></a>
+      <span class="source">{% if h.cvss_severity %}{{ h.cvss_severity|title }}{% if h.cvss_score is not none %} {{ h.cvss_score }}{% endif %} · {% endif %}published {{ h.published|local_time }}</span>
+      {% if h.excerpt %}<p>{{ h.excerpt }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endmacro %}
+  {{ hit_list(nvd.hits[:10]) }}
+  {% if nvd.hits|length > 10 %}<details class="more-rows"><summary>Show {{ nvd.hits|length - 10 }} more matches</summary>{{ hit_list(nvd.hits[10:]) }}</details>{% endif %}
+  {% if nvd.total > nvd.hits|length %}<p class="source">Showing the newest {{ nvd.hits|length }} of {{ "{:,}".format(nvd.total) }}. Add more words to narrow the search.</p>{% endif %}
+  {% else %}
+  <p>{% if nvd.index.state in ("never", "building") %}No match yet in the part of the index built so far.{% else %}No CVE in the NVD list has a description that matches "{{ keyword }}".{% endif %}</p>
+  {% endif %}
+  {% if nvd.updated %}<p class="source">Search index last updated {{ nvd.updated|local_time }}.</p>{% endif %}
 </details>
 {% elif keyword_note %}
 <section class="panel" aria-labelledby="nvd-kw-h">

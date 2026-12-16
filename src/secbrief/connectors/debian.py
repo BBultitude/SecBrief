@@ -19,6 +19,7 @@ from typing import Any
 import httpx
 
 from secbrief.connectors.base import BulkConnector, CveConnector, Record, require_ok
+from secbrief.connectors.client import SCHEDULED_TIMEOUT_S
 from secbrief.connectors.errors import UpstreamError
 from secbrief.connectors.records import Finding, PlatformFindings, Remediation
 from secbrief.cve_id import normalise_cve_id
@@ -29,7 +30,7 @@ URL = "https://security-tracker.debian.org/tracker/data/json"
 TRACKER_PAGE = "https://security-tracker.debian.org/tracker/"
 # The tracker builds this file on request and can take well over the default 10 s to start
 # answering (seen in production, 2026-12-16); applies to the response wait and each read.
-DEBIAN_TIMEOUT_S = 120.0
+DEBIAN_TIMEOUT_S = SCHEDULED_TIMEOUT_S
 MAX_DOWNLOAD_BYTES = 300 * 1024 * 1024  # the real file is ~99 MB decoded
 READ_BYTES = 1 << 16
 OWNED = frozenset({"Debian", "Raspberry Pi OS"})

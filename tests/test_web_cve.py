@@ -385,10 +385,9 @@ def test_status_line_and_lazy_loading_scripts_are_wired(client: TestClient) -> N
     assert '<script src="/static/regions.js" defer></script>' in client.get("/").text
 
 
-def test_search_nvd_section_announces_loading_failure(client: TestClient) -> None:
-    html = client.get("/search?q=log4j").text
-    assert 'id="section-status"' in html and 'data-label="NVD keyword matches"' in html
-    assert '<script src="/static/sections.js" defer></script>' in html
+def test_search_has_no_deferred_section_so_it_loads_no_status_script(client: TestClient) -> None:
+    html = client.get("/search?q=log4j").text  # the NVD group is rendered in the page (TASK-041)
+    assert 'id="section-status"' not in html and "sections.js" not in html
 
 
 def test_only_the_kev_notice_is_loud_red() -> None:

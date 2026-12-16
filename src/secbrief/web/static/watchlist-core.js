@@ -6,7 +6,6 @@ export const LEGACY_KEY = "secbrief.watchlist.v1"; // read once by the migration
 export const MAX_ENTRIES = 500; // CVE entries (Design-v2 §7.9)
 export const MAX_KEYWORDS = 20;
 export const MAX_SEEN = 500; // remembered CVE ids per keyword
-export const MAX_REFRESH_KEYWORDS = 3; // stale keywords refreshed per visit
 export const CHUNK = 50; // ids per summary request (Design-v2 §8.5)
 export const MAX_IMPORT_BYTES = 1024 * 1024;
 const CVE_RE = /^CVE-\d{4}-\d{4,}$/;
@@ -121,7 +120,9 @@ function parseKeywords(list, now) {
     // last_checked_at is null until the first comparison; "pending baseline" is how that is stored.
     const checkedAt = raw.last_checked_at === null || raw.last_checked_at === undefined ? null : isoOrNow(raw.last_checked_at, now);
     if (!byKw.has(checked.keyword)) {
-      byKw.set(checked.keyword, { keyword: checked.keyword, added_at: isoOrNow(raw.added_at, now), seen_ids: seen, last_checked_at: checkedAt });
+      // index_baseline_at: when the seen list was last taken from the local NVD index (null: not yet).
+      const indexAt = raw.index_baseline_at === null || raw.index_baseline_at === undefined ? null : isoOrNow(raw.index_baseline_at, now);
+      byKw.set(checked.keyword, { keyword: checked.keyword, added_at: isoOrNow(raw.added_at, now), seen_ids: seen, last_checked_at: checkedAt, index_baseline_at: indexAt });
     }
   }
   return { keywords: [...byKw.values()] };
@@ -184,17 +185,29 @@ export function mergeKeywords(current, incoming) {
 
 // ---- keywords: which stored matches are new since the visitor last looked ---------------------------
 
-// A keyword with last_checked_at null has no baseline yet. Once its results are stored, they become the
-// baseline (seen), so only CVEs that appear later are highlighted. Returns the (possibly new) keyword.
-export function baselineKeyword(kw, summary, now = new Date().toISOString()) {
-  if (kw.last_checked_at !== null || !summary || !summary.cached) return kw;
-  const ids = (summary.cve_ids || []).map(normaliseId).filter(Boolean);
-  return { ...kw, seen_ids: [...new Set(ids)].slice(0, MAX_SEEN), last_checked_at: now };
+const COMPLETE_STATES = new Set(["ok", "failing", "stale"]);
+
+// True once the search index holds the whole NVD list. While it is still being built (or has never
+// run) a keyword's matches are partial, so nothing is compared or recorded: the results would look
+// like a stream of "new" CVEs that were only missing from the partial index (Design-v3 N3-09).
+export function indexReady(summary) {
+  return Boolean(summary && summary.cached && summary.index && COMPLETE_STATES.has(summary.index.state));
 }
 
-// CVE ids stored for the keyword that the visitor has not marked seen. Nothing before the baseline.
+// A keyword with no index_baseline_at has not been compared against the local index yet. The first time
+// the index is complete its matches become the baseline (seen), silently, so only CVEs that appear later
+// are highlighted. This also re-baselines keywords saved before the switch to the local index.
+// Returns the (possibly new) keyword.
+export function baselineKeyword(kw, summary, now = new Date().toISOString()) {
+  if (kw.index_baseline_at || !indexReady(summary)) return kw;
+  const ids = (summary.cve_ids || []).map(normaliseId).filter(Boolean);
+  return { ...kw, seen_ids: [...new Set(ids)].slice(0, MAX_SEEN), last_checked_at: now, index_baseline_at: now };
+}
+
+// CVE ids in the index for the keyword that the visitor has not marked seen. Nothing before the
+// baseline, and nothing while the index is incomplete.
 export function newKeywordIds(kw, summary) {
-  if (kw.last_checked_at === null || !summary || !summary.cached) return [];
+  if (!kw.index_baseline_at || !indexReady(summary)) return [];
   const seen = new Set(kw.seen_ids);
   const ids = (summary.cve_ids || []).map(normaliseId).filter((id) => id && !seen.has(id));
   return [...new Set(ids)];
@@ -202,23 +215,18 @@ export function newKeywordIds(kw, summary) {
 
 // Marking seen adds the new ids; the oldest remembered ids are dropped beyond MAX_SEEN.
 export function markKeywordSeen(kw, summary, now = new Date().toISOString()) {
-  if (kw.last_checked_at === null) return baselineKeyword(kw, summary, now);
+  if (!kw.index_baseline_at) return baselineKeyword(kw, summary, now);
   const seen = [...kw.seen_ids, ...newKeywordIds(kw, summary)];
   return { ...kw, seen_ids: seen.slice(Math.max(0, seen.length - MAX_SEEN)), last_checked_at: now };
 }
 
-// At most `max` keywords whose stored data is due for a refresh (or was never fetched).
-export function staleKeywords(keywords, summaries, max = MAX_REFRESH_KEYWORDS) {
-  return keywords.filter((k) => summaries.get(k.keyword)?.refresh_due).slice(0, max);
-}
-
-// Add a keyword typed or chosen by the visitor. `summary` (stored data, may be absent) sets the baseline.
+// Add a keyword typed or chosen by the visitor. `summary` (the index's matches, may be absent) sets the baseline once the index is complete.
 export function addKeyword(keywords, raw, summary, now = new Date().toISOString()) {
   const checked = checkKeyword(raw);
   if (checked.error) return { error: checked.error };
   if (keywords.some((k) => k.keyword === checked.keyword)) return { error: `You are already watching "${checked.keyword}".` };
   if (keywords.length >= MAX_KEYWORDS) return { error: `Your watchlist is full (${MAX_KEYWORDS} keywords).` };
-  const kw = baselineKeyword({ keyword: checked.keyword, added_at: now, seen_ids: [], last_checked_at: null }, summary, now);
+  const kw = baselineKeyword({ keyword: checked.keyword, added_at: now, seen_ids: [], last_checked_at: null, index_baseline_at: null }, summary, now);
   return { keywords: [...keywords, kw], keyword: kw };
 }
 

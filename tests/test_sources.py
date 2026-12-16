@@ -19,7 +19,13 @@ from secbrief.services import sources
 from secbrief.services.lookup import LookupService
 from secbrief.services.sources import as_json, collect, datasets, feeds, per_cve_sources
 from secbrief.storage.db import open_db
-from secbrief.web.routes_sources import ABOUT_SOURCES, CVE_TRADEMARK, DISCLAIMER, NVD_NOTICE
+from secbrief.web.routes_sources import (
+    ABOUT_SOURCES,
+    CVE_TRADEMARK,
+    DISCLAIMER,
+    NVD_COPY,
+    NVD_NOTICE,
+)
 
 NOW = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
 POLL = timedelta(minutes=30)
@@ -364,6 +370,7 @@ def test_about_page_has_the_required_attribution_texts_and_links(client: TestCli
         NVD_NOTICE == "This product uses the NVD API but is not endorsed or certified by the NVD."
     )
     assert NVD_NOTICE in page and CVE_TRADEMARK in page and DISCLAIMER in page
+    assert NVD_COPY in page and "to search it on this device" in page  # Design-v3 Appendix A
     assert "CVE® is a registered trademark of The MITRE Corporation" in page
     assert (
         "SecBrief aggregates vendor-published information. Always confirm against the linked vendor source before acting."

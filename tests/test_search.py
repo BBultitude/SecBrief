@@ -104,7 +104,8 @@ def stocked(client: TestClient) -> TestClient:
 def test_form_and_scope_note_without_a_query(client: TestClient) -> None:
     html = client.get("/search").text
     assert 'action="/search"' in html and 'maxlength="200"' in html and "<label" in html
-    assert "already stored on this site" in html and "CVEs (" not in html
+    assert "already looked up on this site" in html and "copy of the NVD CVE list" in html
+    assert "CVEs (" not in html
     assert 'id="site-q"' in html and 'href="/search"' not in html  # header search, no Search tab
 
 
@@ -258,7 +259,7 @@ def test_non_empty_groups_are_open_details_with_the_heading_inside_the_summary(
     assert html.count(GROUP) == 3  # stored CVEs, news and the NVD group
     assert '<summary><h2 id="cve-h">Stored CVEs (1)</h2></summary>' in html
     assert '<summary><h2 id="news-h">News (1)</h2></summary>' in html
-    assert '<summary><h2 id="nvd-kw-h">NVD keyword matches' in html
+    assert '<summary><h2 id="nvd-kw-h">All CVEs (NVD index)' in html
 
 
 def test_empty_groups_are_flat_with_no_details(stocked: TestClient) -> None:

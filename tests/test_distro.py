@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from helpers import FIX, FIXED_NOW, LOG4J, Upstream, make_client, seed_debian
 from sqlalchemy import Engine, text
 
+from secbrief.connectors.client import SCHEDULED_TIMEOUT_S
 from secbrief.connectors.cveorg import CveOrgConnector
 from secbrief.connectors.debian import (
     DEBIAN_TIMEOUT_S,
@@ -436,3 +437,24 @@ def test_debian_client_waits_up_to_two_minutes_for_a_slow_tracker() -> None:
     client = DebianTrackerConnector.build_client(timeout_s=DEBIAN_TIMEOUT_S)
     assert DEBIAN_TIMEOUT_S == 120 and client.timeout_s == 120
     assert client._http.timeout.read == 120 and client._http.timeout.connect == 120  # noqa: SLF001
+
+
+def test_scheduled_pulls_wait_up_to_120_s_and_visitor_lookups_keep_their_short_limits(
+    client: TestClient,
+) -> None:
+    clients = client.app.state.clients  # type: ignore[attr-defined]
+    for name in ("kev", "epss_bulk", "eol", "alpine", "amazon", "debian", "nvd_sync"):
+        assert clients[name].timeout_s == SCHEDULED_TIMEOUT_S == 120, name
+    for name in (
+        "ubuntu",
+        "redhat",
+        "msrc",
+        "cve",
+        "nvd",
+        "epss",
+        "photon",
+    ):  # a visitor is waiting
+        assert clients[name].timeout_s <= 15, name  # inside the 15 s uncached-lookup deadline
+    assert (
+        clients["news"].timeout_s == 10
+    )  # feeds are polled one after another: a hung one must not stall the rest

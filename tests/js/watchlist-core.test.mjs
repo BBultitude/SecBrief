@@ -8,7 +8,7 @@ const core = await import("data:text/javascript;base64," + Buffer.from(src).toSt
 const {
   KEY, LEGACY_KEY, MAX_ENTRIES, MAX_KEYWORDS, MAX_SEEN, CHUNK, normaliseId, chunk, snapshotOf, detectChanges, parseImport, serialise,
   mergeEntries, mergeKeywords, loadState, saveState, checkKeyword, keywordSummaryUrl, baselineKeyword, newKeywordIds, markKeywordSeen,
-  staleKeywords, addKeyword,
+  indexReady, addKeyword,
 } = core;
 
 const base = { kev: false, epss: 0.05, remediation_count: 1, eol: false, last_modified_at: "2026-01-01T00:00:00Z" };
@@ -251,14 +251,16 @@ test("keywordSummaryUrl repeats k and encodes each keyword", () => {
 
 // ---- keyword change detection -----------------------------------------------------------------------------
 
-const kwSummary = (ids, over = {}) => ({ keyword: "meraki", cached: true, retrieved_at: "2026-12-12T00:00:00Z", refresh_due: false, cve_ids: ids, ...over });
+const READY = { state: "ok", records_held: 448021, total_results: 448021, last_success_at: "2026-12-12T00:00:00Z", stale: false };
+const kwSummary = (ids, over = {}) => ({ keyword: "meraki", cached: true, retrieved_at: "2026-12-12T00:00:00Z", refresh_due: false, cve_ids: ids, index: READY, ...over });
+const building = { ...READY, state: "building", records_held: 1000 };
 const A = "CVE-2024-0001", B = "CVE-2024-0002", C = "CVE-2024-0003";
 const NOW = "2026-12-12T01:00:00.000Z";
-const pending = (extra = {}) => ({ keyword: "meraki", added_at: NOW, seen_ids: [], last_checked_at: null, ...extra });
+const pending = (extra = {}) => ({ keyword: "meraki", added_at: NOW, seen_ids: [], last_checked_at: null, index_baseline_at: null, ...extra });
 
 test("adding a keyword baselines against stored results, so nothing is new at first", () => {
   const got = addKeyword([], "Meraki", kwSummary([A, B]), NOW);
-  assert.deepEqual(got.keywords, [{ keyword: "meraki", added_at: NOW, seen_ids: [A, B], last_checked_at: NOW }]);
+  assert.deepEqual(got.keywords, [{ keyword: "meraki", added_at: NOW, seen_ids: [A, B], last_checked_at: NOW, index_baseline_at: NOW }]);
   assert.deepEqual(newKeywordIds(got.keyword, kwSummary([A, B])), []);
   assert.deepEqual(newKeywordIds(got.keyword, kwSummary([A, B, C])), [C]); // only later matches are flagged
 });
@@ -266,10 +268,12 @@ test("adding a keyword baselines against stored results, so nothing is new at fi
 test("adding a keyword with nothing stored leaves the baseline pending and reports nothing", () => {
   const got = addKeyword([], "meraki", kwSummary([], { cached: false }), NOW);
   assert.equal(got.keyword.last_checked_at, null);
+  assert.equal(got.keyword.index_baseline_at, null);
   assert.deepEqual(newKeywordIds(got.keyword, kwSummary([A, B])), []);
   const baselined = baselineKeyword(got.keyword, kwSummary([A, B]), NOW);
   assert.deepEqual(baselined.seen_ids, [A, B]);
   assert.equal(baselined.last_checked_at, NOW);
+  assert.equal(baselined.index_baseline_at, NOW);
   assert.equal(baselineKeyword(baselined, kwSummary([A, B, C]), NOW), baselined); // never re-baselined
   assert.equal(baselineKeyword(got.keyword, null, NOW), got.keyword);
 });
@@ -283,11 +287,11 @@ test("addKeyword enforces the rules, duplicates and the limit of 20", () => {
 });
 
 test("markKeywordSeen adds the new ids and drops the oldest beyond 500", () => {
-  const kw = pending({ seen_ids: [A], last_checked_at: NOW });
+  const kw = pending({ seen_ids: [A], last_checked_at: NOW, index_baseline_at: NOW });
   assert.deepEqual(markKeywordSeen(kw, kwSummary([A, B, C]), "2026-12-13T00:00:00.000Z").seen_ids, [A, B, C]);
   assert.equal(markKeywordSeen(kw, kwSummary([A, B, C]), "2026-12-13T00:00:00.000Z").last_checked_at, "2026-12-13T00:00:00.000Z");
   const ids = (n, from = 0) => Array.from({ length: n }, (_, i) => `CVE-2024-${String(i + from + 1000).padStart(4, "0")}`);
-  const big = pending({ seen_ids: ids(500), last_checked_at: NOW });
+  const big = pending({ seen_ids: ids(500), last_checked_at: NOW, index_baseline_at: NOW });
   const next = markKeywordSeen(big, kwSummary([...ids(500), ...ids(3, 500)]), NOW).seen_ids;
   assert.equal(next.length, 500);
   assert.deepEqual(next.slice(-3), ids(3, 500)); // newest kept
@@ -300,30 +304,51 @@ test("markKeywordSeen on a keyword without a baseline sets the baseline instead"
 });
 
 test("uncached or malformed summaries report nothing new", () => {
-  const kw = pending({ seen_ids: [A], last_checked_at: NOW });
+  const kw = pending({ seen_ids: [A], last_checked_at: NOW, index_baseline_at: NOW });
   assert.deepEqual(newKeywordIds(kw, { cached: false, cve_ids: [] }), []);
   assert.deepEqual(newKeywordIds(kw, undefined), []);
   assert.deepEqual(newKeywordIds(kw, kwSummary([B, "<script>", B, "CVE-1-1"])), [B]); // invalid ids dropped, de-duplicated
 });
 
-test("staleKeywords picks at most three keywords that are due, in order", () => {
-  const kws = ["a1", "b1", "c1", "d1", "e1"].map((k) => pending({ keyword: k }));
-  const sums = new Map(kws.map((k) => [k.keyword, kwSummary([], { refresh_due: k.keyword !== "b1" })]));
-  assert.deepEqual(staleKeywords(kws, sums).map((k) => k.keyword), ["a1", "c1", "d1"]);
-  assert.deepEqual(staleKeywords(kws, new Map()), []); // no summary: nothing to refresh
+test("indexReady is true only once the index holds the whole list", () => {
+  for (const state of ["ok", "failing", "stale"]) assert.equal(indexReady(kwSummary([], { index: { ...READY, state } })), true);
+  for (const state of ["building", "never"]) assert.equal(indexReady(kwSummary([], { index: { ...READY, state } })), false);
+  assert.equal(indexReady(kwSummary([], { index: undefined })), false);
+  assert.equal(indexReady(kwSummary([], { cached: false })), false);
+  assert.equal(indexReady(undefined), false);
+});
+
+test("while the index is building nothing is baselined, highlighted or recorded", () => {
+  const partial = kwSummary([A, B], { index: building });
+  assert.equal(addKeyword([], "meraki", partial, NOW).keyword.index_baseline_at, null);
+  const kw = pending({ seen_ids: [A], last_checked_at: NOW, index_baseline_at: NOW });
+  assert.deepEqual(newKeywordIds(kw, partial), []); // a partial index must not look like new CVEs
+  assert.equal(baselineKeyword(pending(), partial, NOW).index_baseline_at, null);
+  assert.deepEqual(markKeywordSeen(kw, partial, NOW).seen_ids, [A]); // seen list unchanged
+});
+
+test("a keyword saved before the local index is re-baselined once, silently", () => {
+  const old = { keyword: "meraki", added_at: NOW, seen_ids: [A], last_checked_at: "2026-12-01T00:00:00.000Z" }; // no index_baseline_at
+  assert.deepEqual(newKeywordIds(old, kwSummary([A, B, C])), []); // nothing is flagged before the re-baseline
+  const again = baselineKeyword(old, kwSummary([A, B, C]), NOW);
+  assert.deepEqual(again.seen_ids, [A, B, C]);
+  assert.equal(again.index_baseline_at, NOW);
+  assert.deepEqual(newKeywordIds(again, kwSummary([A, B, C])), []);
+  assert.deepEqual(newKeywordIds(again, kwSummary([A, B, C, "CVE-2024-0004"])), ["CVE-2024-0004"]);
+  assert.equal(baselineKeyword(old, kwSummary([A, B], { index: building }), NOW), old); // not while building
 });
 
 // ---- import / export with keywords -----------------------------------------------------------------------
 
-const kwEntry = (extra = {}) => ({ keyword: "meraki", added_at: "2026-03-04T05:06:07.000Z", seen_ids: [A, B], last_checked_at: "2026-03-05T00:00:00.000Z", ...extra });
+const kwEntry = (extra = {}) => ({ keyword: "meraki", added_at: "2026-03-04T05:06:07.000Z", seen_ids: [A, B], last_checked_at: "2026-03-05T00:00:00.000Z", index_baseline_at: "2026-03-05T00:00:00.000Z", ...extra });
 
 test("export writes v2 and imports back unchanged", () => {
-  const text = serialise([entry(A)], [kwEntry(), kwEntry({ keyword: "nutanix ahv", seen_ids: [], last_checked_at: null })], NOW);
+  const text = serialise([entry(A)], [kwEntry(), kwEntry({ keyword: "nutanix ahv", seen_ids: [], last_checked_at: null, index_baseline_at: null })], NOW);
   const doc = JSON.parse(text);
   assert.equal(doc.version, 2);
   const got = parseImport(text);
   assert.deepEqual(got.entries, [entry(A)]);
-  assert.deepEqual(got.keywords, [kwEntry(), kwEntry({ keyword: "nutanix ahv", seen_ids: [], last_checked_at: null })]);
+  assert.deepEqual(got.keywords, [kwEntry(), kwEntry({ keyword: "nutanix ahv", seen_ids: [], last_checked_at: null, index_baseline_at: null })]);
 });
 
 test("import accepts a v1 file (no keywords) and a v2 file with only keywords", () => {
@@ -359,7 +384,7 @@ test("import limits: 20 keywords and 500 seen ids per keyword, exactly", () => {
 test("import normalises and de-duplicates keywords and cleans unknown fields", () => {
   const got = parseImport(JSON.stringify({ entries: [], keywords: [kwEntry({ keyword: " MERAKI ", extra: { evil: 1 }, added_at: "junk" }), kwEntry()] }), NOW);
   assert.equal(got.keywords.length, 1);
-  assert.deepEqual(Object.keys(got.keywords[0]).sort(), ["added_at", "keyword", "last_checked_at", "seen_ids"]);
+  assert.deepEqual(Object.keys(got.keywords[0]).sort(), ["added_at", "index_baseline_at", "keyword", "last_checked_at", "seen_ids"]);
   assert.equal(got.keywords[0].keyword, "meraki");
   assert.equal(got.keywords[0].added_at, NOW);
 });
@@ -378,4 +403,11 @@ test("keywords survive a save and load", () => {
   const s = fakeStorage();
   saveState(s, state({ keywords: [kwEntry()] }));
   assert.deepEqual(loadState(s).keywords, [kwEntry()]);
+});
+
+test("a v2 file without index_baseline_at imports with it null, so it is re-baselined once", () => {
+  const { index_baseline_at, ...legacy } = kwEntry();
+  const got = parseImport(JSON.stringify({ version: 2, entries: [], keywords: [legacy] }));
+  assert.equal(got.keywords[0].index_baseline_at, null);
+  assert.equal(got.keywords[0].last_checked_at, "2026-03-05T00:00:00.000Z");
 });

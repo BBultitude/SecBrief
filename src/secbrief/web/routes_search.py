@@ -5,7 +5,7 @@ A query that is only a CVE ID redirects to that CVE (the header box serves looku
 
 import asyncio
 import html
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -13,8 +13,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from secbrief.cve_id import cve_path, normalise_cve_id
 from secbrief.keyword import check_keyword
+from secbrief.services.nvd_search import index_info, search_nvd
 from secbrief.services.search import MAX_QUERY, search_cves
-from secbrief.web.routes_keyword import load_keyword
 from secbrief.web.routes_news import news_store
 
 router = APIRouter()
@@ -28,7 +28,7 @@ def _excerpt(text: str | None) -> str:
 
 
 @router.get("/search", response_class=HTMLResponse)
-async def search(request: Request, q: str = "", wait: bool = False) -> Response:
+async def search(request: Request, q: str = "") -> Response:
     if len(q) > MAX_QUERY:
         raise HTTPException(400, f"Search text must be at most {MAX_QUERY} characters.")
     q = q.strip()
@@ -51,7 +51,28 @@ async def search(request: Request, q: str = "", wait: bool = False) -> Response:
         ]
         news = await asyncio.to_thread(news_store(request).list_items, q=q, per_page=NEWS_LIMIT)
     keyword, keyword_note = check_keyword(q) if q else (None, None)
-    kv = (await load_keyword(request, keyword))[0] if keyword and wait else None
+    nvd = None
+    if keyword:  # the local NVD copy: never a network call
+        engine = request.app.state.engine
+        total, hits = await asyncio.to_thread(
+            search_nvd, engine, keyword, exclude={r["cve_id"] for r in cves}
+        )
+        index = await asyncio.to_thread(index_info, engine, datetime.now(UTC))
+        nvd = {
+            "total": total,
+            "hits": [
+                {
+                    **h,
+                    "excerpt": _excerpt(h["description"]),
+                    "published": datetime.fromisoformat(h["published_at"]),
+                }
+                for h in hits
+            ],
+            "index": index,
+            "updated": datetime.fromisoformat(index["last_success_at"])
+            if index["last_success_at"]
+            else None,
+        }
     ctx = {
         "q": q,
         "cves": cves,
@@ -59,6 +80,6 @@ async def search(request: Request, q: str = "", wait: bool = False) -> Response:
         "news": news,
         "keyword": keyword,  # None: the text is not eligible for an NVD keyword search
         "keyword_note": keyword_note,
-        "kv": kv,  # only with ?wait=1; otherwise the HTMX section loads it
+        "nvd": nvd,  # the All CVEs (NVD index) group; None when the text is not eligible
     }
     return request.app.state.templates.TemplateResponse(request, "search.html", ctx)  # type: ignore[no-any-return]

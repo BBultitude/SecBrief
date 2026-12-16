@@ -65,8 +65,6 @@ then run `docker compose up -d` again to apply them. An empty value means "use t
 | `SECBRIEF_NEWS_POLL_MINUTES` | `30` | How often each news feed is checked. |
 | `SECBRIEF_NEWS_GROUP_SIMILARITY` | `0.6` | How similar two headlines from different outlets must be (0 to 1, exclusive of 0) to be grouped as "Also covered by". Lower groups more. |
 | `SECBRIEF_CVE_CACHE_TTL_HOURS` | `24` | How long a stored CVE record is considered fresh before it is refreshed from the sources. |
-| `SECBRIEF_KEYWORD_CACHE_TTL_HOURS` | `6` | How long stored product/keyword search results are considered fresh before NVD is asked again. |
-| `SECBRIEF_KEYWORD_QUERIES_PER_HOUR` | `60` | Most keyword searches sent to NVD per hour, in total. Counts against the same NVD allowance as CVE lookups. |
 | `SECBRIEF_NVD_SYNC_HOURS` | `6` | Hours between updates of the local copy of the NVD CVE list (a whole number from 1 to 24). See [The local NVD copy](#the-local-nvd-copy). |
 | `SECBRIEF_KEV_WINDOW_DAYS` | `30` | Window for the "added to KEV recently" list on the Exploited page. |
 | `SECBRIEF_EPSS_MOVER_THRESHOLD` | `0.1` | Minimum EPSS change that counts as a "mover" and as a watchlist change (0 to 1, exclusive of 0). |
@@ -79,9 +77,11 @@ then run `docker compose up -d` again to apply them. An empty value means "use t
 | `SECBRIEF_LOG_LEVEL` | `INFO` | Logging verbosity: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
 | `SECBRIEF_NVD_API_KEY` | *(empty)* | Optional NVD API key (see [API keys](#api-keys)). Sent as a header only; never logged or shown. |
 
+**Retired settings.** `SECBRIEF_KEYWORD_CACHE_TTL_HOURS` and `SECBRIEF_KEYWORD_QUERIES_PER_HOUR` belonged to the live NVD keyword search, which the local NVD copy replaced. They are ignored. If either is still set, SecBrief logs one warning for it at start-up; remove it from your configuration.
+
 ### The local NVD copy
 
-SecBrief keeps a local copy of the NVD CVE list (identifiers, descriptions, dates, status and CVSS scores) so that product searches never depend on a live NVD call. On first start it downloads the whole list in the background: expect about 40 minutes without an NVD API key (NVD allows 5 requests per 30 seconds, and SecBrief always leaves some of that allowance free for CVE lookups). The site stays usable throughout, and the progress shows on the **Sources** page as "building" with the number of records held. If a download is interrupted it resumes where it stopped. Afterwards the copy is refreshed every `SECBRIEF_NVD_SYNC_HOURS` hours. The copy adds roughly half a gigabyte to the data volume. Until the next release switches search over to it, the copy is built and reported but not yet searched.
+SecBrief keeps a local copy of the NVD CVE list (identifiers, descriptions, dates, status and CVSS scores) so that product searches never depend on a live NVD call. On first start it downloads the whole list in the background: expect about 40 minutes without an NVD API key (measured on a Raspberry Pi 4: 39 minutes; NVD allows 5 requests per 30 seconds, and SecBrief always leaves some of that allowance free for CVE lookups). The site stays usable throughout, and the progress shows on the **Sources** page as "building" with the number of records held. If a download is interrupted it resumes where it stopped. Afterwards the copy is refreshed every `SECBRIEF_NVD_SYNC_HOURS` hours. On a Raspberry Pi 4 the whole database measured 534 MiB (0.56 GB) after the first full download. Search, the keyword API and the watchlist read this copy, so a product search makes no call to NVD and has no "busy" state. While the first download is running, search results are partial and the page says so; if updates stop for more than 24 hours the page says that too.
 
 ## API keys
 
@@ -181,7 +181,7 @@ Alternatively, bind-mount a host directory at `/data` instead of the named volum
 
 ## Backup and restore
 
-All state is one SQLite database (WAL mode) in the volume, plus any override files. Everything in it can be re-fetched from the sources, but a backup saves the time and keeps your history. Expect roughly 160 MB after the first full sync, growing slowly with news and exploitation history, plus an estimated 0.4 to 0.6 GB for the local NVD copy (an estimate until it has been measured on real hardware).
+All state is one SQLite database (WAL mode) in the volume, plus any override files. Everything in it can be re-fetched from the sources, but a backup saves the time and keeps your history. Expect roughly 160 MB after the first full sync, growing slowly with news and exploitation history, plus the local NVD copy: the whole database measured 534 MiB (0.56 GB) on a Raspberry Pi 4 after the first full download.
 
 **Back up while running** (consistent, uses SQLite's online backup), then copy it out and tidy up:
 
@@ -215,7 +215,7 @@ The backup file must be readable by other users on the host (for example mode `0
 SecBrief targets a Raspberry Pi 4 or 5 running a **64-bit** OS (the image is built for `linux/arm64` and `linux/amd64`; the arm64 build is produced by CI and has not yet been verified on real hardware, which is part of the v1.0.0 release checks).
 
 - **Use an SSD (USB or NVMe), not an SD card.** The database is written continuously (news polling, daily bulk syncs of several hundred thousand rows) and SD cards wear out. Mount the SSD and keep the Docker data directory (or the `/data` bind mount) on it.
-- Memory: measured on x86-64, the container idles at roughly 75-100 MiB and peaks near 200 MiB during the largest daily sync (the Debian Security Tracker). The design budget is 512 MB. The local NVD copy's first download has not been measured on a Pi yet; the design ceiling for it is 256 MiB.
+- Memory: measured on x86-64, the container idles at roughly 75-100 MiB and peaks near 200 MiB during the largest daily sync (the Debian Security Tracker). The design budget is 512 MB. On a Raspberry Pi 4 the first download of the local NVD copy peaked at 308 MiB (process high-water mark), inside that budget.
 - Disk: allow at least 2 GB free (the local NVD copy adds roughly half a gigabyte).
 - The first full sync downloads a few tens of MB and writes several hundred thousand rows; on a Pi expect it to take longer than the five minutes seen on a PC.
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from secbrief.config import Settings
+from secbrief.config import RETIRED_SETTINGS, Settings
 
 ROOT = Path(__file__).parents[1]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -37,10 +37,20 @@ def compose_vars() -> set[str]:
 
 def test_every_variable_in_the_code_is_documented_and_vice_versa() -> None:
     documented = set(readme_table())
-    assert documented == code_vars(), (
-        f"undocumented: {sorted(code_vars() - documented)}; "
-        f"documented but not in the code: {sorted(documented - code_vars())}"
+    live = code_vars() - set(
+        RETIRED_SETTINGS
+    )  # retired names appear in code only to be warned about
+    assert documented == live, (
+        f"undocumented: {sorted(live - documented)}; "
+        f"documented but not in the code: {sorted(documented - live)}"
     )
+
+
+def test_the_readme_lists_exactly_the_retired_settings() -> None:
+    section = README.split("**Retired settings.**")[1].split("\n\n")[0]
+    assert set(VAR.findall(section)) == set(RETIRED_SETTINGS)
+    assert not set(RETIRED_SETTINGS) & set(readme_table())  # no longer in the configuration table
+    assert not set(RETIRED_SETTINGS) & compose_vars()
 
 
 def test_documented_defaults_match_the_code() -> None:
@@ -51,8 +61,6 @@ def test_documented_defaults_match_the_code() -> None:
         "SECBRIEF_NEWS_GROUP_SIMILARITY": s.news_group_similarity,
         "SECBRIEF_CVE_CACHE_TTL_HOURS": s.cve_cache_ttl_hours,
         "SECBRIEF_NVD_SYNC_HOURS": s.nvd_sync_hours,
-        "SECBRIEF_KEYWORD_CACHE_TTL_HOURS": s.keyword_cache_ttl_hours,
-        "SECBRIEF_KEYWORD_QUERIES_PER_HOUR": s.keyword_queries_per_hour,
         "SECBRIEF_KEV_WINDOW_DAYS": s.kev_window_days,
         "SECBRIEF_EPSS_MOVER_THRESHOLD": s.epss_mover_threshold,
         "SECBRIEF_RATE_LIMIT_PER_MIN": s.rate_limit_per_min,

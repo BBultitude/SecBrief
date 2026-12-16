@@ -45,6 +45,15 @@ def _float(env: Mapping[str, str], name: str, default: float) -> float:
     return value
 
 
+# Settings of the retired live NVD keyword search (Design-v3 §7.9): still accepted, but ignored.
+RETIRED_SETTINGS = ("SECBRIEF_KEYWORD_CACHE_TTL_HOURS", "SECBRIEF_KEYWORD_QUERIES_PER_HOUR")
+
+
+def retired_in_use(env: Mapping[str, str]) -> list[str]:
+    """The retired settings that are set (and so ignored), for one start-up warning each."""
+    return [name for name in RETIRED_SETTINGS if env.get(name, "").strip()]
+
+
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path = Path("/data")
@@ -54,8 +63,6 @@ class Settings:
     trusted_proxies: tuple[Network, ...] = ()
     log_level: str = "INFO"
     cve_cache_ttl_hours: int = 24
-    keyword_cache_ttl_hours: int = 6
-    keyword_queries_per_hour: int = 60
     display_tz: str = "UTC"
     kev_window_days: int = 30
     epss_mover_threshold: float = 0.1
@@ -97,8 +104,6 @@ class Settings:
             trusted_proxies=tuple(proxies),
             log_level=level,
             cve_cache_ttl_hours=_int(env, "SECBRIEF_CVE_CACHE_TTL_HOURS", 24),
-            keyword_cache_ttl_hours=_int(env, "SECBRIEF_KEYWORD_CACHE_TTL_HOURS", 6),
-            keyword_queries_per_hour=_int(env, "SECBRIEF_KEYWORD_QUERIES_PER_HOUR", 60),
             display_tz=tz,
             kev_window_days=_int(env, "SECBRIEF_KEV_WINDOW_DAYS", 30),
             epss_mover_threshold=_float(env, "SECBRIEF_EPSS_MOVER_THRESHOLD", 0.1),

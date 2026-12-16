@@ -1,9 +1,9 @@
 // Watchlist UI: the star on CVE pages and the /watchlist page. All data stays in this browser.
 // Text is always set with textContent (never parsed as markup), and there are no inline handlers.
 import {
-  CHUNK, MAX_ENTRIES, MAX_REFRESH_KEYWORDS, addKeyword, baselineKeyword, chunk, detectChanges, keywordSummaryUrl,
+  CHUNK, MAX_ENTRIES, addKeyword, baselineKeyword, chunk, detectChanges, keywordSummaryUrl,
   loadState, markKeywordSeen, mergeEntries, mergeKeywords, newKeywordIds, normaliseId, parseImport, saveState,
-  serialise, snapshotOf, staleKeywords,
+  indexReady, serialise, snapshotOf,
 } from "/static/watchlist-core.js";
 
 const MAX_REFRESH = 3; // stale cached records refreshed per visit to the watchlist page
@@ -22,12 +22,13 @@ async function fetchJson(url) {
   return resp.json();
 }
 
-// Stored matches for the keywords (read-only; never calls NVD). Map keyword -> summary item.
+// Matches in the local NVD index for the keywords (read-only; no upstream call). Map keyword -> summary
+// item; each item carries the shared `index` object so the callers can tell a partial index from a whole one.
 async function fetchKeywordSummaries(keywords) {
   const out = new Map();
   if (!keywords.length) return out;
   const body = await fetchJson(keywordSummaryUrl(keywords));
-  for (const s of body.summaries) out.set(s.keyword, s);
+  for (const s of body.summaries) out.set(s.keyword, { ...s, index: body.index });
   return out;
 }
 
@@ -226,6 +227,21 @@ async function initPage(root) {
     }
   }
 
+  // The shared index state, shown above the keyword table: partial while building, out of date when stale.
+  function renderIndexNotice() {
+    const box = $("watch-kw-index");
+    const idx = [...kwSummaries.values()][0]?.index;
+    let msg = "";
+    if (idx && (idx.state === "building" || idx.state === "never")) {
+      const of = idx.total_results ? ` (${idx.records_held.toLocaleString("en-AU")} of ${idx.total_results.toLocaleString("en-AU")} records)` : "";
+      msg = `Search index still building${of}. Changes will show when it completes.`;
+    } else if (idx && idx.stale) {
+      msg = "Search index has not been updated for more than 24 hours: updates have been failing, so new matches may be missing.";
+    }
+    box.textContent = msg;
+    box.hidden = !msg;
+  }
+
   function renderKeywords() {
     kwTable.replaceChildren();
     $("watch-kw-empty").hidden = keywords.length > 0;
@@ -242,7 +258,7 @@ async function initPage(root) {
       a.textContent = k.keyword;
       head.append(a);
       tr.append(head);
-      cell(tr, s && s.cached ? String(s.cve_ids.length) : "Not searched yet");
+      cell(tr, !s || !s.cached ? "Index empty" : s.index && !indexReady(s) ? `${s.cve_ids.length} so far` : String(s.cve_ids.length));
       const news = cell(tr, "");
       if (fresh.length) {
         const tag = document.createElement("span");
@@ -264,7 +280,7 @@ async function initPage(root) {
         }
         news.append(tag, ul);
       } else {
-        news.textContent = k.last_checked_at ? "No new matches" : "Baseline pending";
+        news.textContent = k.index_baseline_at ? "No new matches" : "Waiting for the search index";
       }
       const actions = document.createElement("td");
       actions.append(
@@ -380,20 +396,11 @@ async function initPage(root) {
     if (baselined) save();
   }
 
-  // Keyword part of a visit: stored matches, up to 3 stale keywords refreshed (may call NVD), baselines.
+  // Keyword part of a visit: matches in the local index (no refresh calls), baselines once it is complete.
   async function loadKeywords() {
     if (!keywords.length) return;
     kwSummaries = await fetchKeywordSummaries(keywords.map((k) => k.keyword));
-    const stale = staleKeywords(keywords, kwSummaries, MAX_REFRESH_KEYWORDS);
-    for (const k of stale) {
-      say(`Refreshing "${k.keyword}"…`);
-      try {
-        await fetchJson(`/api/v1/keyword?q=${encodeURIComponent(k.keyword)}`);
-      } catch {
-        break; // rate limited or NVD is down: show what is stored
-      }
-    }
-    if (stale.length) kwSummaries = await fetchKeywordSummaries(keywords.map((k) => k.keyword));
+    renderIndexNotice();
     const next = keywords.map((k) => baselineKeyword(k, kwSummaries.get(k.keyword)));
     if (next.some((k, i) => k !== keywords[i])) {
       keywords = next;
