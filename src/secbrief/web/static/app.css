@@ -230,7 +230,7 @@ tr.changed th, tr.changed td { border-bottom-width: 2px; }
 /* ---- forms and buttons ------------------------------------------------------------------------ */
 label { font-weight: 600; font-size: 0.9rem; }
 .row { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; margin-top: 0.4rem; }
-input[type=text], select { padding: 0.65rem 0.85rem; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--field-border); border-radius: var(--radius-sm); max-width: 100%; }
+input[type=text], input[type=date], select { padding: 0.65rem 0.85rem; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--field-border); border-radius: var(--radius-sm); max-width: 100%; }
 input[type=text] { flex: 1 1 16rem; }
 input::placeholder { color: var(--muted); opacity: 1; }
 input[type=file] { color: var(--muted); font: inherit; max-width: 100%; }
@@ -246,9 +246,11 @@ button[disabled] { opacity: 0.6; cursor: not-allowed; }
 #theme-toggle svg { width: 1.15rem; height: 1.15rem; }
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.75rem 1rem; align-items: end; }
 .filters .field { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+.filters .field.check { flex-direction: row; align-items: center; gap: 0.6rem; min-height: 2.75rem; }
+.filters .field.check input { width: 1.25rem; height: 1.25rem; flex: none; }
 .filters .field.actions { flex-direction: row; align-items: center; gap: 1rem; }
 .filters .actions button { height: 2.75rem; padding-block: 0; }
-.filters input[type=text], .filters select { width: 100%; flex: none; height: 2.75rem; }
+.filters input[type=text], .filters input[type=date], .filters select { width: 100%; flex: none; height: 2.75rem; }
 @media (min-width: 56rem) { .filters { grid-template-columns: 2fr 1fr 1fr 1fr auto; } }
 .pager { display: flex; gap: 1rem; margin-block: 1rem; }
 .pager a { padding: 0.4rem 1rem; border: 1px solid var(--field-border); border-radius: 999px; text-decoration: none; }

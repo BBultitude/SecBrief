@@ -50,7 +50,7 @@
   <dl>
     <dt>Vendor / product</dt><dd>{{ v.kev.vendor }} {{ v.kev.product }}</dd>
     <dt>Date added</dt><dd>{{ v.kev.date_added }}</dd>
-    <dt>Remediation due (CISA, US federal agencies)</dt><dd>{{ due_cell(v.kev.due_date) }}</dd>
+    <dt>Recommended remediation date (CISA)</dt><dd>{{ due_cell(v.kev.due_date) }}</dd>
     <dt>Known ransomware use</dt><dd>{{ v.kev.known_ransomware_use or "n/a" }}</dd>
     <dt>Required action</dt><dd class="desc">{{ (v.kev.required_action or "n/a")|plain_text }}</dd>
   </dl>

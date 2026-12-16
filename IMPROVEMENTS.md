@@ -1294,7 +1294,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - New Jinja filter `is_today` in `web/app.py` (same `tz` as `local_time`: the article's published instant converted to `SECBRIEF_DISPLAY_TZ`, compared with today's date there). `news_item` in `_macros.html` renders `<span class="tag">Today</span>` using the existing `.tag` style: in the compact (dashboard) layout it sits in the left-hand source span so the time stays right-aligned; in the full layout (`/news`, search) it follows the time. No CSS change was needed.
 - Tests (`tests/test_web_news.py`): flagged vs not on the dashboard and `/news`; the boundary with `display_tz` Australia/Sydney (one minute after local midnight is flagged, one minute before is not).
 - **Browser check (local copy, Playwright, display zone Australia/Brisbane):** dashboard at 1280 px and 375 px (no horizontal scroll, all tags inside the viewport, a deliberately long title wraps), `/news` at 1100 px in the light theme; today's three stories flagged, yesterday's and older not; the time shown matches the flag. Dark theme checked on the dashboard.
-- Full suite 814 passed (one test deselected, see next point), ruff, mypy and Bandit clean. **One existing test fails independently of this task:** `tests/test_sources.py::test_lookup_records_each_attempt_and_a_failure_keeps_the_last_success` fails the same way on the committed code (HEAD `d67dca2`); it uses a fixed 2026-12-12 clock and appears to depend on the real date (it passed in CI on 2026-12-13). Not fixed here (out of scope); needs a decision.
+- Full suite 814 passed (one test deselected, see next point), ruff, mypy and Bandit clean. **One existing test fails independently of this task:** `tests/test_sources.py::test_lookup_records_each_attempt_and_a_failure_keeps_the_last_success` fails the same way on the committed code (HEAD `d67dca2`); it uses a fixed 2026-12-12 clock and appears to depend on the real date (it passed in CI on 2026-12-13). **Fixed 2026-12-16 after it failed CI and blocked the image build:** the cause was the test, not the product. Connectors stamp records with the real clock while the test drove the service with a fake clock fixed at 2026-12-12, so once real time passed the fake "two days later" the record looked fresh and was not refetched. The test now starts its fake clock at the real now. Other test files also use fixed 2026-12-12 clocks; they pass today but could rot the same way (see Design-v3 draft DC3-20).
 
 ---
 
@@ -1306,7 +1306,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Status | Complete |
 | Priority | Medium |
 
-**Description:** KEV rows show "overdue" or "due in N days" next to CISA's due date, plus the EPSS score and, where the CVE is cached, the CVSS score. The copy says the date is CISA's US federal deadline and a guide only.
+**Description:** KEV rows show "overdue" or "due in N days" next to CISA's due date, plus the EPSS score and, where the CVE is cached, the CVSS score. The copy calls the date CISA's recommended remediation date (set for US federal agencies) and a guide only.
 
 **Motivation:** The due date is a plain date today; a countdown and risk cues help patch coordinators decide what to look at first.
 
@@ -1329,6 +1329,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - **Landing balance (owner request):** the chips made the KEV panel taller than five headlines, so `HEADLINES` went from 5 to 8 to match the eight KEV rows; both panels measure 729 px at 1280 px. On phones the page is longer by three headlines.
 - **Tests:** `due_status` wording and boundaries; `/exploited` rows for overdue, soon, later and no due date with EPSS and the highest CVSS; landing and CVE page chip and the summary field; the dashboard headlines test now expects 8.
 - **Browser check (local copy with live KEV, EPSS and news data, Playwright):** landing at 1280 px dark and light, `/exploited` at 1280 px, landing at 375 px (no horizontal scroll), the Log4j CVE page; red, orange and blue chips read correctly in both themes. A stale cached stylesheet briefly hid the new colours; a reload cleared it (static files are cached by the browser).
+- **Wording change (owner request, 2026-12-16):** the CVE page label is now "Recommended remediation date (CISA)" and the footnotes call the date "CISA's recommended remediation date", with a note that CISA sets it for US federal agencies, because this is a personal system and the date is guidance, not an obligation. Chips and column headings are unchanged.
 - Full suite 817 passed (the one date-dependent test noted under TASK-033 deselected), ruff, mypy, Bandit clean.
 
 ---
@@ -1342,10 +1343,10 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | UI |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
-**Description:** `/exploited` and `/api/v1/kev` accept `vendor` (repeatable), `ransomware=1`, `due=soon|overdue` and `since=YYYY-MM-DD`, from a plain GET form, so a filtered view is a shareable URL. `since` also answers "what changed since my last visit" with nothing stored. No CSV (Design-v2 section 4.4).
+**Description:** `/exploited` and `/api/v1/kev` accept `vendor` (one value, comma-separated), `ransomware=1`, `due=soon|overdue` and `since=YYYY-MM-DD`, from a plain GET form, so a filtered view is a shareable URL. `since` also answers "what changed since my last visit" with nothing stored. No CSV (Design-v2 section 4.4).
 
 **Motivation:** Engineers only care about the vendors they run.
 
@@ -1356,11 +1357,23 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Unvalidated parameters. Mitigation: parsed or enumerated values, length caps, HTTP 400 as `/news` does.
 
 **Acceptance Criteria:**
-- [ ] Each filter and combinations return the expected rows; invalid values return 400 with a clear message.
-- [ ] Parameters are echoed safely (escaped) and the form works without JavaScript.
-- [ ] Browser check at desktop and 375 px; full suite, ruff, mypy, Bandit pass.
+- [x] Each filter and combinations return the expected rows; invalid values return 400 with a clear message.
+- [x] Parameters are echoed safely (escaped) and the form works without JavaScript.
+- [x] Browser check at desktop and 375 px; full suite, ruff, mypy, Bandit pass.
 
-**Implementation Notes:** (to be completed)
+**Implementation Notes:**
+- **Filters:** `vendor` (one value, comma-separated, up to 10 names of 60 characters; case-insensitive "contains" on the vendor column, `%` and `_` treated as text), `ransomware=1` (known ransomware use), `due=overdue|soon` (soon is within `SOON_DAYS` = 7 of today in the display timezone, the same rule as the chip; entries with no due date match neither), `since=YYYY-MM-DD` (replaces the default window; not in the future, at most 365 days back). Filters combine with AND and apply to both KEV tables (`kev_since` and `kev_older_newly_exploited`); EPSS movers are unchanged. One validator, `kev_filters()` in `routes_exploited.py`, serves the page and `/api/v1/kev`; anything invalid returns 400 with a clear message (`days` together with `since` is also rejected).
+- **Deviation from the plan:** vendor is a single comma-separated value rather than a repeated parameter, so the form can show and edit it without JavaScript.
+- **API:** `/api/v1/kev` accepts the same parameters; the response gains `filters` (`vendors`, `ransomware`, `due`) and the items are unchanged. `since` also sets `days` and `since` in the response.
+- **Page:** a plain GET form (vendor, due date, added since, ransomware) on the existing news filter styling; heading changes to "Added to KEV since DATE" when `since` is used; entry count; empty-result message with a clear-filters link; filtered pages are `noindex`. New CSS only for the date input and the checkbox row.
+- **Structure:** the due helper moved to `web/due.py`; `SOON_DAYS` lives in `storage/datasets.py` so the data layer does not import from the web layer.
+- **Tests:** each filter and the combinations, wildcard text, `since` replacing the window, form state and empty messages, escaping of echoed values, nine invalid inputs on both the page and the API, API echo and unchanged item keys, `noindex` only when filtered.
+- **Browser check (local copy, live KEV data, Playwright):** the form submitted for real (vendor `microsoft, cisco`, overdue, since 2026-12-01 returned 5 entries with state kept and a clear link), the 400 page for a bad value, 375 px in the light theme with no horizontal scroll, desktop in the dark theme.
+- Full suite 833 passed (the one date-dependent test from TASK-033 still deselected), ruff, mypy, Bandit clean.
+
+---
+
+
 
 ---
 

@@ -5,7 +5,7 @@ import csv
 import gzip
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -20,6 +20,7 @@ EPSS_JOB = "epss_sync"
 SNAPSHOT_PERCENTILE = 0.90
 SNAPSHOT_DAYS = 30
 MOVER_DAYS = 7
+SOON_DAYS = 7  # a KEV due date this close counts as "soon" (filter and chip agree)
 OLDER_THAN_DAYS = 365
 MIN_KEV_ROWS = 100  # a feed this small is a fault, not a catalogue: never mirror it
 MIN_EPSS_ROWS = 1000
@@ -218,7 +219,16 @@ class Datasets:
             ).scalar()
         return datetime.fromisoformat(val) if val else None
 
-    def kev_since(self, since: date, limit: int = 500) -> list[dict[str, Any]]:
+    def kev_since(
+        self,
+        since: date,
+        limit: int = 500,
+        *,
+        vendors: Sequence[str] = (),
+        ransomware: bool = False,
+        due: str | None = None,
+        today: date | None = None,
+    ) -> list[dict[str, Any]]:
         """KEV additions on/after `since`, newest first, with the CVE's published date if cached,
         its EPSS score, and the highest cached CVSS base score (CNA or NVD; None until cached)."""
         kev, cve, epss, metric = (self._t[n] for n in ("kev", "cve", "epss_latest", "cve_metric"))
@@ -240,17 +250,54 @@ class Datasets:
                     epss, epss.c.cve_id == kev.c.cve_id
                 )
             )
-            .where(kev.c.date_added >= since.isoformat())
+            .where(
+                kev.c.date_added >= since.isoformat(),
+                *self._kev_filters(vendors, ransomware, due, today),
+            )
             .order_by(kev.c.date_added.desc(), kev.c.cve_id)
             .limit(limit)
         )
         with self._engine.connect() as c:
             return [dict(r) for r in c.execute(q).mappings()]
 
-    def kev_older_newly_exploited(self, since: date, limit: int = 500) -> list[dict[str, Any]]:
+    def _kev_filters(
+        self, vendors: Sequence[str], ransomware: bool, due: str | None, today: date | None
+    ) -> list[Any]:
+        """WHERE terms for the optional KEV filters: vendor text (any of, case-insensitive),
+        known ransomware use, and a due date that is overdue or within SOON_DAYS of `today`."""
+        kev = self._t["kev"]
+        terms: list[Any] = []
+        if vendors:
+            terms.append(
+                or_(
+                    *[
+                        func.lower(kev.c.vendor).contains(v.lower(), autoescape=True)
+                        for v in vendors
+                    ]
+                )
+            )
+        if ransomware:
+            terms.append(kev.c.known_ransomware_use == "Known")
+        if due:
+            if today is None:
+                raise ValueError("the due filter needs today's date")
+            terms += [kev.c.due_date.is_not(None), kev.c.due_date != ""]
+            if due == "overdue":
+                terms.append(kev.c.due_date < today.isoformat())
+            else:  # "soon"
+                last = (today + timedelta(days=SOON_DAYS)).isoformat()
+                terms.append(kev.c.due_date.between(today.isoformat(), last))
+        return terms
+
+    def kev_older_newly_exploited(
+        self,
+        since: date,
+        limit: int = 500,
+        **filters: Any,
+    ) -> list[dict[str, Any]]:
         """KEV additions in the window whose CVE was published > 365 days before it was added."""
         out = []
-        for r in self.kev_since(since, limit):
+        for r in self.kev_since(since, limit, **filters):
             if not r["published_at"]:
                 continue  # CVE record not cached, so its age is unknown
             published = datetime.fromisoformat(r["published_at"]).date()

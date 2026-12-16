@@ -34,3 +34,4 @@ htmlcov/
 
 # Stray browser-test screenshots saved to the repo root
 /*.png
+Docs/*Design*Change*.md

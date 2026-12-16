@@ -257,7 +257,11 @@ async def test_lookup_records_each_attempt_and_a_failure_keeps_the_last_success(
 ) -> None:
     up = Upstream()
     t = httpx.MockTransport(up)
-    clock = [NOW]
+    # Connectors stamp records with the real clock, so the fake clock must start at the real now:
+    # a fixed past date makes a record look fresh once real time passes it.
+    start = datetime.now(UTC).replace(microsecond=0)
+    iso = "%Y-%m-%dT%H:%M:%SZ"
+    clock = [start]
     svc = LookupService(
         engine,
         CveOrgConnector(CveOrgConnector.build_client(transport=t)),
@@ -270,14 +274,14 @@ async def test_lookup_records_each_attempt_and_a_failure_keeps_the_last_success(
     await svc.refresh(LOG4J)
     with engine.connect() as c:
         first = c.execute(sql).one()
-    assert first[0] == z(timedelta(0)) and first[1] is not None and first[2] == "ok"
-    clock[0] = NOW + timedelta(days=2)
+    assert first[0] == start.strftime(iso) and first[1] is not None and first[2] == "ok"
+    clock[0] = start + timedelta(days=2)
     up.nvd_status = 503
     svc._attempts.clear()  # noqa: SLF001
     await svc.refresh_enrichment(LOG4J)
     with engine.connect() as c:
         row = c.execute(sql).one()
-    assert row[0] == (NOW + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")  # the new attempt
+    assert row[0] == (start + timedelta(days=2)).strftime(iso)  # the new attempt
     assert row[1] == first[1]  # the last success is untouched
     assert row[2] == "error" and "503" in row[3]
 
