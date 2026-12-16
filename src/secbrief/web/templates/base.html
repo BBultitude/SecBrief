@@ -32,13 +32,23 @@
   {%- endmacro %}
   <header>
     <a class="brand" href="/">SecBrief</a>
-    <nav aria-label="Main">{{ nav_link("/", "Briefing") }}{{ nav_link("/news", "News") }}{{ nav_link("/exploited", "Exploited") }}{{ nav_link("/weekly", "Weekly") }}{{ nav_link("/watchlist", "Watchlist") }}</nav>
+    {% set nav_items = [("/", "Briefing"), ("/news", "News"), ("/exploited", "Exploited"), ("/weekly", "Weekly"), ("/watchlist", "Watchlist")] %}
+    {% set cur = namespace(label="") %}
+    {% for href, label in nav_items %}{% if request.url.path == href or (href != "/" and request.url.path.startswith(href ~ "/")) %}{% set cur.label = label %}{% endif %}{% endfor %}
+    {# Below 600 px this is a closed menu; at 600 px and wider app.css shows the links and hides the summary. #}
+    <details class="nav-menu"><summary><span class="menu-label">Menu{% if cur.label %}: {{ cur.label }}{% endif %}</span></summary>
+    <nav aria-label="Main">{% for href, label in nav_items %}{{ nav_link(href, label) }}{% endfor %}</nav></details>
     <form class="site-search" action="/search" method="get" role="search" aria-label="Site search">
       <label for="site-q" class="sr-only">Search by CVE ID or keyword</label>
       <input id="site-q" name="q" type="text" required maxlength="200" value="{{ q|default("") }}" autocomplete="off" spellcheck="false" placeholder="CVE ID or keyword">
       <button type="submit">Search</button>
     </form>
-    <button id="theme-toggle" type="button" aria-pressed="false" aria-label="Light theme" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+    <button id="theme-toggle" type="button" data-state="dark" aria-label="Theme: Dark" hidden>
+      <svg class="i-dark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="currentColor"/></svg>
+      <svg class="i-light" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <svg class="i-system" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>
+    </button>
+    <span id="theme-status" class="sr-only" role="status"></span>
   </header>
   <main id="main" tabindex="-1">{% block content %}{% endblock %}</main>
   <footer>

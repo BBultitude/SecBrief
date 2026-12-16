@@ -3,14 +3,17 @@
 {% block title %}Weekly summary: exploited vulnerabilities and security news · SecBrief{% endblock %}
 {% block description %}The last seven days in one page: new CISA KEV entries, ransomware and overdue counts, top vendors, rising EPSS scores, CVEs trending in the news and the latest ACSC alerts.{% endblock %}
 {% block content %}
+{% macro delta(n) -%}
+<dd class="delta">{% if has_history %}{{ n }} the week before{% else %}No KEV data for the previous week{% endif %}</dd>
+{%- endmacro %}
 <div class="page-head">
   <div><p class="eyebrow">Last 7 days</p><h1>Weekly <span class="accent">summary</span></h1></div>
   <p class="lede source">{{ since }} to {{ until }}. Stored data only. To print, use your browser's print command.</p>
 </div>
 
 <dl class="verdict" aria-label="This week at a glance">
-  <div><dt>Added to <abbr title="CISA Known Exploited Vulnerabilities catalogue">KEV</abbr></dt><dd>{{ added_total }}</dd></div>
-  <div><dt>Known ransomware use</dt><dd>{{ counts.ransomware }}</dd></div>
+  <div><dt>Added to <abbr title="CISA Known Exploited Vulnerabilities catalogue">KEV</abbr></dt><dd>{{ added_total }}</dd>{{ delta(prev_added_total) }}</div>
+  <div><dt>Known ransomware use</dt><dd>{{ counts.ransomware }}</dd>{{ delta(prev_ransomware) }}</div>
   <div><dt>Past CISA date</dt><dd>{{ counts.overdue }}</dd></div>
   <div><dt>Due within {{ soon_days }} days</dt><dd>{{ counts.soon }}</dd></div>
 </dl>

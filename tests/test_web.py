@@ -77,6 +77,10 @@ def test_all_responses_carry_security_headers(client: TestClient, path: str) -> 
     csp = r.headers["content-security-policy"]
     assert "default-src 'self'" in csp and "frame-ancestors 'none'" in csp
     assert "unsafe-inline" not in csp
+    assert csp == (  # the exact string fixed by Design-v3 section 10
+        "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; "
+        "form-action 'self'"
+    )
 
 
 def test_headers_on_errors_429_and_500(tmp_path: Path) -> None:

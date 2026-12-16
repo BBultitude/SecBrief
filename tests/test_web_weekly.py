@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from helpers import Upstream, kev_entry, make_client
+from helpers import FIXED_NOW, Clock, Upstream, kev_entry, make_client
 from test_web_exploited import RECENT, TODAY, mark_synced, seed_kev, seed_news, story
 
 from secbrief.news.feeds import Feed
@@ -118,7 +118,7 @@ def test_weekly_caps_the_list_and_links_to_the_full_window(client: TestClient) -
     html = client.get("/weekly").text
     assert "Showing the newest 25 of 30" in html
     assert (
-        f'href="/exploited?since={(datetime.now(UTC).date() - timedelta(days=7)).isoformat()}"'
+        f'href="/exploited?since={(datetime.now(UTC).date() - timedelta(days=6)).isoformat()}"'
         in html
     )
     assert (
@@ -162,3 +162,68 @@ def test_kev_table_does_not_repeat_a_vendor_that_equals_its_product(client: Test
     mark_synced(client, "kev_sync")
     added = section(client.get("/weekly").text, "added-h")
     assert "<td>Vite</td>" in added and "Vite Vite" not in added
+
+
+# --- week on week (TASK-050) -----------------------------------------------------------------------
+def glance(html: str) -> dict[str, tuple[int, str]]:
+    block = html.split('aria-label="This week at a glance"')[1].split("</dl>")[0]
+    found = re.findall(r"<dt>(.*?)</dt><dd>(\d+)</dd>(?:<dd class=\"delta\">(.*?)</dd>)?", block)
+    return {re.sub(r"<[^>]+>", "", k): (int(v), d) for k, v, d in found}
+
+
+def seed_days(c: TestClient, today: datetime, *offsets: tuple[int, str]) -> None:
+    """KEV rows added `n` days before `today`; the second item is the ransomware flag."""
+    entries = [
+        kev_entry(f"CVE-2026-{2000 + i}", (today - timedelta(days=n)).date().isoformat(),
+                  vendor="V", ransom=r)
+        for i, (n, r) in enumerate(offsets)
+    ]  # fmt: skip
+    seed_kev(c, *entries)
+    mark_synced(c, "kev_sync")
+
+
+def test_weekly_windows_are_exactly_seven_dates_each(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clock: Clock
+) -> None:
+    monkeypatch.setattr(routes_weekly, "_now", clock)
+    for c in make_client(tmp_path, Upstream()):
+        # day 0 and 6 are this week; 7 and 13 the week before; 14 is in neither
+        seed_days(
+            c, FIXED_NOW, (0, "Known"), (6, ""), (7, "Known"), (7, ""), (13, ""), (14, "Known")
+        )
+        html = c.get("/weekly").text
+        tiles = glance(html)
+        assert tiles["Added to KEV"] == (2, "3 the week before")
+        assert tiles["Known ransomware use"] == (1, "1 the week before")
+        assert (
+            "Past CISA date" in tiles and tiles["Past CISA date"][1] == ""
+        )  # no comparison on due counts
+        assert "2026-12-06 to 2026-12-12" in html
+
+
+def test_weekly_windows_follow_the_display_time_zone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clock: Clock
+) -> None:
+    clock.advance(hours=14, minutes=30)  # 14:30 UTC on the 12th is 01:30 on the 13th in Sydney
+    monkeypatch.setattr(routes_weekly, "_now", clock)
+    for c in make_client(tmp_path, Upstream(), display_tz="Australia/Sydney"):
+        seed_days(c, FIXED_NOW, (0, ""), (6, ""), (7, ""))  # dates the 12th, 6th, 5th
+        html = c.get("/weekly").text
+        assert "2026-12-07 to 2026-12-13" in html  # Sydney's today is the 13th
+        # Sydney's week is the 7th to the 13th: the 12th is in, the 6th and 5th are the week before
+        assert glance(html)["Added to KEV"] == (1, "2 the week before")
+
+
+def test_weekly_says_so_when_there_is_no_previous_week_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clock: Clock
+) -> None:
+    monkeypatch.setattr(routes_weekly, "_now", clock)
+    for c in make_client(tmp_path, Upstream()):
+        assert glance(c.get("/weekly").text)["Added to KEV"] == (
+            0,
+            "No KEV data for the previous week",
+        )
+        mark_synced(c, "kev_sync")  # synced, nothing in either week
+        tiles = glance(c.get("/weekly").text)
+        assert tiles["Added to KEV"] == (0, "0 the week before")
+        assert tiles["Known ransomware use"] == (0, "0 the week before")

@@ -148,3 +148,9 @@ def test_no_template_or_script_uses_inline_styles() -> None:
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"""\sstyle\s*=""", text), path
         assert ".style." not in text and 'setAttribute("style"' not in text, path
+
+
+def test_stylesheet_has_exactly_two_palettes_and_no_media_query_palette() -> None:
+    """TASK-048: System is resolved by theme.js into data-theme, so the CSS needs only dark and light."""
+    assert len(re.findall(r"^\s*--bg:", CSS, re.M)) == 2
+    assert "prefers-color-scheme" not in CSS

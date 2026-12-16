@@ -88,6 +88,22 @@ nav { display: flex; gap: 0.25rem; flex-wrap: wrap; }
 nav a { color: var(--muted); text-decoration: none; padding: 0.35rem 0.75rem; border-radius: 999px; border: 1px solid transparent; font-size: 0.9rem; }
 nav a:hover { color: var(--text); border-color: var(--border); }
 nav a[aria-current="page"] { color: var(--text); border-color: var(--border-strong); background: var(--card); }
+/* Phone menu (TASK-051): a native <details>. Below 37.5rem (600 px) it is a closed menu; from there up, where the
+   browser supports ::details-content, the links show and the summary is hidden. Elsewhere the menu button stays. */
+.nav-menu { margin-top: 0; } /* beats the generic details margin below */
+.nav-menu > summary { display: flex; align-items: center; gap: 0.5rem; min-width: 0; min-height: 2.75rem; padding: 0.25rem 0.9rem; border: 1px solid var(--field-border); border-radius: 999px; color: var(--text); font-size: 0.9rem; list-style: none; cursor: pointer; }
+.nav-menu > summary::-webkit-details-marker { display: none; }
+.nav-menu > summary::after { content: ""; flex: none; width: 0.45rem; height: 0.45rem; margin: -0.2rem 0 0 auto; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); } /* drawn with borders so it survives forced colours */
+.nav-menu[open] > summary::after { margin-top: 0.2rem; transform: rotate(-135deg); }
+.nav-menu > summary:hover { border-color: var(--text); }
+.nav-menu > summary:focus-visible { border-radius: 999px; }
+.menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@supports selector(::details-content) {
+  @media (min-width: 37.5rem) {
+    .nav-menu > summary { display: none; }
+    .nav-menu::details-content { content-visibility: visible; display: contents; }
+  }
+}
 main:focus { outline: none; } /* the skip link moves focus here; nothing to show */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -183,6 +199,7 @@ dl.verdict { grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 
 .verdict > div { padding: 0.6rem 0.9rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); min-width: 0; }
 .verdict dt { line-height: 1.4; }
 .verdict dd { margin: 0.2rem 0 0; font-size: 1.15rem; font-weight: 700; }
+.verdict dd.delta { margin-top: 0; font-size: 0.85rem; font-weight: 400; color: var(--muted); }
 .vs-kev { color: var(--red); } .vs-kev::before { content: "▲ "; }
 main > nav.jump { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin: 0.5rem 0 0; }
 main > nav.jump a { min-height: 2.75rem; display: inline-flex; align-items: center; }
@@ -260,7 +277,8 @@ td button:hover, .watch-tools button:hover, #watch-toggle:hover, #watch-keyword:
 button[disabled] { opacity: 0.6; cursor: not-allowed; }
 #theme-toggle { display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; border-radius: 50%; }
 #theme-toggle[hidden] { display: none; } /* no JavaScript: nothing to toggle */
-#theme-toggle svg { width: 1.15rem; height: 1.15rem; }
+#theme-toggle svg { display: none; width: 1.15rem; height: 1.15rem; }
+#theme-toggle[data-state="dark"] .i-dark, #theme-toggle[data-state="light"] .i-light, #theme-toggle[data-state="system"] .i-system { display: block; } /* the icon shows the current choice */
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.75rem 1rem; align-items: end; }
 .filters .field { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
 .filters .field.check { flex-direction: row; align-items: center; gap: 0.6rem; min-height: 2.75rem; }
@@ -297,7 +315,7 @@ button[disabled] { opacity: 0.6; cursor: not-allowed; }
 @media (max-width: 40rem) {
   body { padding: 0 0.85rem; }
   .brand { order: 1; } #theme-toggle { order: 2; margin-left: auto; }
-  .site-search { order: 3; flex: 1 1 100%; margin-left: 0; } header nav { order: 4; flex: 1 1 100%; }
+  .site-search { order: 3; flex: 1 1 100%; margin-left: 0; } .nav-menu { order: 4; flex: 1 1 100%; }
   main > section, .card { padding: 1.1rem; }
   dl { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
   dd { margin-bottom: 0.6rem; }
@@ -307,6 +325,16 @@ button[disabled] { opacity: 0.6; cursor: not-allowed; }
   .c-red th:nth-child(3), .c-red td:nth-child(3) { display: none; } /* the date is on /exploited */
   .c-red th { white-space: normal; } /* headers wrap so the due chip and the vendor column fit without scrolling */
   .panel td, .panel th { padding-inline: 0.5rem; } .mono { font-size: 0.8rem; }
+}
+@media (width < 37.5rem) { /* the menu: brand, menu and theme on row 1, search on row 2 */
+  header { position: relative; gap: 0.5rem; }
+  .brand { order: 1; }
+  .nav-menu { order: 2; flex: 1 1 0; min-width: 0; } /* zero basis: brand, menu and theme stay on one row even at 320 px */
+  .nav-menu > summary { display: inline-flex; max-width: 100%; }
+  #theme-toggle { order: 3; margin-left: auto; }
+  .site-search { order: 4; }
+  .nav-menu[open] > nav { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; flex-direction: column; margin-top: 0.25rem; padding: 0.5rem; background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
+  .nav-menu nav a { display: flex; align-items: center; min-height: 2.75rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   a, button, nav a { transition: border-color 0.15s, color 0.15s, background-color 0.15s; }

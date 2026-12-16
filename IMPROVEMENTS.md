@@ -1793,7 +1793,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Security |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Add `form-action 'self'` to the Content-Security-Policy (Design-v3 §10; N3-13) and update the header tests.
@@ -1809,9 +1809,14 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** A same-origin form breaking. Mitigation: every form is a same-origin GET; browser check of each form.
 
 **Acceptance Criteria:**
-- [ ] Header equals the §10 string exactly (tested).
-- [ ] Header search, `/news`, `/exploited` and CVE platform forms work in a browser.
+- [x] Header equals the §10 string exactly (tested).
+- [x] Header search, `/news`, `/exploited` and CVE platform forms work in a browser.
 - [ ] ZAP no longer reports the missing directive (recorded in TASK-020).
+
+**Implementation Notes (2026-12-17):**
+- **Built:** `form-action 'self'` appended to the CSP in `src/secbrief/web/security.py`. The old header test compared the response with `SECURITY_HEADERS` itself, so `tests/test_web.py` now also asserts the literal Design-v3 §10 string.
+- **Browser (Playwright, Chromium):** submitted the header search, `/news` filters, `/exploited` filters and the CVE platform filter (CVE-2021-44228): each navigated normally. The watchlist keyword form is handled by script and does not navigate. Console showed no errors or CSP violations for the whole session.
+- **Open:** the last criterion (ZAP no longer reports the missing directive) is a TASK-020 scan and stays unticked here.
 
 ---
 
@@ -1820,7 +1825,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | UI |
-| Status | Not started |
+| Status | Complete |
 | Priority | Low |
 
 **Description:** Extend the theme control to Dark (default) → Light → System (Design-v3 §7.1, §9.5; N3-12). Stored values `dark`/`light`/`system`; absent or invalid = dark; System follows `prefers-color-scheme` and reacts to OS changes; accessible name states the current choice.
@@ -1836,9 +1841,15 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Flash of the wrong theme. Mitigation: script stays in `<head>` before first paint.
 
 **Acceptance Criteria:**
-- [ ] Three states cycle and persist; invalid stored values fall back to dark (Node tests).
-- [ ] System follows an OS change without reload (browser check).
-- [ ] No inline script or style; contrast tests pass in both palettes.
+- [x] Three states cycle and persist; invalid stored values fall back to dark (Node tests).
+- [x] System follows an OS change without reload (browser check).
+- [x] No inline script or style; contrast tests pass in both palettes.
+
+**Implementation Notes (2026-12-17):**
+- **Built:** `theme.js` (still one classic script in `<head>`, now in a closure so it adds no globals) resolves Dark, Light or System into `data-theme="dark|light"`; the CSS keeps its two palettes and the print and contrast tests needed no change. Button cycles Dark, Light, System; `aria-pressed` is gone, `aria-label` reads "Theme: Dark" and so on, and a visually hidden `role="status"` span is filled on click only. Three inline icons (moon, sun, half circle) are switched by `data-state`.
+- **Tests:** new `tests/js/theme.test.mjs` (6 tests, run through the existing `*.test.mjs` glob) loads `theme.js` in `node:vm` with fake document, storage (including one that throws) and `matchMedia`; plus a CSS test that exactly two palettes exist and no `prefers-color-scheme` block.
+- **Browser (Chromium):** cycle Dark, Light, System, Dark with the right label, icon, stored value and announcement text; System survived a reload and followed `emulateMedia` dark then light with no reload; no inline script or style.
+- **Open:** the flash-of-wrong-theme risk is covered by keeping the script in `<head>`; I did not capture a first-paint trace. A browser that had cached the old `theme.js` showed a mismatched label until the file was reloaded, so visitors may need one reload after deploy.
 
 ---
 
@@ -1874,7 +1885,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | UI |
-| Status | Not started |
+| Status | Complete |
 | Priority | Low |
 
 **Description:** Show KEV additions and known-ransomware counts beside the previous 7 days ("13 added, 9 the week before"); due and overdue counts carry no comparison; "No KEV data for the previous week" when KEV has never synced (Design-v3 FR-20, §8.7; N3-10). Stored data only; existing 5-minute cache.
@@ -1890,9 +1901,15 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** None significant.
 
 **Acceptance Criteria:**
-- [ ] Previous-week windows use the display time zone and are tested at week boundaries with the shared clock.
-- [ ] Empty-history wording shown when KEV is unsynced.
-- [ ] Print and 375 px checks still pass.
+- [x] Previous-week windows use the display time zone and are tested at week boundaries with the shared clock.
+- [x] Empty-history wording shown when KEV is unsynced.
+- [x] Print and 375 px checks still pass.
+
+**Implementation Notes (2026-12-17):**
+- **Owner decision (2026-12-17):** both windows are exactly 7 dates in the display time zone. This week is the 7 dates ending today; the week before is the 7 dates before that. The old window was `date_added >= today minus 7` on **UTC** dates, which covered 8 dates, so this week's count can drop by the oldest day, and the "All of them on the exploited page" link now starts at today minus 6.
+- **Built:** `routes_weekly.build()` makes one `kev_since` call (limit 5,000, about 14 days of additions against a catalogue of about 1,800 rows) and splits it in Python. New `_now()` seam lets tests drive the clock. `weekly.html` adds a `<dd class="delta">` under "Added to KEV" and "Known ransomware use" ("9 the week before"); the past-date and due-soon tiles have none. If KEV has never synced the line reads "No KEV data for the previous week"; a synced KEV with an empty previous week reads "0 the week before".
+- **Tests (3 new in `tests/test_web_weekly.py`, one updated):** day 0 and 6 in this week, 7 and 13 in the previous week, 14 in neither; `Australia/Sydney` display zone where the date has already rolled over; the two wordings. The cap test's `since` changed from today minus 7 to today minus 6.
+- **Browser:** `/weekly` at 375 px and 1280 px showed the delta lines with real KEV data (32 added, 14 the week before; 1 ransomware, 3 before) and the unsynced wording; no horizontal overflow; print media hides the header and the delta text is dark on white.
 
 ---
 
@@ -1901,7 +1918,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | UI |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Below 600 px, collapse the navigation into a native `<details>` menu whose summary reads "Menu — <current page>"; search box and theme control stay visible; current-page marker kept; at 600 px and wider the navigation renders as today (Design-v3 §7.1, §5.2; N3-11).
@@ -1917,9 +1934,16 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Screen-reader announcement of the menu. Mitigation: native elements; manual screen-reader check in TASK-020.
 
 **Acceptance Criteria:**
-- [ ] At 375 px the header is ≤ 171 px tall in both themes (measured in a real browser).
-- [ ] Menu opens and closes by keyboard and without JavaScript; `aria-current="page"` preserved.
-- [ ] Desktop layout unchanged at 1280 px. No inline script or style.
+- [x] At 375 px the header is ≤ 171 px tall in both themes (measured in a real browser).
+- [x] Menu opens and closes by keyboard and without JavaScript; `aria-current="page"` preserved.
+- [x] Desktop layout unchanged at 1280 px. No inline script or style.
+
+**Implementation Notes (2026-12-17):** reviewed in plan mode by three design reviewers (UX, visual, accessibility) before building.
+- **Built:** `base.html` wraps the existing `<nav aria-label="Main">` in `<details class="nav-menu">` with a `<summary>` reading "Menu: <page>" (plain "Menu" on pages not in the navigation, such as `/search`, CVE pages and errors). The link list is built once from a list, so the `aria-current` condition and the summary text share one rule. Below 600 px (`37.5rem`) row 1 is brand, menu, theme and row 2 is search; the open list is an absolute overlay under the header with 44 px items. From 600 px the summary is hidden and the links show, using `::details-content` inside `@supports`; a browser without it keeps a visible Menu button at every width. A global `details { margin-top }` rule had to be cancelled for `.nav-menu`.
+- **Measured (Chromium):** header 122.6 px at 375 px and at 320 px (dark and light); 170.8 px at 600 px (same as the old layout in that band); 70.6 px at 1280 px. Enter opens the menu, Space closes it, focus stays on the summary, the open list does not change header height, `aria-current` stays on Weekly. At 320 px the label truncates with an ellipsis.
+- **Deviations from Design-v3 §7.1 (for Design-v4):** the label uses a colon ("Menu: Weekly") not a dash (owner rule against em dashes). The built header has five links, not the seven §7.1 lists; the owner chose on 2026-12-17 to keep five (Sources and About stay in the footer).
+- **Not verified:** the menu uses no script, but I did not run with JavaScript disabled. `::details-content` was checked in Chromium only. Whether screen readers announce the hidden summary at desktop width is for the TASK-020 manual pass; the fallback is two nav copies. At 320 px the search box is 6 px wider than the viewport; that rule was not changed here and I did not compare it with the old build.
+- **Carried, not made worse:** DOM order is brand, menu, search, theme while phones show theme before search (an existing tab-order mismatch, now two swapped items instead of three).
 
 ---
 
