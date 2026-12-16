@@ -24,9 +24,6 @@ from secbrief.services.platforms import LEAP, SLES, suse_platform
 BASE = "https://ftp.suse.com/pub/projects/security/csaf-vex/"
 PAGE = "https://www.suse.com/security/cve/"
 MAX_BODY = 10 * 1024 * 1024
-# ftp.suse.com answered in 4-27 s (typically ~8 s) when measured, so the design's 10 s per-source
-# timeout would fail most first visits. 14 s keeps the 15 s uncached-lookup deadline (§4.2) intact.
-SUSE_TIMEOUT_S = 14.0
 MAX_IDS = 20_000
 OWNED = frozenset({SLES, LEAP})
 _STATUS = {

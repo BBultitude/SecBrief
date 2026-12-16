@@ -1468,6 +1468,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - Tests (`tests/test_web_exploited.py`, 6): two-source threshold (a repeat from one source does not count), roundup exclusion, the 7-day window, vendor feed not counted, three-CVE stories do count, KEV flag, EPSS and ordering, empty state, unaffected by KEV filters.
 - **Browser-verified (Playwright, local copy):** five real trending CVEs at 1280 px; at 375 px the page has no horizontal scroll and the table scrolls inside its focusable region. Not verified: screen reader output of the table.
 
+**Change after completion (owner decision 2026-12-17, for Design-v4 as DC4-03):** the `/exploited` vendor, ransomware and due filters now also narrow "Trending in the news" and "EPSS movers" to matching KEV CVEs (only KEV entries have a vendor, ransomware flag or due date, so other CVEs drop out while a filter is on); an empty result says "None match the filters." The `since` filter keeps the fixed 7 day windows. Reason: a vendor filter that matched nothing still showed unrelated trending CVEs. Code: `Datasets.trending_cves` and `epss_movers` take the same filter arguments as `kev_since` (`_kev_only`); `routes_exploited.py` passes them; `exploited.html` wording. Tests: `test_kev_filters_narrow_trending_to_matching_kev_cves` and `..._epss_movers_...` replace `test_trending_is_unaffected_by_kev_filters`. Browser: the reported URL (`?vendor=mearki&due=&since=`) shows "None match the filters." in both panels, no overflow, console clean.
 
 ---
 
@@ -1517,7 +1518,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Technical Debt |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Replace the fixed "now" of 2026-12-12 in `test_distro.py`, `test_news.py`, `test_msrc.py`, `test_cve_connectors.py`, `test_linux_families.py`, `test_keyword.py` and `test_redhat.py` with one shared pytest fixture that supplies a controllable clock, so no test mixes a fixed date with the real clock (Design-v3 §15, DC3-32).
@@ -1531,9 +1532,11 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Masking a genuine real-clock dependency in product code. Mitigation: the fixture patches the application's clock seam only; any test that still needs the real clock says so explicitly.
 
 **Acceptance Criteria:**
-- [ ] One shared fixture (in `conftest.py`) provides "now"; the seven files above use it.
-- [ ] No test file contains a hard-coded "now" date compared with a real-clock timestamp (checked by a grep in CI or a test).
-- [ ] Full suite, ruff and mypy pass.
+- [x] One shared fixture (in `conftest.py`) provides "now"; the seven files above use it.
+- [x] No test file contains a hard-coded "now" date compared with a real-clock timestamp (checked by a grep in CI or a test).
+- [x] Full suite, ruff and mypy pass.
+
+**Implementation Notes (status updated 2026-12-17; built and committed 2026-12-16, commit `7edb7df`):** `tests/helpers.py` has `FIXED_NOW` (2026-12-12 UTC) and a `Clock` class; `tests/conftest.py` provides the `clock` fixture; the seven named test files use them. `tests/test_clock_hygiene.py` fails on `datetime(2026`, `2026-12-12` or `datetime.now(` in those files unless a `# real-clock:` marker is on the line or the line above (one such use remains in `test_keyword.py`, now removed with the live keyword tests). Full suite, ruff and mypy passed at the time.
 
 ---
 
@@ -1594,6 +1597,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - **Page timings (P-07), measured on the LAN address after the backfill:** cached `/cve/CVE-2021-44228` **0.078 to 0.107 s** (three runs, all HTTP 200; target at most 0.5 s). `/search?q=apache` 0.18 to 0.27 s (old path, page shell only: the NVD section loads separately; re-measure after TASK-041). Earlier readings over the public URL (2.67 s and 0.87 s) went through Cloudflare and the home link and are not a test of the target. **Not measured: page times while the backfill was still running.**
 - **Memory after the backfill:** `VmRSS` 285,272 kB (279 MiB) against the 315,676 kB high-water mark, so the process keeps most of the memory it used (Python frees to its allocator, not always to the system). A restart resets both. If steady-state memory stays near 280 MiB after a restart and a quiet day, look at the allocator (`MALLOC_ARENA_MAX`, `MALLOC_TRIM_THRESHOLD_`) before release. `docker stats` shows `0B / 0B` on this Pi because memory cgroup accounting is off, so no container memory limit is enforced.
 - The `/search` figure is the old path (still the live NVD keyword section) until TASK-041.
+- **Alpine lock error (owner, 2026-12-17):** the `database is locked` error has not returned since the heavy-job lock was deployed, so that fix is confirmed.
 
 ---
 
@@ -1602,7 +1606,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | In progress |
+| Status | Complete |
 | Priority | High |
 
 **Description:** Point all keyword and product search at the mirror and remove the live path (Design-v3 §7.9, §7.10, §7.14, §13; N3-02, N3-06, N3-09). `/search` renders its groups in one response (Stored CVEs, News, All CVEs (NVD index); the KEV group is added by TASK-042); NVD index group: newest first, contains 100, shows 10, total stated, rejected excluded, de-duplicated against Stored CVEs, disclosure text, "Search index last updated", "Index still building (N of M)" with partial results, stale notice after 24 h. `/api/v1/keyword` and `/api/v1/keyword/summary` read the mirror with the shapes in §13.2 and the shared `index` object. Watchlist: no per-keyword refresh calls; building rule; one-time silent re-baseline with `index_baseline_at`; stale notice on the keyword section. Remove `/search/section/nvd`, the keyword cache and its tables (migration 3), `keyword_prune`, the keyword sub-budget, back-off and per-IP keyword counting; retire `SECBRIEF_KEYWORD_CACHE_TTL_HOURS` and `SECBRIEF_KEYWORD_QUERIES_PER_HOUR` (ignored with one start-up warning each; README "Retired settings").
@@ -1622,10 +1626,10 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - [x] Watchlist: building suspends highlighting; first complete read re-baselines silently; v2 files without `index_baseline_at` import (Node tests).
 - [x] Migration 3 drops the keyword tables; downgrade recreates them empty (tested).
 - [x] `/search/section/nvd` returns 404; retired settings log one warning each and are absent from Compose; `tests/test_docs.py` covers the retired list.
-- [ ] Search server time ≤ 500 ms on the Pi with a complete index (recorded).
+- [x] Search server time ≤ 500 ms on the Pi with a complete index (recorded; steady state 0.2 to 0.45 s; the first search of a never-searched word takes 0.5 to 1.4 s, accepted by the owner 2026-12-17).
 - [x] Browser check at desktop and 375 px, both themes. Full suite, ruff, mypy, Bandit pass.
 
-*In progress: built and verified locally. Open: the Pi search timing (owner), and the deletion of the retired files (owner, command below), after which the full suite needs one more run.*
+*Complete 2026-12-17: built, committed, deployed and verified on the Pi. One accepted deviation: the first search of a never-searched word can exceed 500 ms (cold database pages on the HDD).*
 
 **Implementation Notes (2026-12-17):**
 - **Built:** `services/nvd_search.py` (new): `index_status` (the one never / building / ok / failing / stale rule, now also used by `/sources`), `index_info` (the shared `index` object), `api_status`, `search_nvd` (FTS5 `MATCH` on `nvd_fts` joined to `nvd_cve`, newest first, total, excluded ids, rejected never indexed), `keyword_ids`. `/search` renders the new "All CVEs (NVD index)" group in the page (newest 100, first 10 shown, disclosure, last-updated line, building and stale notices, de-duplicated against Stored CVEs). `/api/v1/keyword` and `/api/v1/keyword/summary` read the index with the Design-v3 §13.2 shapes. Watchlist: `indexReady`, building rule, one-time silent re-baseline via `index_baseline_at`; per-visit refresh calls and `staleKeywords` removed. Migration `0010_retire_keyword_cache`. `/about` states the local NVD copy (Appendix A). README: retired-settings paragraph, keyword rows removed, search wording.
@@ -1636,11 +1640,12 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
   3. A summary for 20 keywords runs 20 index queries. Measured on a synthetic 448,000-row table on x86: 0.2 ms for a rare word, 50 to 75 ms for a word in a third of the rows. A Pi 4 is several times slower, so a worst-case summary of broad words could take seconds; the 500 ms target is for one `/search`.
   4. Watchlist status text still says "No changes since you last looked" while the index is building; the keyword table and the notice say why nothing is flagged.
 - **Tests:** `tests/test_nvd_search.py` (26 new: search function, exclusion, rejected, index states, the page in ok, building, stale and ineligible cases, escaping, no upstream call, both endpoints, retired settings and their warning); `tests/test_keyword.py` cut to eligibility and migrations, plus a 0010 up and down test; `tests/test_docs.py` (retired list); `tests/test_sources.py` (About statement); `tests/test_storage.py` (head 0010); Node: 45 tests including the building rule, silent re-baseline and import of v2 files without `index_baseline_at`. The mock NVD keyword handler and its fixtures were removed from `tests/helpers.py`.
-- **Results:** full suite 898 passed, 36 deselected, with one intro-text test that failed only because the text and test were changed while the run was in progress (71 search tests pass on rerun); ruff, ruff format, mypy (129 files) clean; Bandit 0 issues; Node 45 passed.
+- **Results (final, after the retired files were deleted and the 120 s timeout change, 2026-12-17):** full suite **900 passed**, 35 contract tests deselected (one fewer: the keyword contract test was deleted); ruff, ruff format, mypy (125 files) clean; Bandit 0 issues; Node 45 passed.
 - **Browser (Playwright, scratch instances on a seeded mirror, scheduler off):** `/search` in ok, building and stale states; light and dark at 1280 px; 375 px no overflow; no inline scripts; markup in a description shown escaped; `/watchlist`: an old-style keyword re-baselined silently (24 matches, none flagged), then two removed ids flagged "2 new" with links, and a building index flagged nothing, left `seen_ids` untouched and showed "Search index still building (24 of 400,000 records)". Console clean after reloading scripts.
-- **Also changed (owner request 2026-12-17, outside the task):** scheduled pulls now wait up to 120 s (`SCHEDULED_TIMEOUT_S` in `connectors/client.py`): KEV, EPSS bulk, lifecycle, Alpine, Amazon, Debian and `nvd_sync`. Per-CVE lookup clients keep 10 s (SUSE 14 s) inside the 15 s uncached-lookup deadline, and the news feeds keep 10 s because they are polled one after another. The `/sources` "Looked up per CVE" Ubuntu `timed out after 10.0s` is that lookup path: it shows as degraded and is retried on the next view. Raising it would need a decision on the 15 s lookup deadline (Design-v1 §4.2). Test: `test_scheduled_pulls_wait_up_to_120_s_...` in `tests/test_distro.py`.
+- **Also changed (owner request 2026-12-17, outside the task):** scheduled pulls now wait up to 120 s (`SCHEDULED_TIMEOUT_S` in `connectors/client.py`): KEV, EPSS bulk, lifecycle, Alpine, Amazon, Debian and `nvd_sync`. Every per-CVE lookup source (CVE.org, NVD, MSRC, Ubuntu, Red Hat, SUSE, Photon, EPSS fallback) now waits the same 14 s (`LOOKUP_TIMEOUT_S`; owner request 2026-12-17 after Ubuntu timed out at 10 s on most lookups), the most the 15 s uncached-lookup deadline allows; a longer wait needs that deadline (`UNCACHED_DEADLINE_S`, Design-v1 §4.2) changed, a design decision. News feeds keep 10 s because they are polled one after another. Test: `test_scheduled_pulls_wait_up_to_120_s_...` in `tests/test_distro.py`. **Pi check (owner, 2026-12-17, new image):** a forced Debian run (run 265) got its HTTP 200 about 13 s after starting, which the old 10 s limit would have refused (runs on 15 December timed out at 10.0 s), and finished `ok` in 3 min 53 s with 27 rows changed.
 - **Found on the way (deploy risk):** scripts and styles have no version in their URL, so a returning visitor's browser can keep an old `watchlist-core.js` while loading the new `watchlist.js`; the module then fails ("does not provide an export named"). The same cause as the stale CSS on the public site. A content hash on static URLs would fix both; not done, needs owner approval.
-- **Not verified:** search time on the Pi with the real index (owner: `curl` of `/search?q=apache` and a broad word such as `windows` on `http://192.168.12.120:8085`, three runs each); the first live backfill reaching `ok` through the new code path on the Pi.
+- **Pi search timing (owner, 2026-12-17, LAN address, real 448,021-record index, database on an HDD volume):** `/search?q=apache` 3.45 s, 0.35 s, 0.30 s; `/search?q=windows` (broad) 4.06 s, 0.44 s, 0.44 s. Warm runs meet the 500 ms target; the first request of each word did not (3.4 to 4.1 s), probably cold database pages on the HDD, not yet confirmed. Two untouched words afterwards: `openssl` 1.37 s then 0.21 s; `chromium` 0.52 s then 0.33 s. So the 3 to 4 s was mostly the first request after the restart; a never-searched word costs about 0.5 to 1.4 s the first time (cold database pages on the HDD) and 0.2 to 0.45 s after. Steady state meets 500 ms; a first search for a new word can exceed it. The owner accepted this on 2026-12-17.
+- **Pi:** the new image ran migration 0010 and search is live; Alpine's `database is locked` error has not returned since the heavy-job lock (owner, 2026-12-17).
 
 ---
 
@@ -1659,6 +1664,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Impact:** Search service and template; `/api/v1/search` group (TASK-046 exposes it).
 
 **Dependencies:** TASK-041.
+
+**Bundle:** B (search groups), step 1 of 3. See Section 4, "Bundles for the Design-v3 remainder".
 
 **Risks:** None significant.
 
@@ -1684,6 +1691,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Impact:** CVE.org connector, storage, CVE page template and verdict strip, JSON API, copy (§4.5).
 
 **Dependencies:** TASK-041 (migration order).
+
+**Bundle:** C (CVE page data), step 1 of 2 (its migration adds the column TASK-049 fills). See Section 4, "Bundles for the Design-v3 remainder".
 
 **Risks:** CNAs fill fields unevenly. Mitigation: show as stated; fallback text; fixtures from several CNAs.
 
@@ -1712,6 +1721,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 
 **Dependencies:** TASK-041, TASK-042.
 
+**Bundle:** B (search groups), step 2 of 3. See Section 4, "Bundles for the Design-v3 remainder".
+
 **Risks:** Over-broad expansion. Mitigation: term rules, cap of 8 alternatives, visible "Also searched".
 
 **Acceptance Criteria:**
@@ -1738,6 +1749,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 
 **Dependencies:** TASK-044; complete mirror for verification.
 
+**Bundle:** D (data and documentation), step 1 of 2; needs the owner's review of the list. See Section 4, "Bundles for the Design-v3 remainder".
+
 **Risks:** Inaccurate or speculative aliases. Mitigation: source URL per group; owner review before shipping.
 
 **Acceptance Criteria:**
@@ -1762,6 +1775,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Impact:** Search rendering, CSS, JSON API, robots disallow already covers `/api/`.
 
 **Dependencies:** TASK-042, TASK-044.
+
+**Bundle:** B (search groups), step 3 of 3. See Section 4, "Bundles for the Design-v3 remainder".
 
 **Risks:** Highlighting as an injection vector. Mitigation: operate on escaped text only; hostile-input tests.
 
@@ -1789,6 +1804,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 
 **Dependencies:** None.
 
+**Bundle:** A (small and independent), step 1 of 4. See Section 4, "Bundles for the Design-v3 remainder".
+
 **Risks:** A same-origin form breaking. Mitigation: every form is a same-origin GET; browser check of each form.
 
 **Acceptance Criteria:**
@@ -1813,6 +1830,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Impact:** `static/theme.js`, header button, tests (Node and contrast).
 
 **Dependencies:** None.
+
+**Bundle:** A (small and independent), step 4 of 4 (header, with TASK-051). See Section 4, "Bundles for the Design-v3 remainder".
 
 **Risks:** Flash of the wrong theme. Mitigation: script stays in `<head>` before first paint.
 
@@ -1839,6 +1858,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 
 **Dependencies:** TASK-043.
 
+**Bundle:** C (CVE page data), step 2 of 2. See Section 4, "Bundles for the Design-v3 remainder".
+
 **Risks:** Field absent or shaped differently (P-09). Mitigation: confirm against live responses before fixtures; report a different shape to the owner.
 
 **Acceptance Criteria:**
@@ -1863,6 +1884,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Impact:** `routes_weekly.py`, `weekly.html`, tests.
 
 **Dependencies:** TASK-039.
+
+**Bundle:** A (small and independent), step 2 of 4. See Section 4, "Bundles for the Design-v3 remainder".
 
 **Risks:** None significant.
 
@@ -1889,6 +1912,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 
 **Dependencies:** None.
 
+**Bundle:** A (small and independent), step 3 of 4 (header, with TASK-048). See Section 4, "Bundles for the Design-v3 remainder".
+
 **Risks:** Screen-reader announcement of the menu. Mitigation: native elements; manual screen-reader check in TASK-020.
 
 **Acceptance Criteria:**
@@ -1913,6 +1938,8 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Impact:** README only.
 
 **Dependencies:** TASK-040 (measured figures), TASK-044 (aliases file).
+
+**Bundle:** D (data and documentation), step 2 of 2. See Section 4, "Bundles for the Design-v3 remainder".
 
 **Risks:** Untested procedure. Mitigation: each procedure run once and recorded.
 
@@ -2014,8 +2041,23 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | 50 | TASK-052 | Backup and rebuild documentation with measured figures | 040, 044 |
 | 51 | TASK-020 | Release gate (`v1.0.0` = **Design-v3** scope) | All |
 
+### Bundles for the Design-v3 remainder (owner request, 2026-12-17)
+
+The 11 remaining Design-v3 tasks are small and overlap in files, so they are planned, built, tested and committed in four bundles. A bundle is one plan-mode session, one full test run and one commit. Each task keeps its own acceptance criteria, its own Implementation Notes and its own status, and is ticked off individually. The order of the numbered table above still holds inside each bundle. If a gap needs an architectural decision, work stops on the affected task only (Handoff §9); the rest of the bundle continues if it does not depend on it.
+
+| Bundle | Tasks (in build order) | Why together | Shared files | Owner input needed |
+|---|---|---|---|---|
+| **A. Small and independent** | 047, 050, 051, 048 | No dependency on unfinished work. 051 and 048 both change the header, so they share one browser pass. 047 is one header string; 050 is one route and template. | `web/security.py` or the header middleware (047); `routes_weekly.py`, `weekly.html` (050); `base.html`, `app.css`, `static/theme.js` (051, 048); header and Node tests | None. Per the UI rule, the design agents review the plan in plan mode before building |
+| **B. Search groups** | 042, 044, 046 | Same files. Aliases (044) apply to every group including KEV (042); highlighting (046) marks the alias-expanded terms. Building them in order touches the search code once. | `services/search.py`, `services/nvd_search.py`, `routes_search.py`, `search.html`, `routes_keyword.py`, `app.css` (`<mark>`), config loader, README "Product aliases" | The `aliases.yaml` format is fixed by Design-v3 §7.13; none expected |
+| **C. CVE page data** | 043, 049 | 043's migration 2 adds `lifecycle.extended_end`, which 049 fills. Both change the CVE page and platform section templates. | `connectors/cveorg.py`, `storage` and migration 2, `cve.html`, platform partials, `connectors/lifecycle.py` | None |
+| **D. Data and documentation** | 045, 052 | 045 compiles `config/aliases.yaml` once the mechanism (B) exists and the full mirror is available for the verification rule. 052 documents `aliases.yaml` and the measured rebuild figures. | `config/aliases.yaml`, one fixture test; `README.md` | **Review of the alias list (045)** before it ships. Measured rebuild time is already recorded (TASK-040) |
+
+**Order of bundles:** A, then B, then C, then D, then TASK-020 (release gate). A and C do not depend on B, so A and C can swap or run in either order; D must follow B. Bundle D cannot be shortened, because the alias list needs the owner's review.
+
+**Per-bundle checks (the same as for single tasks):** full test suite, ruff, ruff format, mypy, Bandit, Node tests; real-browser checks for every UI change (both themes and 375 px for A; search page for B; a CVE page with CNA data for C); one commit message per bundle listing each task id.
+
 **Parallelisation:**
-- Design-v3: TASK-047, TASK-048 and TASK-051 are independent and may run at any time. TASK-050 may run any time after TASK-039. TASK-041 must not start until TASK-040's Pi verification is recorded.
+- Design-v3: work in the bundles above. TASK-047, TASK-048 and TASK-051 are independent and may run at any time. TASK-050 may run any time after TASK-039. TASK-041 must not start until TASK-040's Pi verification is recorded.
 - TASK-014 and TASK-015 can run in parallel with TASK-008 to TASK-013 once TASK-006 is complete.
 - TASK-011, TASK-012 and TASK-013 are independent of each other.
 - TASK-026, TASK-024 and TASK-025 are independent of each other and may run in any order or in parallel; TASK-022 may run in parallel with them but must finish before TASK-021.

@@ -12,7 +12,13 @@ import httpx
 from secbrief.connectors.budget import Budget
 from secbrief.connectors.errors import HostNotAllowed, SourceBusy, UpstreamError
 
-DEFAULT_TIMEOUT_S = 10.0  # a visitor is waiting (per-CVE lookups share a 15 s deadline)
+DEFAULT_TIMEOUT_S = (
+    10.0  # news feeds: polled one after another, so one hung feed must not stall the rest
+)
+# Every per-CVE lookup source (a visitor is waiting): as long as the 15 s uncached-lookup deadline
+# (Design-v1 §4.2, `UNCACHED_DEADLINE_S`) allows. ftp.suse.com (4 to 27 s) and ubuntu.com both timed
+# out at 10 s in production. A longer wait needs that deadline changed, which is a design decision.
+LOOKUP_TIMEOUT_S = 14.0
 # Scheduled pulls have no visitor waiting, and some hosts are slow to start answering (seen in
 # production: the Debian tracker): the response wait and each read may take up to 2 minutes.
 SCHEDULED_TIMEOUT_S = 120.0

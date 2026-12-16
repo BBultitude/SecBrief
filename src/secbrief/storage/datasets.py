@@ -295,6 +295,15 @@ class Datasets:
                 terms.append(kev.c.due_date.between(today.isoformat(), last))
         return terms
 
+    def _kev_only(
+        self, vendors: Sequence[str], ransomware: bool, due: str | None, today: date | None
+    ) -> list[Any]:
+        """The KEV filters as terms for a query that outer-joins `kev`: with any filter on, a row
+        must be in the catalogue and match (only KEV entries have a vendor, ransomware flag or due
+        date). No filter: no terms."""
+        terms = self._kev_filters(vendors, ransomware, due, today)
+        return [self._t["kev"].c.cve_id.is_not(None), *terms] if terms else []
+
     def kev_older_newly_exploited(
         self,
         since: date,
@@ -313,12 +322,20 @@ class Datasets:
         return out
 
     def trending_cves(
-        self, now: datetime | None = None, limit: int = TRENDING_LIMIT
+        self,
+        now: datetime | None = None,
+        limit: int = TRENDING_LIMIT,
+        *,
+        vendors: Sequence[str] = (),
+        ransomware: bool = False,
+        due: str | None = None,
+        today: date | None = None,
     ) -> list[dict[str, Any]]:
         """CVEs cited by at least TRENDING_MIN_SOURCES distinct news sources in the last
         TRENDING_DAYS, with KEV flag and EPSS. Items citing more than MAX_CVES_FOR_GROUPING CVEs are
         roundups and ignored (D-09); the Vendor category is not counted (see PER_CVE_FEED_CATEGORY).
-        Starts from recent items and joins on the (item_id, cve_id) key, so no extra index."""
+        Starts from recent items and joins on the (item_id, cve_id) key, so no extra index.
+        The KEV filters (vendor, ransomware, due) keep only CVEs in the KEV catalogue that match."""
         item, src, link, kev, epss = (
             self._t[n] for n in ("news_item", "news_source", "news_item_cve", "kev", "epss_latest")
         )
@@ -350,6 +367,7 @@ class Datasets:
                 item.c.published_at >= cutoff,
                 cited.c.n <= MAX_CVES_FOR_GROUPING,
                 src.c.category != PER_CVE_FEED_CATEGORY,
+                *self._kev_only(vendors, ransomware, due, today),
             )
             .group_by(link.c.cve_id)
             .having(sources >= TRENDING_MIN_SOURCES)
@@ -382,8 +400,18 @@ class Datasets:
             r["in_kev"] = bool(r["in_kev"])
         return rows
 
-    def epss_movers(self, threshold: float, limit: int = 100) -> dict[str, Any]:
-        """CVEs whose EPSS score rose by >= threshold versus a snapshot >= 7 days older."""
+    def epss_movers(
+        self,
+        threshold: float,
+        limit: int = 100,
+        *,
+        vendors: Sequence[str] = (),
+        ransomware: bool = False,
+        due: str | None = None,
+        today: date | None = None,
+    ) -> dict[str, Any]:
+        """CVEs whose EPSS score rose by >= threshold versus a snapshot >= 7 days older. The KEV
+        filters keep only CVEs in the KEV catalogue that match."""
         latest, snap = self._t["epss_latest"], self._t["epss_snapshot"]
         with self._engine.connect() as c:
             latest_date = c.execute(select(func.max(latest.c.score_date))).scalar()
@@ -404,11 +432,16 @@ class Datasets:
                     snap.c.score.label("old"),
                     delta,
                 )
-                .select_from(latest.join(snap, snap.c.cve_id == latest.c.cve_id))
+                .select_from(
+                    latest.join(snap, snap.c.cve_id == latest.c.cve_id).outerjoin(
+                        self._t["kev"], self._t["kev"].c.cve_id == latest.c.cve_id
+                    )
+                )
                 .where(
                     snap.c.score_date == baseline,
                     latest.c.score_date == latest_date,
                     delta >= threshold,
+                    *self._kev_only(vendors, ransomware, due, today),
                 )
                 .order_by(delta.desc(), latest.c.cve_id)
                 .limit(limit)

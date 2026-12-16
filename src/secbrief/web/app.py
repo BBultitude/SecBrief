@@ -20,7 +20,7 @@ from secbrief.config import Settings, retired_in_use
 from secbrief.connectors.alpine import AlpineCveConnector, AlpineSecdbConnector
 from secbrief.connectors.amazon import AmazonAlasConnector, AmazonCveConnector
 from secbrief.connectors.budget import nvd_budget
-from secbrief.connectors.client import SCHEDULED_TIMEOUT_S
+from secbrief.connectors.client import LOOKUP_TIMEOUT_S, SCHEDULED_TIMEOUT_S
 from secbrief.connectors.cveorg import CveOrgConnector
 from secbrief.connectors.debian import (
     DEBIAN_TIMEOUT_S,
@@ -35,7 +35,7 @@ from secbrief.connectors.nvd import NvdConnector
 from secbrief.connectors.nvd_list import NvdListConnector
 from secbrief.connectors.photon import PhotonConnector, photon_budget
 from secbrief.connectors.redhat import RedHatConnector, redhat_budget
-from secbrief.connectors.suse import SUSE_TIMEOUT_S, SuseConnector, suse_budget
+from secbrief.connectors.suse import SuseConnector, suse_budget
 from secbrief.connectors.ubuntu import UbuntuConnector, ubuntu_budget
 from secbrief.news.feeds import feeds_path, load_feeds
 from secbrief.news.ingester import NewsIngester, build_client
@@ -104,8 +104,10 @@ def create_app(
         alpine, amazon = AlpineStore(app.state.engine), AmazonStore(app.state.engine)
         nvd_bud = nvd_budget(settings.nvd_api_key)
         clients = {
-            "cve": CveOrgConnector.build_client(transport=transport),
-            "nvd": NvdConnector.build_client(nvd_bud, transport=transport),
+            "cve": CveOrgConnector.build_client(timeout_s=LOOKUP_TIMEOUT_S, transport=transport),
+            "nvd": NvdConnector.build_client(
+                nvd_bud, timeout_s=LOOKUP_TIMEOUT_S, transport=transport
+            ),
             # Shares the NVD budget but always leaves lookups headroom (Design-v3 §7.2).
             "nvd_sync": NvdListConnector.build_client(
                 nvd_bud,
@@ -113,13 +115,21 @@ def create_app(
                 transport=transport,
                 reserve=25 if settings.nvd_api_key else 2,
             ),
-            "msrc": MsrcConnector.build_client(msrc_budget(), transport=transport),
-            "ubuntu": UbuntuConnector.build_client(ubuntu_budget(), transport=transport),
-            "redhat": RedHatConnector.build_client(redhat_budget(), transport=transport),
-            "suse": SuseConnector.build_client(
-                suse_budget(), timeout_s=SUSE_TIMEOUT_S, transport=transport
+            "msrc": MsrcConnector.build_client(
+                msrc_budget(), timeout_s=LOOKUP_TIMEOUT_S, transport=transport
             ),
-            "photon": PhotonConnector.build_client(photon_budget(), transport=transport),
+            "ubuntu": UbuntuConnector.build_client(
+                ubuntu_budget(), timeout_s=LOOKUP_TIMEOUT_S, transport=transport
+            ),
+            "redhat": RedHatConnector.build_client(
+                redhat_budget(), timeout_s=LOOKUP_TIMEOUT_S, transport=transport
+            ),
+            "suse": SuseConnector.build_client(
+                suse_budget(), timeout_s=LOOKUP_TIMEOUT_S, transport=transport
+            ),
+            "photon": PhotonConnector.build_client(
+                photon_budget(), timeout_s=LOOKUP_TIMEOUT_S, transport=transport
+            ),
             "alpine": AlpineSecdbConnector.build_client(
                 timeout_s=SCHEDULED_TIMEOUT_S, transport=transport
             ),
@@ -129,7 +139,7 @@ def create_app(
             "debian": DebianTrackerConnector.build_client(
                 timeout_s=DEBIAN_TIMEOUT_S, transport=transport
             ),
-            "epss": EpssConnector.build_client(transport=transport),
+            "epss": EpssConnector.build_client(timeout_s=LOOKUP_TIMEOUT_S, transport=transport),
             "epss_bulk": EpssBulkConnector.build_client(
                 timeout_s=SCHEDULED_TIMEOUT_S, transport=transport
             ),
