@@ -45,7 +45,7 @@
   <thead><tr><th scope="col">CVE</th><th scope="col">Vendor / product</th><th scope="col">Added to KEV</th><th scope="col">Due (CISA)</th><th scope="col">EPSS</th><th scope="col">CVSS</th><th scope="col">Ransomware use</th>{% if show_age %}<th scope="col">CVE age at listing</th>{% endif %}</tr></thead>
   <tbody>
   {% for r in rows %}
-    <tr><td class="nw"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a></td><td>{{ r.vendor }} {{ r.product }}</td><td class="nw">{{ r.date_added }}</td><td class="nw">{{ due_cell(r.due_date) }}</td><td class="nw">{% if r.epss_score is not none %}{{ "%.2f"|format(r.epss_score * 100) }}%{% else %}n/a{% endif %}</td><td class="nw">{{ r.cvss_score if r.cvss_score is not none else "n/a" }}</td><td>{{ r.known_ransomware_use or "n/a" }}</td>{% if show_age %}<td>{{ (r.age_days / 365)|round(1) }} years</td>{% endif %}</tr>
+    <tr><th scope="row" class="nw"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a></th><td>{{ r.vendor }} {{ r.product }}</td><td class="nw">{{ r.date_added }}</td><td class="nw">{{ due_cell(r.due_date) }}</td><td class="nw">{% if r.epss_score is not none %}{{ "%.2f"|format(r.epss_score * 100) }}%{% else %}n/a{% endif %}</td><td class="nw">{{ r.cvss_score if r.cvss_score is not none else "n/a" }}</td><td>{{ r.known_ransomware_use or "n/a" }}</td>{% if show_age %}<td>{{ (r.age_days / 365)|round(1) }} years</td>{% endif %}</tr>
   {% endfor %}
   </tbody>
 </table>

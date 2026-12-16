@@ -1,6 +1,7 @@
 import re
 from collections.abc import Iterator
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -301,7 +302,8 @@ def test_platform_choice_is_kept_by_the_progressive_load_and_the_no_js_link(
 ) -> None:
     r = client.get(f"/cve/{LOG4J}?platform=windows,redhat")
     assert f'hx-get="/cve/{LOG4J}/section/platforms?platform=windows,redhat"' in r.text
-    assert f'href="/cve/{LOG4J}?wait=1&amp;platform=windows,redhat"' in r.text
+    platforms_box = r.text.split('id="platforms"')[1].split("</section>")[0]
+    assert f'href="/cve/{LOG4J}?wait=1&amp;platform=windows,redhat"' in platforms_box
     sec = client.get(f"/cve/{LOG4J}/section/platforms?platform=windows,redhat").text
     assert _families(sec) == ["Windows", "Red Hat family"]
 
@@ -312,3 +314,145 @@ def test_filtered_cve_page_is_noindex_only_when_filtered(tmp_path: Path, up: Ups
         filtered = c.get(f"/cve/{LOG4J}?wait=1&platform=windows").text
         assert 'content="noindex' not in plain
         assert '<meta name="robots" content="noindex,follow">' in filtered
+
+
+# --- verdict strip, jump list, colour meaning, status (TASK-029) -----------------------------------------------------
+STATIC = Path(__file__).resolve().parent.parent / "src/secbrief/web/static"
+
+
+def test_verdict_strip_summarises_the_cve_from_page_data(client: TestClient) -> None:
+    html = client.get(f"/cve/{LOG4J}?wait=1").text
+    strip = html.split('<dl class="verdict"')[1].split("</dl>")[0]
+    assert "<dt>Severity</dt>" in strip and 'class="sev sev-critical"' in strip and "10.0" in strip
+    assert '<abbr title="CISA Known Exploited Vulnerabilities catalogue">KEV</abbr>' in strip
+    assert "Exploited in the wild" in strip or "Not listed" in strip or "Not synced yet" in strip
+    assert "<dt>Platforms</dt>" in strip and "listed" in strip
+
+
+def test_verdict_strip_says_not_scored_and_loading_honestly(
+    client: TestClient, up: Upstream
+) -> None:
+    html = client.get(f"/cve/{LOG4J}").text  # progressive: platforms have not loaded yet
+    strip = html.split('<dl class="verdict"')[1].split("</dl>")[0]
+    assert (
+        'href="#platforms-h">See section 4</a>' in strip
+    )  # no claim that goes stale after the swap
+    assert "Loading below" not in strip
+
+
+def test_jump_list_targets_exist_and_headings_are_numbered(client: TestClient) -> None:
+    html = client.get(f"/cve/{LOG4J}?wait=1").text
+    nav = html.split('aria-label="On this page"')[1].split("</nav>")[0]
+    targets = re.findall(r'href="#([a-z-]+)"', nav)
+    assert targets[:4] == ["overview-h", "scores-h", "exploit-h", "platforms-h"]
+    for t in targets:
+        assert f'id="{t}"' in html, t
+    numbers = re.findall(r'<h2 id="[a-z-]+" data-n="(\d)">', html)
+    assert numbers == [str(n) for n in range(1, len(numbers) + 1)]  # 1, 2, 3 ... with no gaps
+    assert [re.match(r"\s*(\d)\.", x).group(1) for x in re.findall(r">([^<]*)</a>", nav)] == numbers  # type: ignore[union-attr]
+
+
+def test_progressive_platforms_placeholder_has_the_heading_the_jump_list_points_at(
+    client: TestClient,
+) -> None:
+    html = client.get(f"/cve/{LOG4J}").text
+    assert '<h2 id="platforms-h" data-n="4">' in html and 'data-label="affected platforms"' in html
+
+
+def test_cve_id_heading_is_plain_and_abbreviations_are_defined(client: TestClient) -> None:
+    html = client.get(f"/cve/{LOG4J}?wait=1").text
+    assert f"<h1>{LOG4J}</h1>" in html and 'class="accent"' not in html.split("</h1>")[0]
+    assert '<abbr title="CVE Numbering Authority">CNA</abbr>' in html
+    assert 'title="Exploit Prediction Scoring System' in html
+
+
+def test_status_line_and_lazy_loading_scripts_are_wired(client: TestClient) -> None:
+    html = client.get(f"/cve/{LOG4J}").text
+    assert (
+        'id="section-status"' in html and 'role="status"' in html and 'aria-live="polite"' in html
+    )
+    assert '<script src="/static/sections.js" defer></script>' in html
+    assert 'data-label="NVD analysis"' in html and 'class="load-msg"' in html
+    # the text that the script rewrites on failure is separate from the no-JavaScript fallback link
+    assert re.search(
+        r'<span class="load-text">Loading NVD data…</span> <a href="/cve/[^"]+\?wait=1', html
+    )
+    for name in ("sections.js", "regions.js"):
+        assert client.get(f"/static/{name}").status_code == 200
+    assert '<script src="/static/regions.js" defer></script>' in client.get("/").text
+
+
+def test_search_nvd_section_announces_loading_failure(client: TestClient) -> None:
+    html = client.get("/search?q=log4j").text
+    assert 'id="section-status"' in html and 'data-label="NVD keyword matches"' in html
+    assert '<script src="/static/sections.js" defer></script>' in html
+
+
+def test_only_the_kev_notice_is_loud_red() -> None:
+    css = (STATIC / "app.css").read_text()
+    kev = re.search(r"\.notice\.kev \{([^}]*)\}", css).group(1)  # type: ignore[union-attr]
+    eol = re.search(r"\.notice\.eol \{([^}]*)\}", css).group(1)  # type: ignore[union-attr]
+    assert "var(--red)" in kev and "box-shadow" in kev
+    assert "var(--red)" not in eol and "box-shadow" not in eol  # end-of-life is muted
+    assert ".notice.kev, .notice.eol" not in css
+
+
+def test_scripts_for_status_and_regions_set_text_only_and_have_no_handlers_inline() -> None:
+    for name in ("sections.js", "regions.js"):
+        js = (STATIC / name).read_text()
+        assert "innerHTML" not in js and "insertAdjacentHTML" not in js and "eval(" not in js
+    assert "htmx:responseError" in (STATIC / "sections.js").read_text()
+
+
+def test_watchlist_buttons_name_their_row_and_focus_is_kept() -> None:
+    js = (STATIC / "watchlist.js").read_text()
+    assert 'b.setAttribute("aria-label", `${label} ${what}`)' in js
+    assert (
+        js.count("refocus(") >= 5
+    )  # defined once, used by Mark seen and Remove for CVEs and keywords
+    assert 'button("Remove", () => {' in js and "e.cve_id)," in js and "keyword ${k.keyword}" in js
+
+
+# --- nothing affected: one line, but only when every source answered -----------------------------------------------
+NO_PLATFORMS = "CVE-2026-120011"  # the mock upstreams list no platform for it
+
+
+def _platform_box(html: str) -> str:
+    return html.split('<section id="platforms"')[1].split("</section>")[0]
+
+
+def _mark_mirrors_synced(c: TestClient) -> None:
+    engine = c.app.state.engine  # type: ignore[attr-defined]
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE cve_source SET status='ok', error=NULL, retrieved_at=:t "
+                "WHERE source_id IN ('debian','alpine','amazon')"
+            ),
+            {"t": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")},
+        )
+
+
+def test_no_affected_platforms_collapses_to_one_line_when_every_source_answered(
+    client: TestClient,
+) -> None:
+    client.get(f"/cve/{NO_PLATFORMS}?wait=1")
+    _mark_mirrors_synced(client)
+    box = _platform_box(client.get(f"/cve/{NO_PLATFORMS}?wait=1").text)
+    assert "No affected platforms found" in box and "<summary>Sources checked</summary>" in box
+    assert "has no entry for this CVE" not in box and "platform-filter" not in box  # no seven cards
+    assert box.count("<li>") == 8 and "retrieved" in box  # every source is still listed, with times
+    assert 'id="platforms-h" data-n="4"' in box  # the jump list target is kept
+
+
+def test_no_affected_platforms_keeps_the_detail_when_a_source_has_not_answered(
+    client: TestClient,
+) -> None:
+    box = _platform_box(client.get(f"/cve/{NO_PLATFORMS}?wait=1").text)  # mirrors are not synced
+    assert "No affected platforms found" not in box
+    assert "not synced yet" in box or "unavailable" in box.lower() or "has no entry" in box
+
+
+def test_a_cve_with_platforms_is_never_collapsed(client: TestClient) -> None:
+    box = _platform_box(client.get(f"/cve/{LOG4J}?wait=1").text)
+    assert "No affected platforms found" not in box and "platform-family" in box

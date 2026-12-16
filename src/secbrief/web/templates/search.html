@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import news_item with context %}
-{% block head %}<script type="module" src="/static/watchlist.js"></script>{% endblock %}
+{% block head %}<script type="module" src="/static/watchlist.js"></script><script src="/static/sections.js" defer></script>{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block title %}{% if q %}Search: {{ q }}{% else %}Search{% endif %} · SecBrief{% endblock %}
 {% block content %}
@@ -64,13 +64,14 @@
 {% if keyword %}
 {# The heading lives outside the htmx swap, so a visitor's open/closed choice survives the load (the swap
    replaces only #nvd-body and updates the count out of band). #}
+<p id="section-status" class="source" role="status" aria-live="polite"></p>
 <details class="panel fold" open>
   <summary><h2 id="nvd-kw-h">NVD keyword matches<span id="nvd-count">{% if kv and kv.total_results is not none %} ({{ "{:,}".format(kv.total_results) }}){% endif %}</span></h2></summary>
   {% if kv %}
     {% include "partials/keyword.html" %}
   {% else %}
-  <div id="nvd-body" hx-get="/search/section/nvd?q={{ keyword|urlencode }}" hx-trigger="load" hx-swap="outerHTML" aria-busy="true">
-    <p>Loading NVD matches… <a href="/search?q={{ q|urlencode }}&amp;wait=1">Load without waiting for JavaScript</a></p>
+  <div id="nvd-body" data-label="NVD keyword matches" hx-get="/search/section/nvd?q={{ keyword|urlencode }}" hx-trigger="load" hx-swap="outerHTML" aria-busy="true">
+    <p class="load-msg"><span class="load-text">Loading NVD matches…</span> <a href="/search?q={{ q|urlencode }}&amp;wait=1">Load without waiting for JavaScript</a></p>
   </div>
   {% endif %}
 </details>

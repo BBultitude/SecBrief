@@ -6,22 +6,42 @@
 {% if d %}{{ d|truncate(155, True, "…") }}{% else %}{{ v.cve_id }}: severity, exploitation status and vendor remediation.{% endif %}
 {%- endblock %}
 {% block robots %}{% if plat %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
-{% block head %}<script type="module" src="/static/watchlist.js"></script>{% endblock %}
+{% block head %}<script type="module" src="/static/watchlist.js"></script><script src="/static/sections.js" defer></script>{% endblock %}
 {% block content %}
 {% set cna_metrics = v.metrics|selectattr("source", "equalto", "cna")|list %}
 {% set cna_cwes = v.cwes|selectattr("source", "equalto", "cna")|list %}
 <div class="page-head">
-  <div><p class="eyebrow">CVE record</p><h1><span class="accent">{{ v.cve_id }}</span></h1></div>
+  <div><p class="eyebrow">CVE record</p><h1>{{ v.cve_id }}</h1></div>
   <div class="head-actions"><p><button id="watch-toggle" type="button" data-cve="{{ v.cve_id }}" aria-pressed="false" hidden>☆ Watch this CVE</button> <span id="watch-status" class="source" role="status" aria-live="polite"></span></p></div>
 </div>
 {% if v.state == "rejected" %}<p class="notice warn"><strong>Rejected.</strong> This CVE ID was rejected and should not be used.</p>{% endif %}
 {% if v.stale %}<p class="notice warn">Some sections show cached data because a source could not be refreshed.</p>{% endif %}
 
+{% set scored = v.metrics|selectattr("base_score")|list %}
+{% set top = (scored|sort(attribute="base_score")|last) if scored else none %}
+{% set affected = v.platforms|selectattr("status", "equalto", "affected")|list|length %}
+<dl class="verdict" aria-label="Summary of this CVE">
+  <div><dt>Severity</dt><dd>{% if top %}{{ top.base_score }}{% if top.severity %} <span class="sev sev-{{ top.severity|lower }}">{{ top.severity|capitalize }}</span>{% endif %}{% else %}<span class="muted">Not scored</span>{% endif %}</dd></div>
+  <div><dt><abbr title="CISA Known Exploited Vulnerabilities catalogue">KEV</abbr></dt><dd>{% if v.kev %}<span class="vs-kev">Exploited in the wild</span>{% elif v.synced.kev %}Not listed{% else %}<span class="muted">Not synced yet</span>{% endif %}</dd></div>
+  <div><dt><abbr title="Exploit Prediction Scoring System: the chance of exploitation in the next 30 days">EPSS</abbr></dt><dd>{% if v.epss %}{{ "%.2f"|format(v.epss.score * 100) }}%{% else %}<span class="muted">n/a</span>{% endif %}</dd></div>
+  <div><dt>Platforms</dt><dd>{% if v.platforms %}{{ v.platforms|length }} listed{% if affected %}, {{ affected }} affected{% endif %}{% elif pending_platforms %}<a href="#platforms-h">See section 4</a>{% else %}<span class="muted">None listed</span>{% endif %}</dd></div>
+</dl>
+{% set has_cwe = cna_cwes|length > 0 %}
+<nav class="jump" aria-label="On this page">
+  <a href="#overview-h">1. Overview</a>
+  <a href="#scores-h">2. Severity</a>
+  <a href="#exploit-h">3. Exploitation</a>
+  <a href="#platforms-h">4. Platforms</a>
+  {% if has_cwe %}<a href="#cwe-h">5. Weaknesses</a>{% endif %}
+  <a href="#refs-h">{{ 6 if has_cwe else 5 }}. References</a>
+</nav>
+<p id="section-status" class="source" role="status" aria-live="polite"></p>
+
 <section aria-labelledby="overview-h">
-  <h2 id="overview-h">Overview</h2>
+  <h2 id="overview-h" data-n="1">Overview</h2>
   <p class="desc">{{ (v.description or "No description published.")|plain_text }}</p>
   <dl>
-    <dt>Assigner (CNA)</dt><dd>{{ v.cna or "n/a" }}</dd>
+    <dt>Assigner (<abbr title="CVE Numbering Authority">CNA</abbr>)</dt><dd>{{ v.cna or "n/a" }}</dd>
     <dt>Published</dt><dd>{{ v.published_at|local_time or "n/a" }}</dd>
     <dt>Last modified</dt><dd>{{ v.last_modified_at|local_time or "n/a" }}</dd>
   </dl>
@@ -29,14 +49,14 @@
 </section>
 
 <section aria-labelledby="scores-h">
-  <h2 id="scores-h">Severity</h2>
+  <h2 id="scores-h" data-n="2">Severity</h2>
   <h3>Score from the CNA{% if v.cna %} ({{ v.cna }}){% endif %}</h3>
   {% if cna_metrics %}{{ scores(cna_metrics) }}{% else %}<p>The CNA did not publish a CVSS score.</p>{% endif %}
   {{ source_note(v.sources.get("cve.org"), "CVE.org") }}
   {% if pending %}
-  <section id="nvd" hx-get="/cve/{{ v.cve_id }}/section/nvd" hx-trigger="load" hx-swap="outerHTML" aria-busy="true">
+  <section id="nvd" data-label="NVD analysis" hx-get="/cve/{{ v.cve_id }}/section/nvd" hx-trigger="load" hx-swap="outerHTML" aria-busy="true">
     <h3>NVD analysis</h3>
-    <p>Loading NVD data… <a href="/cve/{{ v.cve_id }}?wait=1{% if plat %}&amp;platform={{ plat|join(',') }}{% endif %}">Load without waiting for JavaScript</a></p>
+    <p class="load-msg"><span class="load-text">Loading NVD data…</span> <a href="/cve/{{ v.cve_id }}?wait=1{% if plat %}&amp;platform={{ plat|join(',') }}{% endif %}">Load without waiting for JavaScript</a></p>
   </section>
   {% else %}
     {% include "partials/nvd.html" %}
@@ -44,7 +64,7 @@
 </section>
 
 <section aria-labelledby="exploit-h">
-  <h2 id="exploit-h">Exploitation</h2>
+  <h2 id="exploit-h" data-n="3">Exploitation</h2>
   <h3>CISA Known Exploited Vulnerabilities</h3>
   {% if v.kev %}
   <p class="notice kev"><strong>Listed in the CISA KEV catalogue:</strong> exploitation in the wild has been confirmed.</p>
@@ -73,20 +93,20 @@
 </section>
 
 {% if pending_platforms %}
-<section id="platforms" hx-get="/cve/{{ v.cve_id }}/section/platforms{% if plat %}?platform={{ plat|join(',') }}{% endif %}" hx-trigger="load" hx-swap="outerHTML" aria-busy="true">
-  <h2>Affected platforms and remediation</h2>
-  <p>Loading vendor remediation data… <a href="/cve/{{ v.cve_id }}?wait=1">Load without waiting for JavaScript</a></p>
+<section id="platforms" data-label="affected platforms" hx-get="/cve/{{ v.cve_id }}/section/platforms{% if plat %}?platform={{ plat|join(',') }}{% endif %}" hx-trigger="load" hx-swap="outerHTML" aria-busy="true">
+  <h2 id="platforms-h" data-n="4">Affected platforms and remediation</h2>
+  <p class="load-msg"><span class="load-text">Loading vendor remediation data…</span> <a href="/cve/{{ v.cve_id }}?wait=1{% if plat %}&amp;platform={{ plat|join(',') }}{% endif %}">Load without waiting for JavaScript</a></p>
 </section>
 {% else %}
   {% include "partials/platforms.html" %}
 {% endif %}
 
 {% if cna_cwes %}
-<section aria-labelledby="cwe-h"><h2 id="cwe-h">Weaknesses (CNA)</h2>{{ cwe_list(cna_cwes) }}{{ source_note(v.sources.get("cve.org"), "CVE.org") }}</section>
+<section aria-labelledby="cwe-h"><h2 id="cwe-h" data-n="5">Weaknesses (CNA)</h2>{{ cwe_list(cna_cwes) }}{{ source_note(v.sources.get("cve.org"), "CVE.org") }}</section>
 {% endif %}
 
 <section aria-labelledby="refs-h">
-  <h2 id="refs-h">References</h2>
+  <h2 id="refs-h" data-n="{{ 6 if has_cwe else 5 }}">References</h2>
   {% if v.references %}
   {% macro ref_list(refs) %}
   <ul class="refs">

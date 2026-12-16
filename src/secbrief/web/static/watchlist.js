@@ -121,12 +121,24 @@ function cell(tr, text) {
   return td;
 }
 
-function button(label, onClick) {
+// `what` names the row ("CVE-2021-44228"), so a screen reader hears "Remove CVE-2021-44228", not
+// just "Remove" repeated down the table.
+function button(label, onClick, what) {
   const b = document.createElement("button");
   b.type = "button";
   b.textContent = label;
+  b.setAttribute("aria-label", `${label} ${what}`);
   b.addEventListener("click", onClick);
   return b;
+}
+
+// A re-render replaces the buttons, which would drop keyboard focus to the page start. Put it on the
+// same row's first button, or the row that took its place, or the status line when nothing is left.
+function refocus(tbody, index) {
+  const row = tbody.rows[Math.min(index, tbody.rows.length - 1)];
+  const target = row ? row.querySelector("button") : $("watch-status");
+  if (target && target.id === "watch-status") target.tabIndex = -1;
+  if (target) target.focus();
 }
 
 function describe(summary) {
@@ -193,17 +205,21 @@ async function initPage(root) {
       const actions = document.createElement("td");
       actions.append(
         button("Mark seen", () => {
+          const at = entries.indexOf(e);
           e.last_seen_snapshot = snapshotOf(summaries.get(e.cve_id)) ?? e.last_seen_snapshot;
           save();
           render();
           say(`${e.cve_id} marked as seen.`);
-        }),
+          refocus(table, at);
+        }, e.cve_id),
         button("Remove", () => {
+          const at = entries.indexOf(e);
           entries = entries.filter((x) => x !== e);
           save();
           render();
           say(`${e.cve_id} removed.`);
-        }),
+          refocus(table, at);
+        }, e.cve_id),
       );
       tr.append(actions);
       table.append(tr);
@@ -253,17 +269,21 @@ async function initPage(root) {
       const actions = document.createElement("td");
       actions.append(
         button("Mark seen", () => {
+          const at = keywords.indexOf(k);
           keywords = keywords.map((x) => (x === k ? markKeywordSeen(x, kwSummaries.get(x.keyword)) : x));
           save();
           render();
           say(`"${k.keyword}" marked as seen.`);
-        }),
+          refocus(kwTable, at);
+        }, `keyword ${k.keyword}`),
         button("Remove", () => {
+          const at = keywords.indexOf(k);
           keywords = keywords.filter((x) => x !== k);
           save();
           render();
           say(`"${k.keyword}" removed.`);
-        }),
+          refocus(kwTable, at);
+        }, `keyword ${k.keyword}`),
       );
       tr.append(actions);
       kwTable.append(tr);

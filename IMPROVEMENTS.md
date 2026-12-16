@@ -1136,7 +1136,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | UI |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Separable from TASK-027 and TASK-028. (1) A verdict strip under the CVE heading (CVSS, KEV yes/no, EPSS, platform status) with numbered section labels and a jump list, using data already on the page. (2) Per-release end-of-life notices become muted inline chips so the KEV alert is the one loud notice. (3) Colour meaning: red for KEV or critical only, blue for news or info, green for ok, orange for changed or stale; the CVE ID heading stops being red. (4) Accessibility: announce loading and failure of the HTMX sections, per-row labels and focus handling on the watchlist, `tabindex="-1"` on `main`, scroll regions only where content overflows, `th scope="row"` for CVE IDs. (5) Copy: define KEV, EPSS and CNA once, user-friendly empty states, a title for an empty search.
@@ -1150,13 +1150,25 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** The CVE page has the heaviest test coverage. Mitigation: a separate commit and no data-shape changes.
 
 **Acceptance Criteria:**
-- [ ] CVE page shows the verdict strip and section jump list; JSON API unchanged.
-- [ ] EOL rows use a muted chip; the KEV notice is the only red glowing notice.
-- [ ] HTMX sections have a persistent status container with a visible error message; watchlist buttons name their row.
-- [ ] Both themes still pass the contrast tests; no new inline scripts or styles.
-- [ ] Full test suite, ruff and mypy pass.
+- [x] CVE page shows the verdict strip and section jump list; JSON API unchanged.
+- [x] EOL rows use a muted chip; the KEV notice is the only red glowing notice.
+- [x] HTMX sections have a persistent status container with a visible error message; watchlist buttons name their row.
+- [x] Both themes still pass the contrast tests; no new inline scripts or styles.
+- [x] Full test suite, ruff and mypy pass.
 
-**Implementation Notes:** Not started, except pieces that landed with the other tasks: `tabindex="-1"` on `main` (TASK-027), em dashes removed from UI copy, the keyword-matches and source-status sentences reworded, and the operator wording for an unsynced KEV panel changed to "KEV data is not available yet". Still to do: verdict strip and section jump list on the CVE page, muted EOL chips, colour semantics, HTMX status announcements, watchlist per-row labels and focus handling, `<abbr>` definitions.
+**Implementation Notes:**
+- Landed earlier with other tasks: `tabindex="-1"` on `main` (TASK-027), em dashes removed from UI copy, the keyword-matches and source-status sentences reworded, the unsynced KEV wording. The search page already had a heading and title for the empty state, so that item needed no change.
+- **Verdict strip and jump list (`cve.html`):** a four-cell strip under the heading from data already on the page: Severity (the highest cached CVSS base score with its chip, or "Not scored"), KEV ("Exploited in the wild" in red with a glyph, "Not listed", or "Not synced yet"), EPSS, and Platforms ("N listed, M affected" or a "See section 4" link while the lazy section has not loaded, so the cell never goes stale after the swap). An "On this page" nav lists the sections with numbers; headings carry `data-n`, shown by CSS, so heading text and tests are unchanged. Numbers follow the page (the Weaknesses section is optional, so References is 5 or 6). No JSON API change.
+- **Colour meaning:** `.notice.eol` is now a muted inline notice (grey border, no fill, no glow); only `.notice.kev` keeps the red glow. The CVE ID heading is plain text (no `.accent`). Other red uses are KEV-derived (overdue chip, KEV tag, critical severity) or decorative (brand, page-title accent word). The red `tag-failing` source chip was left as is (a failing source is an error state); say if it should move to orange.
+- **Abbreviations:** `<abbr title>` for KEV, EPSS and CNA on the CVE page (first use; global dotted-underline style).
+- **Row headers:** CVE ids are `<th scope="row">` in the KEV tables (home, `/exploited`), the trending table and EPSS movers (the watchlist already used them). Three test regexes updated.
+- **HTMX status (`/static/sections.js`, new, text only):** a persistent `role="status"` line on the CVE page and the search page. A failed or timed-out lazy section (`htmx:responseError`, `sendError`, `timeout`) sets a visible warning, rewrites the placeholder's text and clears `aria-busy`; the "Load without waiting" link stays (the text lives in its own `<span class="load-text">`; an early version replaced the whole paragraph and deleted the link, found in the browser). A section loaded by a request announces "Loaded the ..." through `htmx:load` (the old element's events never reach the page); sections rendered with the page announce nothing.
+- **Watchlist (`watchlist.js`):** each button's accessible name includes its row ("Remove CVE-2021-44228", "Mark seen keyword x"); after Mark seen or Remove, focus goes to the same row's first button, the next row's, or the status line when the list is empty.
+- **Scroll regions (`/static/regions.js`, new, loaded on every page):** a table wrapper is a focusable labelled region only while it overflows (ResizeObserver); without JavaScript every region stays focusable as before.
+- **Owner question, same day ("if no platforms are affected, is there value in showing that section?"):** on a real CVE with no entries (a PAN-OS one) the section showed a filter form with nothing to filter and seven "no entry for this CVE" cards. Now, when there are no platform rows, no Microsoft or Red Hat text, and **every** platform source answered ok, the section is one sentence ("No affected platforms found. Every source checked ... answered and none lists this CVE.") plus a closed "Sources checked" list with each source's retrieval time and link. If any source failed, has not synced, or is unavailable (for example a distro mirror not yet loaded), the full detail stays, because "none found" would not be a safe claim. The heading, number and jump link are kept. Tests: 3 added.
+- **Found and fixed while verifying:** TASK-036's "keep my choice" fallback link was on the NVD placeholder, not the platforms one; the platforms link now carries `?platform=` and its test checks the right element.
+- Tests: `tests/test_web_cve.py` (+12) and `tests/test_web_exploited.py` (+1): strip content, honest pending state, jump targets exist and numbers have no gaps, plain h1, abbreviations, status line and scripts wired, EOL muted vs KEV loud (CSS), text-only scripts, watchlist labels and refocus (source checks), row headers. Both themes still pass the contrast tests.
+- **Browser-verified (Playwright, local copy):** CVE page at 1280 px (strip, jump list, numbers, muted end-of-life notice beside the red KEV notice) and 375 px (strip in two columns, no horizontal scroll); real lazy load announced "Loaded the affected platforms."; failure path with the section requests blocked (visible warning, placeholders updated, `aria-busy` cleared); real keyboard Remove on the watchlist (labels, focus on the next row, then on the status line). **Not verified:** actual screen reader speech (NVDA, VoiceOver); `tag-failing` colour decision; the `h2` number badges' announcement (CSS content; the jump list carries the same numbers).
 
 ---
 

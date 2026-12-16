@@ -2,7 +2,7 @@
 {% set nvd_metrics = v.metrics|selectattr("source", "equalto", "nvd")|list %}
 {% set nvd_cwes = v.cwes|selectattr("source", "equalto", "nvd")|list %}
 {% set s = v.sources.get("nvd") %}
-<section id="nvd" aria-labelledby="nvd-h">
+<section id="nvd" data-label="NVD analysis" aria-labelledby="nvd-h">
   <h3 id="nvd-h">NVD analysis</h3>
   {% if nvd_metrics %}
     {{ scores(nvd_metrics) }}

@@ -4,7 +4,7 @@
 <span id="nvd-count" hx-swap-oob="true"> ({{ "{:,}".format(kv.total_results) }})</span>
 <a id="nvd-jump" href="#nvd-kw-h" hx-swap-oob="true">NVD matches <span class="count">{{ "{:,}".format(kv.total_results) }}</span></a>
 {% endif %}
-<div id="nvd-body">
+<div id="nvd-body" data-label="NVD keyword matches">
   <p class="source">Keyword matches from NVD descriptions. They may include unrelated CVEs and miss CVEs that do not name the product.</p>
   {% if kv.hits %}
   {% macro hit_list(hits) %}

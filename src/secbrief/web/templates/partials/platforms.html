@@ -18,8 +18,23 @@
   {% if (other if fam == "other" else v.platforms|selectattr("family", "equalto", fam)|list) or ([] if fam == "other" else family_sources[fam])|select("in", v.sources)|list %}{% set _ = present.append(fam) %}{% endif %}
 {% endfor %}
 {% set hidden = present|reject("in", plat)|list if plat else [] %}
-<section id="platforms" aria-labelledby="platforms-h">
-  <h2 id="platforms-h">Affected platforms and remediation</h2>
+{# Nothing affected and every platform source answered: one line instead of seven "no entry" cards.
+   If any source failed or is unavailable the full detail stays, because "none found" is not safe then. #}
+{% set asked = [] %}
+{% for fam in known %}{% for sid in family_sources[fam] if sid in v.sources %}{% set _ = asked.append(v.sources[sid]) %}{% endfor %}{% endfor %}
+{% set vendor_text = v.advisories|selectattr("source_id", "in", ("msrc", "redhat"))|list %}
+{% set compact = not v.platforms and not vendor_text and asked and (asked|rejectattr("status", "equalto", "ok")|list|length == 0) %}
+{% if compact %}
+<section id="platforms" data-label="affected platforms" aria-labelledby="platforms-h">
+  <h2 id="platforms-h" data-n="4">Affected platforms and remediation</h2>
+  <p>No affected platforms found. Every source checked (Windows, Debian, Ubuntu, Red Hat, SUSE, Photon OS, Alpine and Amazon Linux) answered and none lists this CVE.</p>
+  <details><summary>Sources checked</summary>
+    <ul>{% for s in asked %}<li>{{ source_labels.get(s.source_id, s.source_id) }}: retrieved {{ s.retrieved_at|local_time }}{% if s.source_url.startswith("https://") %} · <a href="{{ s.source_url }}" rel="noopener noreferrer">source</a>{% endif %}</li>{% endfor %}</ul>
+  </details>
+</section>
+{% else %}
+<section id="platforms" data-label="affected platforms" aria-labelledby="platforms-h">
+  <h2 id="platforms-h" data-n="4">Affected platforms and remediation</h2>
   {% if present|length > 1 %}
   <form action="/cve/{{ v.cve_id }}" method="get" class="platform-filter" aria-label="Choose platforms to show">
     <fieldset>
@@ -109,3 +124,4 @@
   {% endfor %}
   {% endfor %}
 </section>
+{% endif %}
