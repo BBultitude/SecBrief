@@ -106,7 +106,7 @@ def test_per_cve_status_from_the_latest_attempt_and_the_last_success(engine: Eng
     assert rows["suse"].status == "never"
 
 
-def test_an_old_success_alone_is_still_ok_and_the_last_error_survives_a_later_success(
+def test_an_old_success_alone_is_still_ok_and_a_later_success_clears_the_error(
     engine: Engine,
 ) -> None:
     h = timedelta(hours=1)
@@ -114,9 +114,7 @@ def test_an_old_success_alone_is_still_ok_and_the_last_error_survives_a_later_su
     cve_source(engine, "CVE-2024-0002", "nvd", "error", 90 * h, 50 * h, "nvd: HTTP 429")
     cve_source(engine, "CVE-2024-0003", "nvd", "ok", 1 * h, 1 * h)
     row = by_id(per_cve_sources(engine, NOW))["nvd"]
-    assert (
-        row.status == "ok" and row.last_error == "nvd: HTTP 429"
-    )  # most recent failure is still reported
+    assert row.status == "ok" and row.last_error is None  # the latest attempt worked
 
 
 def test_the_internal_busy_marker_is_shown_in_words(engine: Engine) -> None:
@@ -170,6 +168,17 @@ def test_dataset_overdue_degraded_and_failing(engine: Engine) -> None:
     )
     assert rows["lifecycle_sync"].status == "failing" and rows["debian_sync"].status == "failing"
     assert rows["debian_sync"].last_success_at is None
+
+
+def test_a_later_successful_run_clears_the_dataset_error(engine: Engine) -> None:
+    h = timedelta(hours=1)
+    run(engine, "debian_sync", "error", 5 * h, "debian-tracker: timed out after 10.0s")
+    run(engine, "debian_sync", "ok", 1 * h)
+    row = by_id(datasets(engine, NOW, POLL))["debian_sync"]
+    assert row.status == "ok" and row.last_error is None
+    run(engine, "debian_sync", "error", timedelta(minutes=5), "debian-tracker: HTTP 502")
+    row = by_id(datasets(engine, NOW, POLL))["debian_sync"]
+    assert row.status == "degraded" and row.last_error == "debian-tracker: HTTP 502"
 
 
 def test_running_rows_are_ignored_and_the_poll_interval_comes_from_settings(engine: Engine) -> None:

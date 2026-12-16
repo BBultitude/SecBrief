@@ -123,6 +123,9 @@ def per_cve_sources(engine: Engine, now: datetime) -> list[SourceStatus]:
                 ),
                 {"s": sid},
             ).scalar()
+            # A later success clears the error: "Ok" beside an old error reads as a fault.
+            if latest == "ok":
+                error = None
             if error == "busy":  # stored by the lookup service when a request budget ran out
                 error = "Request budget exhausted; cached data was shown instead"
             last_success = _dt(agg[1])
@@ -155,7 +158,8 @@ def datasets(engine: Engine, now: datetime, news_poll: timedelta) -> list[Source
                 continue
             ok = next((r for r in rows if r.status == "ok"), None)
             last_success = _dt(ok.finished_at) if ok else None
-            error = next((r.error for r in rows if r.status != "ok" and r.error), None)
+            # Only the latest attempt's error: once a run succeeds the old failure is not repeated.
+            error = rows[0].error if rows[0].status != "ok" else None
             status = _classify(rows[0].status == "ok", last_success, now, interval * OVERDUE_FACTOR)
             out.append(
                 SourceStatus(
