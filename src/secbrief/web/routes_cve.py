@@ -1,14 +1,15 @@
 """Dashboard lookup box, CVE detail page (with HTMX progressive section), and CVE JSON API."""
 
 import asyncio
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from secbrief.connectors.errors import CveNotFound
 from secbrief.cve_id import cve_path, normalise_cve_id
 from secbrief.services.lookup import CanonicalUnavailable, CveView, LookupService
+from secbrief.services.platforms import FAMILY_ORDER
 from secbrief.web.ratelimit import enforce_lookup_miss
 from secbrief.web.routes_exploited import latest_kev
 from secbrief.web.routes_news import headlines
@@ -18,6 +19,25 @@ BAD_ID = "Invalid CVE ID. Expected format: CVE-YYYY-NNNN (for example CVE-2021-4
 NVD = "nvd"
 # Sources whose data is not rendered in the platforms section (everything else is).
 NON_PLATFORM_SOURCES = frozenset({"cve.org", "nvd", "epss"})
+PLATFORM_CHOICES = (*FAMILY_ORDER, "other")
+MAX_PLATFORM_VALUES = 20
+
+
+def platform_filter(platform: Annotated[list[str] | None, Query()] = None) -> tuple[str, ...]:
+    """`?platform=windows,redhat` (or the parameter repeated, as a form sends it). Empty means all.
+    Returned in page order. An unknown family is a 400, like the other filters."""
+    parts = [
+        x.strip().lower()
+        for value in (platform or [])[:MAX_PLATFORM_VALUES]
+        for x in value.split(",")
+    ]
+    parts = [x for x in parts if x]
+    bad = [x for x in parts if x not in PLATFORM_CHOICES]
+    if bad or len(parts) > len(PLATFORM_CHOICES) * 2:
+        raise HTTPException(
+            400, "Parameter 'platform' accepts: " + ", ".join(PLATFORM_CHOICES) + "."
+        )
+    return tuple(f for f in PLATFORM_CHOICES if f in parts)
 
 
 def _valid_id(raw: str) -> str:
@@ -73,7 +93,12 @@ def watchlist(request: Request) -> Response:
 
 
 @router.get("/cve/{cve_id}", response_class=HTMLResponse)
-async def cve_page(request: Request, cve_id: str, wait: bool = False) -> Response:
+async def cve_page(
+    request: Request,
+    cve_id: str,
+    wait: bool = False,
+    plat: tuple[str, ...] = Depends(platform_filter),
+) -> Response:
     cve_id = _valid_id(cve_id)
     view = await _load(request, cve_id, wait=wait)
     due = await asyncio.to_thread(_svc(request).due, cve_id, view)
@@ -84,11 +109,14 @@ async def cve_page(request: Request, cve_id: str, wait: bool = False) -> Respons
             "v": view,
             "pending": not wait and NVD in due,
             "pending_platforms": not wait and bool(set(due) - NON_PLATFORM_SOURCES),
+            "plat": plat,
         },
     )
 
 
-async def _section(request: Request, cve_id: str, template: str) -> Response:
+async def _section(
+    request: Request, cve_id: str, template: str, plat: tuple[str, ...] = ()
+) -> Response:
     cve_id = _valid_id(cve_id)
     svc = _svc(request)
     if await asyncio.to_thread(svc.view, cve_id) is None:
@@ -96,7 +124,7 @@ async def _section(request: Request, cve_id: str, template: str) -> Response:
     await svc.refresh_enrichment(cve_id)  # all due sources; concurrent section requests share it
     view = await asyncio.to_thread(svc.view, cve_id)
     return request.app.state.templates.TemplateResponse(  # type: ignore[no-any-return]
-        request, template, {"v": view}
+        request, template, {"v": view, "plat": plat}
     )
 
 
@@ -106,8 +134,10 @@ async def nvd_section(request: Request, cve_id: str) -> Response:
 
 
 @router.get("/cve/{cve_id}/section/platforms", response_class=HTMLResponse)
-async def platforms_section(request: Request, cve_id: str) -> Response:
-    return await _section(request, cve_id, "partials/platforms.html")
+async def platforms_section(
+    request: Request, cve_id: str, plat: tuple[str, ...] = Depends(platform_filter)
+) -> Response:
+    return await _section(request, cve_id, "partials/platforms.html", plat)
 
 
 def _iso(value: Any) -> str | None:

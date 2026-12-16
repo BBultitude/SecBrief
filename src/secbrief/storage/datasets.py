@@ -13,7 +13,9 @@ from typing import Any
 from sqlalchemy import Engine, delete, func, insert, or_, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
+from secbrief.news.store import MAX_CVES_FOR_GROUPING
 from secbrief.storage.db import reflect_tables
+from secbrief.storage.timeutil import to_utc_iso
 
 KEV_JOB = "kev_sync"
 EPSS_JOB = "epss_sync"
@@ -22,6 +24,10 @@ SNAPSHOT_DAYS = 30
 MOVER_DAYS = 7
 SOON_DAYS = 7  # a KEV due date this close counts as "soon" (filter and chip agree)
 OLDER_THAN_DAYS = 365
+TRENDING_DAYS = 7
+TRENDING_MIN_SOURCES = 2
+TRENDING_LIMIT = 10
+PER_CVE_FEED_CATEGORY = "Vendor"  # lists every fix (MSRC), so it says nothing about attention
 MIN_KEV_ROWS = 100  # a feed this small is a fault, not a catalogue: never mirror it
 MIN_EPSS_ROWS = 1000
 MAX_BAD_EPSS_FRACTION = 0.01
@@ -305,6 +311,76 @@ class Datasets:
             if age > OLDER_THAN_DAYS:
                 out.append({**r, "age_days": age})
         return out
+
+    def trending_cves(
+        self, now: datetime | None = None, limit: int = TRENDING_LIMIT
+    ) -> list[dict[str, Any]]:
+        """CVEs cited by at least TRENDING_MIN_SOURCES distinct news sources in the last
+        TRENDING_DAYS, with KEV flag and EPSS. Items citing more than MAX_CVES_FOR_GROUPING CVEs are
+        roundups and ignored (D-09); the Vendor category is not counted (see PER_CVE_FEED_CATEGORY).
+        Starts from recent items and joins on the (item_id, cve_id) key, so no extra index."""
+        item, src, link, kev, epss = (
+            self._t[n] for n in ("news_item", "news_source", "news_item_cve", "kev", "epss_latest")
+        )
+        cutoff = to_utc_iso((now or datetime.now(UTC)) - timedelta(days=TRENDING_DAYS))
+        recent = select(item.c.item_id).where(item.c.published_at >= cutoff)
+        cited = (
+            select(link.c.item_id, func.count().label("n"))
+            .where(link.c.item_id.in_(recent))
+            .group_by(link.c.item_id)
+            .subquery()
+        )
+        sources = func.count(func.distinct(item.c.source_id))
+        q = (
+            select(
+                link.c.cve_id,
+                sources.label("sources"),
+                func.max(item.c.published_at).label("latest"),
+                kev.c.cve_id.is_not(None).label("in_kev"),
+                epss.c.score.label("epss_score"),
+            )
+            .select_from(
+                link.join(item, item.c.item_id == link.c.item_id)
+                .join(src, src.c.source_id == item.c.source_id)
+                .join(cited, cited.c.item_id == link.c.item_id)
+                .outerjoin(kev, kev.c.cve_id == link.c.cve_id)
+                .outerjoin(epss, epss.c.cve_id == link.c.cve_id)
+            )
+            .where(
+                item.c.published_at >= cutoff,
+                cited.c.n <= MAX_CVES_FOR_GROUPING,
+                src.c.category != PER_CVE_FEED_CATEGORY,
+            )
+            .group_by(link.c.cve_id)
+            .having(sources >= TRENDING_MIN_SOURCES)
+            .order_by(
+                sources.desc(), kev.c.cve_id.is_not(None).desc(), epss.c.score.desc(), link.c.cve_id
+            )
+            .limit(limit)
+        )
+        with self._engine.connect() as c:
+            rows = [dict(r) for r in c.execute(q).mappings()]
+            names: dict[str, set[str]] = {}
+            if rows:
+                for cve_id, name in c.execute(
+                    select(link.c.cve_id, src.c.name)
+                    .select_from(
+                        link.join(item, item.c.item_id == link.c.item_id)
+                        .join(src, src.c.source_id == item.c.source_id)
+                        .join(cited, cited.c.item_id == link.c.item_id)
+                    )
+                    .where(
+                        link.c.cve_id.in_([r["cve_id"] for r in rows]),
+                        item.c.published_at >= cutoff,
+                        cited.c.n <= MAX_CVES_FOR_GROUPING,
+                        src.c.category != PER_CVE_FEED_CATEGORY,
+                    )
+                ):
+                    names.setdefault(cve_id, set()).add(name)
+        for r in rows:
+            r["source_names"] = sorted(names.get(r["cve_id"], ()))
+            r["in_kev"] = bool(r["in_kev"])
+        return rows
 
     def epss_movers(self, threshold: float, limit: int = 100) -> dict[str, Any]:
         """CVEs whose EPSS score rose by >= threshold versus a snapshot >= 7 days older."""

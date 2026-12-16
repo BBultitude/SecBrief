@@ -5,6 +5,7 @@
 {% set d = (v.description or "")|plain_text|replace("\r", " ")|replace("\n", " ")|trim -%}
 {% if d %}{{ d|truncate(155, True, "…") }}{% else %}{{ v.cve_id }}: severity, exploitation status and vendor remediation.{% endif %}
 {%- endblock %}
+{% block robots %}{% if plat %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
 {% block head %}<script type="module" src="/static/watchlist.js"></script>{% endblock %}
 {% block content %}
 {% set cna_metrics = v.metrics|selectattr("source", "equalto", "cna")|list %}
@@ -35,7 +36,7 @@
   {% if pending %}
   <section id="nvd" hx-get="/cve/{{ v.cve_id }}/section/nvd" hx-trigger="load" hx-swap="outerHTML" aria-busy="true">
     <h3>NVD analysis</h3>
-    <p>Loading NVD data… <a href="/cve/{{ v.cve_id }}?wait=1">Load without waiting for JavaScript</a></p>
+    <p>Loading NVD data… <a href="/cve/{{ v.cve_id }}?wait=1{% if plat %}&amp;platform={{ plat|join(',') }}{% endif %}">Load without waiting for JavaScript</a></p>
   </section>
   {% else %}
     {% include "partials/nvd.html" %}
@@ -72,7 +73,7 @@
 </section>
 
 {% if pending_platforms %}
-<section id="platforms" hx-get="/cve/{{ v.cve_id }}/section/platforms" hx-trigger="load" hx-swap="outerHTML" aria-busy="true">
+<section id="platforms" hx-get="/cve/{{ v.cve_id }}/section/platforms{% if plat %}?platform={{ plat|join(',') }}{% endif %}" hx-trigger="load" hx-swap="outerHTML" aria-busy="true">
   <h2>Affected platforms and remediation</h2>
   <p>Loading vendor remediation data… <a href="/cve/{{ v.cve_id }}?wait=1">Load without waiting for JavaScript</a></p>
 </section>

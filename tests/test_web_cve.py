@@ -246,3 +246,69 @@ def test_security_headers_and_no_inline_script_on_cve_page(client: TestClient) -
         assert r.headers[name] == value
     assert re.search(r"<script(?![^>]*\bsrc=)", r.text) is None
     assert re.search(r"\son[a-z]+\s*=", r.text) is None and "style=" not in r.text
+
+
+# --- platform filter (TASK-036) ---------------------------------------------------------------------------------------
+def _families(html: str) -> list[str]:
+    return re.findall(r'class="platform-family">\s*<h3>([^<]+)</h3>', html)
+
+
+def test_platform_filter_shows_only_the_chosen_families(client: TestClient) -> None:
+    every = _families(client.get(f"/cve/{LOG4J}?wait=1").text)
+    assert {"Windows", "Debian family", "Red Hat family", "SUSE"} <= set(every)
+    r = client.get(f"/cve/{LOG4J}?wait=1&platform=windows,redhat")
+    assert r.status_code == 200
+    assert _families(r.text) == ["Windows", "Red Hat family"]
+    assert "Hidden by your choice" in r.text and "Debian family" in r.text.split("Hidden by")[1]
+    assert r.text.count("Show all platforms") == 1 and f'href="/cve/{LOG4J}">Show all' in r.text
+    # vendor text follows its family: Microsoft and Red Hat stay, nothing else is added
+    assert "Microsoft exploitability assessment" in r.text and "Mitigations (Red Hat)" in r.text
+
+
+def test_platform_filter_hides_vendor_text_of_hidden_families(client: TestClient) -> None:
+    html = client.get(f"/cve/{LOG4J}?wait=1&platform=debian").text
+    assert _families(html) == ["Debian family"]
+    assert "Microsoft exploitability assessment" not in html and "Mitigations (Red Hat)" not in html
+
+
+def test_platform_filter_accepts_repeated_parameters_like_a_form_sends(client: TestClient) -> None:
+    html = client.get(f"/cve/{LOG4J}?wait=1&platform=suse&platform=alpine").text
+    assert _families(html) == ["SUSE", "Alpine Linux"]
+    assert 'value="suse" checked' in html and 'value="debian" checked' not in html
+
+
+def test_without_a_filter_every_family_shows_and_the_form_is_all_checked(
+    client: TestClient,
+) -> None:
+    html = client.get(f"/cve/{LOG4J}?wait=1").text
+    assert "Hidden by your choice" not in html and "Show all platforms" not in html
+    assert html.count('name="platform" type="checkbox"') >= 7
+    assert 'name="platform" type="checkbox" value="windows" checked' in html
+
+
+@pytest.mark.parametrize("bad", ["windows,nope", "<script>", "../x", "all", "windows;debian"])
+def test_unknown_platform_is_a_400_on_page_and_section(
+    client: TestClient, up: Upstream, bad: str
+) -> None:
+    for path in (f"/cve/{LOG4J}?wait=1", f"/cve/{LOG4J}/section/platforms"):
+        r = client.get(path, params={"platform": bad})
+        assert r.status_code == 400 and "platform" in r.text and "accepts" in r.text
+        assert "<script>" not in r.text
+
+
+def test_platform_choice_is_kept_by_the_progressive_load_and_the_no_js_link(
+    client: TestClient,
+) -> None:
+    r = client.get(f"/cve/{LOG4J}?platform=windows,redhat")
+    assert f'hx-get="/cve/{LOG4J}/section/platforms?platform=windows,redhat"' in r.text
+    assert f'href="/cve/{LOG4J}?wait=1&amp;platform=windows,redhat"' in r.text
+    sec = client.get(f"/cve/{LOG4J}/section/platforms?platform=windows,redhat").text
+    assert _families(sec) == ["Windows", "Red Hat family"]
+
+
+def test_filtered_cve_page_is_noindex_only_when_filtered(tmp_path: Path, up: Upstream) -> None:
+    for c in make_client(tmp_path, up, public_url="https://sec.example"):
+        plain = c.get(f"/cve/{LOG4J}?wait=1").text
+        filtered = c.get(f"/cve/{LOG4J}?wait=1&platform=windows").text
+        assert 'content="noindex' not in plain
+        assert '<meta name="robots" content="noindex,follow">' in filtered

@@ -11,13 +11,31 @@
 {% for sid, label, products in distro %}{% set _ = source_labels.update({sid: label}) %}{% endfor %}
 {% set known = FAMILY_ORDER|list %}
 {% set other = v.platforms|rejectattr("family", "in", known)|list %}
+{% set plat = plat|default(()) %}
+{# families that have something to show, so the filter only offers real choices #}
+{% set present = [] %}
+{% for fam in known + (["other"] if other else []) %}
+  {% if (other if fam == "other" else v.platforms|selectattr("family", "equalto", fam)|list) or ([] if fam == "other" else family_sources[fam])|select("in", v.sources)|list %}{% set _ = present.append(fam) %}{% endif %}
+{% endfor %}
+{% set hidden = present|reject("in", plat)|list if plat else [] %}
 <section id="platforms" aria-labelledby="platforms-h">
   <h2 id="platforms-h">Affected platforms and remediation</h2>
+  {% if present|length > 1 %}
+  <form action="/cve/{{ v.cve_id }}" method="get" class="platform-filter" aria-label="Choose platforms to show">
+    <fieldset>
+      <legend>Show platforms</legend>
+      {% for fam in present %}<span class="field check"><input id="pf-{{ fam }}" name="platform" type="checkbox" value="{{ fam }}"{% if not plat or fam in plat %} checked{% endif %}><label for="pf-{{ fam }}">{{ "Other platforms" if fam == "other" else FAMILY_LABELS[fam] }}</label></span>{% endfor %}
+      <button type="submit">Apply</button>
+      {% if plat %}<a href="/cve/{{ v.cve_id }}">Show all platforms</a>{% endif %}
+    </fieldset>
+  </form>
+  {% if hidden %}<p class="source">Hidden by your choice: {% for fam in hidden %}{{ "Other platforms" if fam == "other" else FAMILY_LABELS[fam] }}{{ ", " if not loop.last }}{% endfor %}.</p>{% endif %}
+  {% endif %}
   {% for fam in known + (["other"] if other else []) %}
   {% set rows = other if fam == "other" else v.platforms|selectattr("family", "equalto", fam)|list %}
   {% set sids = [] if fam == "other" else family_sources[fam] %}
   {% set queried = sids|select("in", v.sources)|list %}
-  {% if rows or queried %}
+  {% if (rows or queried) and (not plat or fam in plat) %}
   <div class="platform-family">
   <h3>{{ "Other platforms" if fam == "other" else FAMILY_LABELS[fam] }}</h3>
   {% if rows %}
@@ -81,7 +99,7 @@
   </div>
   {% endif %}
   {% endfor %}
-  {% for sid, vendor, plain in vendors %}
+  {% for sid, vendor, plain in vendors if not plat or ("windows" if sid == "msrc" else "redhat") in plat %}
   {% for kind, title in (("exploitability", vendor ~ " exploitability assessment"), ("mitigation", "Mitigations (" ~ vendor ~ ")"), ("workaround", "Workarounds (" ~ vendor ~ ")"), ("statement", "Statement (" ~ vendor ~ ")"), ("faq", "FAQ (" ~ vendor ~ ")")) %}
     {% set items = v.advisories|selectattr("source_id", "equalto", sid)|selectattr("kind", "equalto", kind)|list %}
     {% if items %}

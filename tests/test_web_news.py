@@ -267,14 +267,21 @@ def test_story_text_is_escaped_and_unsafe_links_are_not_rendered(client: TestCli
 
 
 # --- dashboard ----------------------------------------------------------------------------------------------
-def test_dashboard_shows_the_eight_latest_headlines(client: TestClient) -> None:
+def test_dashboard_shows_eight_headlines_and_holds_four_more_for_the_balancer(
+    client: TestClient,
+) -> None:
     html = client.get("/").text
     assert "Latest security news" in html and "No news has been fetched yet" in html
-    seed(client, {"itn": [post(n, title=f"Headline {n}", age_h=n) for n in range(12)]})
+    seed(client, {"itn": [post(n, title=f"Headline {n}", age_h=n) for n in range(15)]})
     html = client.get("/").text
-    shown = re.findall(r"<h3><a [^>]*>(Headline \d+)</a></h3>", html)
-    assert shown == [f"Headline {n}" for n in range(8)] and 'href="/news"' in html
-    assert 'action="/search"' in html  # the header search is on every page
+    articles = re.findall(
+        r'<article class="news-item compact"( hidden)?>\s*<h3><a [^>]*>(Headline \d+)</a>', html
+    )
+    assert [t for _, t in articles] == [f"Headline {n}" for n in range(12)]  # 12 sent, never 15
+    # without JavaScript only the first 8 show; /static/balance.js reveals the rest when they fit
+    assert [bool(h) for h, _ in articles] == [False] * 8 + [True] * 4
+    assert '<script src="/static/balance.js" defer></script>' in html
+    assert 'href="/news"' in html and 'action="/search"' in html
 
 
 TODAY_TAG = '<span class="tag">Today</span>'

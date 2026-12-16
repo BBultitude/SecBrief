@@ -55,9 +55,9 @@
 
 {# One news story. `level` is the heading level of the headline (2 on /news, 3 on the dashboard). `compact` is the
    landing-page row: headline, source and time. #}
-{% macro news_item(it, level=2, compact=false) %}
+{% macro news_item(it, level=2, compact=false, extra=false) %}
 {% set h = "h" ~ level %}
-<article class="news-item{% if compact %} compact{% endif %}">
+<article class="news-item{% if compact %} compact{% endif %}"{% if extra %} hidden{% endif %}>
   <{{ h }}>{% if it.canonical_url.startswith(("https://", "http://")) %}<a href="{{ it.canonical_url }}" rel="noopener noreferrer nofollow">{{ it.title }}</a>{% else %}{{ it.title }}{% endif %}</{{ h }}>
   {% if compact %}
   <p class="source meta"><span>{{ it.source_name }} · {{ it.category }}{% if it.published_at|is_today %} <span class="tag">Today</span>{% endif %}</span><time datetime="{{ it.published_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ it.published_at|local_time }}</time></p>

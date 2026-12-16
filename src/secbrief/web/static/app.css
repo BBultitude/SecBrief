@@ -140,6 +140,7 @@ section section { margin-block: 1.25rem 0; padding: 1.25rem 0 0; border-top: 1px
 /* landing and search: two panels side by side from 56rem (TASK-027) */
 .dash { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); } /* stretch: both panels end at the same height */
 .dash > .panel { margin: 0; }
+.dash.balancing { align-items: start; } /* set briefly by balance.js to compare the panels' own heights */
 @media (min-width: 62rem) { .dash { grid-template-columns: repeat(2, minmax(0, 1fr)); } } /* equal widths; stacked below this so the KEV table never scrolls */
 .panel h2 { font-size: 1.25rem; margin: 0; }
 .panel-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 0.5rem 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
@@ -250,6 +251,11 @@ button[disabled] { opacity: 0.6; cursor: not-allowed; }
 .filters .field.check input { width: 1.25rem; height: 1.25rem; flex: none; }
 .filters .field.actions { flex-direction: row; align-items: center; gap: 1rem; }
 .filters .actions button { height: 2.75rem; padding-block: 0; }
+.platform-filter fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.25rem; margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 0.5rem; min-width: 0; }
+.platform-filter legend { padding: 0 0.35rem; font-weight: 600; }
+.platform-filter .field.check { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+.platform-filter .field.check input { width: 1.25rem; height: 1.25rem; flex: none; }
+.platform-filter button { height: 2.75rem; padding-block: 0; }
 .filters input[type=text], .filters input[type=date], .filters select { width: 100%; flex: none; height: 2.75rem; }
 @media (min-width: 56rem) { .filters { grid-template-columns: 2fr 1fr 1fr 1fr auto; } }
 .pager { display: flex; gap: 1rem; margin-block: 1rem; }

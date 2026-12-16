@@ -1333,8 +1333,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - Full suite 817 passed (the one date-dependent test noted under TASK-033 deselected), ruff, mypy, Bandit clean.
 
 ---
-
-
+- **Follow-up 2026-12-16 (owner feedback, "news stories must count dynamically from the KEV panel's size"):** a fixed 8 headlines still left the panels uneven when KEV rows wrapped. `HEADLINES` is now 12 (the most the panel can show); the first 8 are visible without JavaScript and the other 4 carry `hidden`. `/static/balance.js` (new, no inline script) measures both panels on a wide screen and hides headlines from the end until the news panel is no taller than the KEV panel (minimum 3), then restores equal heights. It re-runs on resize and font load. Stacked layouts (under 62 rem) keep the plain 8. Browser-verified at 1000, 1280 and 1920 px (7 headlines, panels equal, no scrolling) and 375 px (8, no horizontal scroll). Test updated. Not verified: very slow font loads on the Pi (the script re-runs on font load).
 
 ---
 
@@ -1372,8 +1371,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - Full suite 833 passed (the one date-dependent test from TASK-033 still deselected), ruff, mypy, Bandit clean.
 
 ---
-
-
+- **Follow-up 2026-12-16 (owner feedback, "known ransomware use only shows recent"):** the page filters narrowed the same two windowed tables, so `ransomware=1`, `vendor=` or `due=` only searched the last 30 days. Now a vendor, ransomware or due filter **with no "Added since" date searches the whole catalogue** (newest first, capped at 500 rows with a stated message); the "Older CVEs newly exploited" table is hidden in that view because it describes the window. With a date (or with no filter) the page behaves as before. `/api/v1/kev` is unchanged: it keeps its documented `days` window (up to 365) or `since`. Tests: 3 added, 1 updated.
 
 ---
 
@@ -1382,7 +1380,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | UI |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** `/cve/{id}?platform=windows,redhat` shows only those platform families and collapses the rest, with a visible "Show all platforms" control. Stateless: no new browser storage.
@@ -1396,11 +1394,18 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** The progressive (htmx) and no-JavaScript paths could diverge. Mitigation: test both.
 
 **Acceptance Criteria:**
-- [ ] Known families filter the view; unknown families are rejected or ignored with a clear rule (decided in the approach note); empty means all.
-- [ ] Both the htmx section and the `?wait=1` page honour the filter.
-- [ ] Browser check; full suite, ruff, mypy pass.
+- [x] Known families filter the view; unknown families are rejected or ignored with a clear rule (decided in the approach note); empty means all.
+- [x] Both the htmx section and the `?wait=1` page honour the filter.
+- [x] Browser check; full suite, ruff, mypy pass.
 
-**Implementation Notes:** (to be completed)
+**Implementation Notes:**
+- `platform_filter` dependency in `routes_cve.py` (shared by `/cve/{id}` and `/cve/{id}/section/platforms`): accepts `platform=windows,redhat` or the parameter repeated (as the form sends it); values are the seven family ids plus `other`; case-insensitive; empty means all; **an unknown value is a 400** (decision per the Design-v3 draft, DC3-10, consistent with the other filters). Returned in page order.
+- `partials/platforms.html`: a "Show platforms" form (a checkbox per family that has something to show, GET, works without JavaScript) sits under the section heading when more than one family is present. Families not chosen are **omitted**, with one line listing them ("Hidden by your choice: ...") and a "Show all platforms" link. Collapsing by omission, not by `<details>`, avoids rendering every family twice. Vendor text sections (Microsoft, Red Hat) follow their family.
+- `cve.html`: the HTMX request and the "Load without waiting" link carry the choice; a filtered page is `noindex,follow` so the sitemap's canonical CVE pages stay the only indexed form. No new browser storage; no data or JSON API change.
+- `app.css`: `.platform-filter` (wraps on phones; 44 px tall touch rows).
+- Tests (`tests/test_web_cve.py`, 9): families shown and hidden, vendor text follows family, repeated parameter and form state, unfiltered page, five invalid values on both routes, progressive load and no-JavaScript link keep the choice, `noindex` only when filtered.
+- **Browser-verified (Playwright, local copy):** real form submit at 1280 px (Windows and Red Hat shown, five hidden and listed, boxes stay ticked) and at 375 px (no horizontal scroll, form wraps). Not verified: screen reader announcement of the form.
+
 
 ---
 
@@ -1409,7 +1414,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** A panel on `/exploited` lists CVEs cited by two or more distinct news sources in the last 7 days, ignoring roundup items that cite more than three CVEs (D-09), with their KEV flag and EPSS.
@@ -1423,11 +1428,17 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Query cost on the Pi. Mitigation: check the index first; the window is 7 days.
 
 **Acceptance Criteria:**
-- [ ] The two-source threshold, the roundup exclusion and the 7-day window are each tested.
-- [ ] KEV and EPSS cues show; the panel has an honest empty state.
-- [ ] Browser check; full suite, ruff, mypy pass.
+- [x] The two-source threshold, the roundup exclusion and the 7-day window are each tested.
+- [x] KEV and EPSS cues show; the panel has an honest empty state.
+- [x] Browser check; full suite, ruff, mypy pass.
 
-**Implementation Notes:** (to be completed)
+**Implementation Notes:**
+- `Datasets.trending_cves()` (`storage/datasets.py`): recent `news_item` rows (7 days, `ix_news_item_published_at`), joined to `news_item_cve` on its `(item_id, cve_id)` key, a per-item CVE count subquery (items citing more than `MAX_CVES_FOR_GROUPING` = 3 are roundups and ignored, D-09), `HAVING count(distinct source) >= 2`, left joins to `kev` and `epss_latest`. Ordered by source count, then KEV, then EPSS. Top 10, plus a second small query for the source names. **No new index and no migration:** the `news_item_cve` primary key already serves the join. Measured on the local copy (real synced news): 14 ms.
+- **Interpretation to confirm (Design-v3 draft DC3-11):** the "Vendor" category (the MSRC per-CVE feed, about 6,000 items) is **not counted** as a source. It lists every Microsoft CVE, so counting it would make any Patch Tuesday CVE with one news story look trending. If vendor advisory feeds are added later (DC3-22) they would need the same decision.
+- `/exploited` gains a "Trending in the news" panel between the KEV tables and EPSS movers: CVE, source count, source names, "In KEV" tag or "Not in KEV", EPSS (two decimals, matching the KEV table), in a keyboard-reachable scroll region; honest empty state. The KEV filters do not apply to it (the filter note still says "both KEV tables").
+- Tests (`tests/test_web_exploited.py`, 6): two-source threshold (a repeat from one source does not count), roundup exclusion, the 7-day window, vendor feed not counted, three-CVE stories do count, KEV flag, EPSS and ordering, empty state, unaffected by KEV filters.
+- **Browser-verified (Playwright, local copy):** five real trending CVEs at 1280 px; at 375 px the page has no horizontal scroll and the table scrolls inside its focusable region. Not verified: screen reader output of the table.
+
 
 ---
 

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import news_item, due_cell with context %}
 {% block description %}The latest CISA Known Exploited Vulnerabilities (KEV) additions and security news in one view. Look up any CVE for severity, exploitation status and vendor fixes.{% endblock %}
+{% block head %}<script src="/static/balance.js" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head">
   <div><p class="eyebrow">KEV · security news</p><h1>Vulnerability <span class="accent">briefing</span></h1></div>
@@ -36,7 +37,7 @@
       <a class="more" href="/news">More news</a>
     </div>
     {% if headlines %}
-      {% for it in headlines %}{{ news_item(it, 3, compact=true) }}{% endfor %}
+      {% for it in headlines %}{{ news_item(it, 3, compact=true, extra=loop.index > 8) }}{% endfor %}
     {% else %}
       <p>No news has been fetched yet. <a href="/news">News page</a></p>
     {% endif %}
