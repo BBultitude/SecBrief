@@ -28,7 +28,7 @@ docker compose up -d --build
 
 Open <http://127.0.0.1:8080>. Compose binds the port to the host's loopback address only, so the site is reachable from that machine (or through an SSH tunnel: `ssh -L 8080:127.0.0.1:8080 yourhost`).
 
-**First start.** The scheduler runs every background job once, staggered 30 seconds apart, so the data fills in over about five minutes: lifecycle dates, CISA KEV and EPSS, the Debian, Alpine and Amazon Linux databases, then news. Until a job has run, its pages say "not yet synced" or show no data. Watch progress on the **Sources** page (`/sources`). CVE pages work immediately: they fetch from the upstream sources when you open them.
+**First start.** The scheduler runs every background job once, staggered 30 seconds apart, so the data fills in over about five minutes: lifecycle dates, CISA KEV and EPSS, the Debian, Alpine and Amazon Linux databases, then news. Until a job has run, its pages say "not yet synced" or show no data. The local copy of the NVD CVE list is a larger download and takes longer: about 40 minutes without an NVD API key (see [The local NVD copy](#the-local-nvd-copy)). Watch progress on the **Sources** page (`/sources`). CVE pages work immediately: they fetch from the upstream sources when you open them.
 
 Check it is healthy:
 
@@ -67,6 +67,7 @@ then run `docker compose up -d` again to apply them. An empty value means "use t
 | `SECBRIEF_CVE_CACHE_TTL_HOURS` | `24` | How long a stored CVE record is considered fresh before it is refreshed from the sources. |
 | `SECBRIEF_KEYWORD_CACHE_TTL_HOURS` | `6` | How long stored product/keyword search results are considered fresh before NVD is asked again. |
 | `SECBRIEF_KEYWORD_QUERIES_PER_HOUR` | `60` | Most keyword searches sent to NVD per hour, in total. Counts against the same NVD allowance as CVE lookups. |
+| `SECBRIEF_NVD_SYNC_HOURS` | `6` | Hours between updates of the local copy of the NVD CVE list (a whole number from 1 to 24). See [The local NVD copy](#the-local-nvd-copy). |
 | `SECBRIEF_KEV_WINDOW_DAYS` | `30` | Window for the "added to KEV recently" list on the Exploited page. |
 | `SECBRIEF_EPSS_MOVER_THRESHOLD` | `0.1` | Minimum EPSS change that counts as a "mover" and as a watchlist change (0 to 1, exclusive of 0). |
 | `SECBRIEF_RATE_LIMIT_PER_MIN` | `60` | Per-client-IP request limit (health checks and static files are exempt). |
@@ -78,11 +79,15 @@ then run `docker compose up -d` again to apply them. An empty value means "use t
 | `SECBRIEF_LOG_LEVEL` | `INFO` | Logging verbosity: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
 | `SECBRIEF_NVD_API_KEY` | *(empty)* | Optional NVD API key (see [API keys](#api-keys)). Sent as a header only; never logged or shown. |
 
+### The local NVD copy
+
+SecBrief keeps a local copy of the NVD CVE list (identifiers, descriptions, dates, status and CVSS scores) so that product searches never depend on a live NVD call. On first start it downloads the whole list in the background: expect about 40 minutes without an NVD API key (NVD allows 5 requests per 30 seconds, and SecBrief always leaves some of that allowance free for CVE lookups). The site stays usable throughout, and the progress shows on the **Sources** page as "building" with the number of records held. If a download is interrupted it resumes where it stopped. Afterwards the copy is refreshed every `SECBRIEF_NVD_SYNC_HOURS` hours. The copy adds roughly half a gigabyte to the data volume. Until the next release switches search over to it, the copy is built and reported but not yet searched.
+
 ## API keys
 
 | Source | Key | How to get it | Without it |
 |---|---|---|---|
-| NVD | Optional and free | [Request an API key](https://nvd.nist.gov/developers/request-an-api-key) (email-verified), then set `SECBRIEF_NVD_API_KEY` | NVD allows 5 requests per 30 seconds instead of 50. SecBrief respects that limit itself, so busy periods show "Source busy" with cached data rather than errors. |
+| NVD | Optional and free | [Request an API key](https://nvd.nist.gov/developers/request-an-api-key) (email-verified), then set `SECBRIEF_NVD_API_KEY` | NVD allows 5 requests per 30 seconds instead of 50. SecBrief respects that limit itself, so busy periods show "Source busy" with cached data rather than errors. With a key the first download of the local NVD copy should take minutes rather than about 40. |
 | Every other source | Not needed | n/a | n/a |
 
 No GitHub token is needed. Keys are only ever sent to the NVD host, never written to logs (they are redacted) and never rendered in a page.
@@ -176,7 +181,7 @@ Alternatively, bind-mount a host directory at `/data` instead of the named volum
 
 ## Backup and restore
 
-All state is one SQLite database (WAL mode) in the volume, plus any override files. Everything in it can be re-fetched from the sources, but a backup saves the time and keeps your history. Expect roughly 160 MB after the first full sync, growing slowly with news and exploitation history.
+All state is one SQLite database (WAL mode) in the volume, plus any override files. Everything in it can be re-fetched from the sources, but a backup saves the time and keeps your history. Expect roughly 160 MB after the first full sync, growing slowly with news and exploitation history, plus an estimated 0.4 to 0.6 GB for the local NVD copy (an estimate until it has been measured on real hardware).
 
 **Back up while running** (consistent, uses SQLite's online backup), then copy it out and tidy up:
 
@@ -210,15 +215,15 @@ The backup file must be readable by other users on the host (for example mode `0
 SecBrief targets a Raspberry Pi 4 or 5 running a **64-bit** OS (the image is built for `linux/arm64` and `linux/amd64`; the arm64 build is produced by CI and has not yet been verified on real hardware, which is part of the v1.0.0 release checks).
 
 - **Use an SSD (USB or NVMe), not an SD card.** The database is written continuously (news polling, daily bulk syncs of several hundred thousand rows) and SD cards wear out. Mount the SSD and keep the Docker data directory (or the `/data` bind mount) on it.
-- Memory: measured on x86-64, the container idles at roughly 75-100 MiB and peaks near 200 MiB during the largest daily sync (the Debian Security Tracker). The design budget is 512 MB.
-- Disk: allow at least 1 GB free.
+- Memory: measured on x86-64, the container idles at roughly 75-100 MiB and peaks near 200 MiB during the largest daily sync (the Debian Security Tracker). The design budget is 512 MB. The local NVD copy's first download has not been measured on a Pi yet; the design ceiling for it is 256 MiB.
+- Disk: allow at least 2 GB free (the local NVD copy adds roughly half a gigabyte).
 - The first full sync downloads a few tens of MB and writes several hundred thousand rows; on a Pi expect it to take longer than the five minutes seen on a PC.
 
 ## Operating
 
 - **Logs:** JSON, one object per line, on stdout: `docker compose logs -f secbrief`. Rotation is up to your Docker logging configuration. The app does not log client IP addresses (access logging is off); it keeps them in memory only to apply the rate limits.
 - **Health:** `/healthz` (process and database check, used by the container healthcheck) and the **Sources** page `/sources` (also JSON at `/api/v1/sources/status`) show whether each source, dataset and feed is working, with the last success and last error.
-- **Data freshness:** KEV every 6 hours; EPSS, lifecycle data and the Debian, Alpine and Amazon Linux databases daily; news every `SECBRIEF_NEWS_POLL_MINUTES`. CVE records are refreshed when opened after `SECBRIEF_CVE_CACHE_TTL_HOURS`. If a source is down the site shows the last good data marked stale.
+- **Data freshness:** KEV every 6 hours; the local NVD copy every `SECBRIEF_NVD_SYNC_HOURS` hours (6 by default); EPSS, lifecycle data and the Debian, Alpine and Amazon Linux databases daily; news every `SECBRIEF_NEWS_POLL_MINUTES`. CVE records are refreshed when opened after `SECBRIEF_CVE_CACHE_TTL_HOURS`. If a source is down the site shows the last good data marked stale.
 - **Single worker:** by design there is exactly one application process (it owns the scheduler and the database writes). Do not run several replicas against one volume.
 
 ### Troubleshooting

@@ -226,6 +226,7 @@ td ul { margin: 0.25rem 0 0; padding-left: 1.1rem; }
 .tag-degraded, .tag-stale { color: var(--orange); } .tag-degraded::before, .tag-stale::before { content: "! "; }
 .tag-failing { color: var(--red); } .tag-failing::before { content: "✕ "; }
 .tag-never, .tag-disabled { color: var(--muted); }
+.tag-building { color: var(--blue); } .tag-building::before { content: "… "; }
 tr.changed .tag, .tag.changed { color: var(--orange); }
 .due-overdue { color: var(--red); } .due-overdue::before { content: "! "; }
 .due-soon { color: var(--orange); } .due-soon::before { content: "! "; }

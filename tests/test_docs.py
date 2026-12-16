@@ -50,6 +50,7 @@ def test_documented_defaults_match_the_code() -> None:
         "SECBRIEF_NEWS_POLL_MINUTES": s.news_poll_minutes,
         "SECBRIEF_NEWS_GROUP_SIMILARITY": s.news_group_similarity,
         "SECBRIEF_CVE_CACHE_TTL_HOURS": s.cve_cache_ttl_hours,
+        "SECBRIEF_NVD_SYNC_HOURS": s.nvd_sync_hours,
         "SECBRIEF_KEYWORD_CACHE_TTL_HOURS": s.keyword_cache_ttl_hours,
         "SECBRIEF_KEYWORD_QUERIES_PER_HOUR": s.keyword_queries_per_hour,
         "SECBRIEF_KEV_WINDOW_DAYS": s.kev_window_days,

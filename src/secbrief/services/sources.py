@@ -8,6 +8,7 @@ datasets (health from `sync_run`) and news feeds (health from `news_source`). St
 - failing: no recent success and the latest attempt failed
 - stale: the last run succeeded but is overdue (more than two intervals old)
 - never: no attempt recorded yet;  disabled: a feed switched off in feeds.yaml
+- building: the NVD search index is still doing its first full load (not a fault)
 """
 
 from dataclasses import dataclass
@@ -22,7 +23,9 @@ from secbrief.storage.amazon import AMAZON_JOB
 from secbrief.storage.datasets import EPSS_JOB, KEV_JOB
 from secbrief.storage.debian import DEBIAN_JOB
 from secbrief.storage.lifecycle import LIFECYCLE_JOB
+from secbrief.storage.nvd_mirror import NVD_SYNC_JOB, NvdMirrorStore
 
+NVD_STALE_AFTER = timedelta(hours=24)  # four missed runs at the default interval (Design-v3 §7.14)
 RECENT = timedelta(hours=24)  # how recent a success must be for "degraded" rather than "failing"
 OVERDUE_FACTOR = 2
 ATTENTION = frozenset({"degraded", "failing", "stale"})
@@ -71,6 +74,7 @@ class SourceStatus:
     last_attempt_at: datetime | None
     last_error: str | None
     detail: str = ""  # e.g. region/category for a feed, the interval for a dataset
+    extra: tuple[tuple[str, Any], ...] = ()  # additive JSON fields (the NVD index row)
 
     @property
     def needs_attention(self) -> bool:
@@ -169,6 +173,43 @@ def datasets(engine: Engine, now: datetime, news_poll: timedelta) -> list[Source
     return out
 
 
+def nvd_mirror(engine: Engine, now: datetime) -> SourceStatus:
+    """The local NVD search index (Design-v3 §7.14): never / building / ok / failing / stale."""
+    st = NvdMirrorStore(engine).state()
+    last_success, last_attempt = _dt(st.last_success_at), _dt(st.last_attempt_at)
+    if last_attempt is None:
+        status = "never"
+    elif st.mode == "backfill":
+        status = "failing" if st.last_error else "building"
+    elif last_success is None or now - last_success > NVD_STALE_AFTER:
+        status = "stale"
+    else:
+        status = "failing" if st.last_error else "ok"
+    if status == "never":
+        detail = "waiting for the first run"
+    elif st.mode == "backfill":
+        total = f"{st.total_results:,}" if st.total_results else "?"
+        detail = f"{st.records_held:,} of {total} records"
+    else:
+        detail = f"{st.records_held:,} records, incremental"
+    return SourceStatus(
+        NVD_SYNC_JOB,
+        "dataset",
+        "NVD CVE list (search index)",
+        "https://nvd.nist.gov/developers/vulnerabilities",
+        status,
+        last_success,
+        last_attempt,
+        st.last_error,
+        detail,
+        (
+            ("records_held", st.records_held),
+            ("total_results", st.total_results),
+            ("mode", st.mode),
+        ),
+    )
+
+
 def _every(interval: timedelta) -> str:
     minutes = int(interval.total_seconds() // 60)
     return (
@@ -221,7 +262,12 @@ def collect(
 ) -> list[SourceStatus]:
     now = now or datetime.now(UTC)
     poll = timedelta(minutes=news_poll_minutes)
-    return [*per_cve_sources(engine, now), *datasets(engine, now, poll), *feeds(engine, now, poll)]
+    return [
+        *per_cve_sources(engine, now),
+        *datasets(engine, now, poll),
+        nvd_mirror(engine, now),
+        *feeds(engine, now, poll),
+    ]
 
 
 def as_json(rows: list[SourceStatus], now: datetime) -> dict[str, Any]:
@@ -242,6 +288,7 @@ def as_json(rows: list[SourceStatus], now: datetime) -> dict[str, Any]:
                 "last_attempt_at": iso(r.last_attempt_at),
                 "last_error": r.last_error,
                 "detail": r.detail or None,
+                **dict(r.extra),
             }
             for r in rows
         ],

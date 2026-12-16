@@ -7,8 +7,10 @@ share a dataset never overlap. Requires a single application process (one Uvicor
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
@@ -29,6 +31,7 @@ class Job:
     interval: timedelta
     func: JobFunc  # returns the number of records changed
     dataset: str | None = None  # jobs sharing a dataset never run concurrently (default: name)
+    heavy: bool = False  # bulk jobs hold the shared heavy-job lock for the whole run (§7.7)
 
 
 class Scheduler:
@@ -46,6 +49,8 @@ class Scheduler:
         self._now = now
         self._jobs: dict[str, Job] = {}
         self._locks: dict[str, asyncio.Lock] = {}
+        # Bulk jobs never overlap: this keeps peak memory and SQLite write-lock time from stacking.
+        self.heavy_lock = asyncio.Lock()
         self._aps = AsyncIOScheduler(timezone=UTC)
         self.add(Job(PRUNE_JOB, timedelta(days=1), self._prune))
 
@@ -84,7 +89,7 @@ class Scheduler:
     async def run(self, name: str) -> None:
         """Run a job now (used by the scheduler and, directly, by tests)."""
         job = self._jobs[name]
-        async with self._locks[job.dataset or name]:
+        async with self._locks[job.dataset or name], self._heavy(job):
             run_id = await asyncio.to_thread(self._begin, name)
             status, changed, error = "ok", 0, None
             try:
@@ -93,6 +98,9 @@ class Scheduler:
                 log.exception("job failed: %s", name)
                 status, error = "error", f"{type(exc).__name__}: {exc}"[:500]
             await asyncio.to_thread(self._finish, run_id, status, changed, error)
+
+    def _heavy(self, job: Job) -> AbstractAsyncContextManager[Any]:
+        return self.heavy_lock if job.heavy else nullcontext()
 
     # --- maintenance -----------------------------------------------------------------------
     def _prune_sync(self) -> int:

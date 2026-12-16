@@ -23,21 +23,25 @@ class Budget:
         while self._stamps and now - self._stamps[0] >= self.window_seconds:
             self._stamps.popleft()
 
-    def try_acquire(self) -> bool:
+    def try_acquire(self, reserve: int = 0) -> bool:
+        """Take a slot only if at least `reserve` slots would remain free afterwards."""
         now = self._clock()
         self._prune(now)
-        if len(self._stamps) >= self.max_requests:
+        if len(self._stamps) >= self.max_requests - reserve:
             return False
         self._stamps.append(now)
         return True
 
-    def retry_after(self) -> float:
-        """Seconds until a slot frees up (0 if one is free now)."""
+    def retry_after(self, reserve: int = 0) -> float:
+        """Seconds until `try_acquire(reserve)` would succeed (0 if it would now)."""
         now = self._clock()
         self._prune(now)
-        if len(self._stamps) < self.max_requests:
+        over = len(self._stamps) - (self.max_requests - reserve) + 1  # stamps that must expire
+        if over <= 0:
             return 0.0
-        return self._stamps[0] + self.window_seconds - now
+        if over > len(self._stamps):  # the reserve alone exceeds the budget: never
+            return self.window_seconds
+        return self._stamps[over - 1] + self.window_seconds - now
 
     def idle(self) -> bool:
         self._prune(self._clock())

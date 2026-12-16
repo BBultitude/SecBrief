@@ -13,6 +13,7 @@ from sqlalchemy import Engine, text
 
 from secbrief.connectors.cveorg import CveOrgConnector
 from secbrief.connectors.debian import (
+    DEBIAN_TIMEOUT_S,
     DebianCveConnector,
     DebianTrackerConnector,
     debian_findings,
@@ -429,3 +430,9 @@ def test_no_remediation_message_for_open_packages(client: TestClient, up: Upstre
     up.ubuntu_status = 404
     sec = section(client.get("/cve/CVE-2023-44487?wait=1").text)  # dnsdist: end-of-life on bookworm
     assert "will not fix" in sec and "No vendor remediation published (as of " in sec
+
+
+def test_debian_client_waits_up_to_two_minutes_for_a_slow_tracker() -> None:
+    client = DebianTrackerConnector.build_client(timeout_s=DEBIAN_TIMEOUT_S)
+    assert DEBIAN_TIMEOUT_S == 120 and client.timeout_s == 120
+    assert client._http.timeout.read == 120 and client._http.timeout.connect == 120  # noqa: SLF001

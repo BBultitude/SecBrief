@@ -1542,7 +1542,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | In progress |
 | Priority | High |
 
 **Description:** Build the local NVD mirror (Design-v3 §7.12, §8.6, §9; N3-01): migration creating `nvd_cve`, `nvd_fts` and `nvd_sync_state`; the `nvd_sync` scheduled job (resumable backfill by `startIndex`, then incremental `lastMod` windows of ≤ 120 days every `SECBRIEF_NVD_SYNC_HOURS`, backfill-start rule, 1-hour overlap, 3 retries at 30/60/120 s); the NVD reserve rule in the rate limiter (§7.2: sync leaves ≥ 2 slots without a key, ≥ 25 with); the heavy-job lock for bulk jobs (§7.7); the `nvd_sync` row on `/sources` and in `/api/v1/sources/status` with the `building` state (§7.14). The v2 keyword path keeps working during this task.
@@ -1556,19 +1556,39 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Pi memory and SQLite write-lock contention during the backfill; NVD response variability. Mitigation: one transaction per page with pause; lock released between pages; 256 MiB ceiling measured on the Pi (P-06); page size reducible.
 
 **Acceptance Criteria:**
-- [ ] Migration 1 is additive and reversible; no existing table altered.
-- [ ] Backfill resumes from `next_start_index` after a restart or failure (tested).
-- [ ] Incremental runs split any gap into windows of ≤ 120 days, oldest first; the first incremental window starts at `backfill_started_at − 1 h` (tested, including a gap > 120 days).
-- [ ] The sync never leaves fewer than 2 (no key) / 25 (key) NVD slots in a window; a lookup started during a backfill is never delayed by the sync (integration test).
-- [ ] No two heavy jobs run concurrently (integration test).
-- [ ] Rejected records are stored with `is_rejected = 1` and are not in `nvd_fts`.
-- [ ] Pages over 50 MB, or failing count or id validation, are refused and counted as failures.
-- [ ] `/sources` and `/api/v1/sources/status` show `nvd_sync` with state (`never` / `building` N of M / `ok` / `failing` / `stale` after 24 h), records held, mode, last success, attempt and error.
-- [ ] Live contract tests added: one NVD CVE list page (small `resultsPerPage`) and one `lastMod` window.
+- [x] Migration 1 is additive and reversible; no existing table altered.
+- [x] Backfill resumes from `next_start_index` after a restart or failure (tested).
+- [x] Incremental runs split any gap into windows of ≤ 120 days, oldest first; the first incremental window starts at `backfill_started_at − 1 h` (tested, including a gap > 120 days).
+- [x] The sync never leaves fewer than 2 (no key) / 25 (key) NVD slots in a window; a lookup started during a backfill is never delayed by the sync (integration test).
+- [x] No two heavy jobs run concurrently (integration test).
+- [x] Rejected records are stored with `is_rejected = 1` and are not in `nvd_fts`.
+- [x] Pages over 50 MB, or failing count or id validation, are refused and counted as failures.
+- [x] `/sources` and `/api/v1/sources/status` show `nvd_sync` with state (`never` / `building` N of M / `ok` / `failing` / `stale` after 24 h), records held, mode, last success, attempt and error.
+- [x] Live contract tests added: one NVD CVE list page (small `resultsPerPage`) and one `lastMod` window.
 - [ ] **Pi verification (P-06, P-07, P-08):** full backfill on a Pi 4 without a key; record duration, process `VmHWM`, database size, cached CVE page time and `/search` time during and after; peak ≤ 256 MiB and duration ≤ 60 minutes, or the shortfall and the chosen page size reported to the owner before TASK-041 starts.
-- [ ] README: new setting, the mirror, and first-start expectations. Full suite, ruff, mypy, Bandit pass.
+- [x] README: new setting, the mirror, and first-start expectations. Full suite, ruff, mypy, Bandit pass.
+
+**Implementation Notes:**
+*In progress: code complete and verified locally on x86-64; the Pi verification (P-06, P-07, P-08) is the one open criterion and gates TASK-041.*
+- **Built:** migration `0009_nvd_mirror` (`nvd_cve`, `nvd_fts` external-content FTS5, `nvd_sync_state` single row; downgrade drops only these); `connectors/nvd_list.py` (page parser and `NvdListConnector`, 50 MB cap via `get_limited`); `storage/nvd_mirror.py` (one transaction per page, FTS5 `'delete'` of the old values before a replace, skipped for a row that was rejected because it is not in the index); `services/nvd_sync.py` (backfill, incremental windows, retries at 30/60/120 s, waits for a request slot instead of failing); `Budget.try_acquire(reserve)` / `retry_after(reserve)` and `UpstreamClient(reserve=)`; a second NVD client sharing the lookup budget with reserve 2 (no key) or 25 (key); `Scheduler.heavy_lock` and `Job.heavy`; `SECBRIEF_NVD_SYNC_HOURS` (1 to 24, default 6); the `nvd_sync` row on `/sources` and `/api/v1/sources/status` (additive `records_held`, `total_results`, `mode`); `.tag-building` style.
+- **Heavy-job lock:** `epss_sync`, `debian_sync`, `alpine_sync` and `amazon_sync` are `heavy=True` and hold the lock for the whole run (dataset lock first, then heavy lock, so `epss_prune` is still serialised against `epss_sync`). `nvd_sync` is not `heavy` at job level: it takes the same lock itself around each page, so a bulk job waits at most one page (tested).
+- **Deviations from the wording of the design, all inside its intent:**
+  1. **Window length 119 days, not 120.** NVD rejects a range over 120 days and the boundary is not documented as inclusive or exclusive, so the sync stays one day inside it. Not confirmed against the live API.
+  2. **Page validation uses the requested page size.** NVD's `resultsPerPage` field is the number of records in that response, so comparing against it proves nothing. The expected count is `min(requested, totalResults - startIndex)`.
+  3. **Health state during a backfill:** `building` normally, but `failing` if the latest run failed (otherwise a backfill that never progresses would read as healthy). `building` does not count towards "needs attention".
+  4. **Backfill and incremental are separate runs.** The run that finishes the backfill ends there; the first incremental run follows at the next interval (or start-up), and covers the crawl period through the backfill-start rule.
+  5. **A failed backfill run resumes at the next scheduled run (up to `SECBRIEF_NVD_SYNC_HOURS`) or at start-up**, as the design says. Within one run a page gets three retries. If a faster resume is wanted that is a design change.
+  6. Revision numbers: this is `0009`. TASK-041's keyword-table drop ("migration 3") will be `0010` and TASK-043's CNA table ("migration 2") `0011`, because Alembic is linear and the sequence runs 041 before 043.
+  7. `/about` wording about the local copy is left to TASK-041, because search does not use the mirror until then. README states that plainly.
+- **Outside this task, at the owner's direction (2026-12-16):** the Debian tracker download timeout is raised from 10 s to 120 s (`DEBIAN_TIMEOUT_S`, response wait and each read) after prod showed `debian-tracker: timed out after 10.0s`. **If Debian still fails, the agreed fallback is the tracker's own source data (`data/CVE/list` in the Salsa security-tracker repository); that changes the fetch and parse approach and needs Design-v4 first.** Prod also showed `alpine_sync` failing with `database is locked`; the heavy-job lock addresses overlapping bulk writers, but this is unconfirmed until it runs in prod.
+- **Tests:** `tests/test_nvd_mirror.py` (30): reserve budget, parser (metric choice, rejected, no English description, malformed pages, short last page, oversized page), store and FTS integrity (including `integrity-check`), backfill, resume after failure, retry schedule, incremental windows including a 300-day gap, failed window keeps progress, reserve never breached and lookups not delayed, heavy jobs never overlap, a bulk job waits at most one page, `register_jobs`, migration down, setting range, health states and the JSON fields. Also: `tests/test_distro.py` (Debian timeout), `tests/test_docs.py` (new setting), `tests/test_storage.py` (table set, head `0009`), `tests/test_keyword.py` (the 0008 downgrade test now steps down from 0009 first). Live contract tests added in `tests/contract/test_nvd_list_live.py` (one list page, one `lastMod` window): **collected but not run** (they call the real NVD API and run in the weekly `contract.yml`).
+- **Results:** full suite, ruff, ruff format, mypy strict and Bandit pass: 910 passed, 36 contract tests deselected (2026-12-16). Browser-verified (Playwright, local copy with a scratch database and the scheduler off, so no live NVD call): the `nvd_sync` row on `/sources` in `never`, `building` and `ok` at 1280 px and 375 px, light and dark. `failing` and `stale` are covered by tests only.
+- **Docs:** README updated: the setting, a "The local NVD copy" section (about 40 minutes without a key, resumable, visible on Sources, not yet searched until TASK-041), first-start, disk (2 GB), memory (not yet measured on a Pi), data freshness and API-key notes. Compose passes `SECBRIEF_NVD_SYNC_HOURS`.
+- **Not verified:** any call to the real NVD API (page shape, the 119-day window, real page sizes and timings); memory and duration on the Pi; disk size of the mirror (the 0.4 to 0.6 GB in the README is the design's estimate).
+- **Open (owner):** run the Pi verification: full no-key backfill on a Pi 4, record duration, process `VmHWM`, database size, cached CVE page time and `/search` time during and after. Peak must be at most 256 MiB and duration at most 60 minutes. If not, reduce `PAGE_SIZE` in `connectors/nvd_list.py` (1,000, then 500) and report before TASK-041 starts. Record the outcome here, set P-06 to P-08 resolved, and mark this task Complete.
 
 ---
+
 
 ### TASK-041: Search switch-over and retirement of the live keyword path
 

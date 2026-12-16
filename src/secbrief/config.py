@@ -25,6 +25,13 @@ def _int(env: Mapping[str, str], name: str, default: int) -> int:
     return value
 
 
+def _hours(env: Mapping[str, str], name: str, default: int) -> int:
+    value = _int(env, name, default)
+    if value > 24:
+        raise ValueError(f"{name} must be between 1 and 24")
+    return value
+
+
 def _float(env: Mapping[str, str], name: str, default: float) -> float:
     raw = env.get(name, "").strip()
     if not raw:
@@ -55,6 +62,7 @@ class Settings:
     news_retention_days: int = 360
     news_poll_minutes: int = 30
     news_group_similarity: float = 0.6
+    nvd_sync_hours: int = 6
     public_url: str = ""  # own origin, e.g. https://security.example.com; empty = not indexed
     nvd_api_key: str = field(default="", repr=False)  # secret: never logged or rendered
 
@@ -97,6 +105,7 @@ class Settings:
             news_retention_days=_int(env, "SECBRIEF_NEWS_RETENTION_DAYS", 360),
             news_poll_minutes=_int(env, "SECBRIEF_NEWS_POLL_MINUTES", 30),
             news_group_similarity=_float(env, "SECBRIEF_NEWS_GROUP_SIMILARITY", 0.6),
+            nvd_sync_hours=_hours(env, "SECBRIEF_NVD_SYNC_HOURS", 6),
             public_url=public_url,
             nvd_api_key=env.get("SECBRIEF_NVD_API_KEY", "").strip(),
         )

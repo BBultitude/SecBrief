@@ -8,7 +8,7 @@ from alembic.config import Config
 from sqlalchemy import Engine, MetaData, create_engine, event
 
 DB_FILENAME = "secbrief.db"
-_FTS_PREFIXES = ("cve_fts", "news_fts")
+_FTS_PREFIXES = ("cve_fts", "news_fts", "nvd_fts")
 
 
 def database_path(data_dir: Path) -> Path:

@@ -15,12 +15,14 @@ from secbrief.news.ingester import NewsIngester
 from secbrief.news.store import NEWS_POLL_JOB, NEWS_PURGE_JOB, NewsStore
 from secbrief.scheduler.runner import Job, Scheduler
 from secbrief.services.lookup import CanonicalUnavailable, LookupService
+from secbrief.services.nvd_sync import NvdSyncService
 from secbrief.storage.alpine import ALPINE_JOB
 from secbrief.storage.amazon import AMAZON_JOB
 from secbrief.storage.datasets import EPSS_JOB, KEV_JOB, Datasets
 from secbrief.storage.debian import DEBIAN_JOB
 from secbrief.storage.keywords import KEYWORD_PRUNE_JOB, KeywordStore
 from secbrief.storage.lifecycle import LIFECYCLE_JOB
+from secbrief.storage.nvd_mirror import NVD_SYNC_JOB
 
 log = logging.getLogger("secbrief.jobs")
 PREFETCH_CAP = 50  # per KEV sync: bounds upstream use on a large catalogue change
@@ -65,6 +67,8 @@ def register_jobs(
     news_poll_minutes: int = 30,
     news_retention_days: int = 360,
     keyword_store: KeywordStore | None = None,
+    nvd: NvdSyncService | None = None,
+    nvd_sync_hours: int = 6,
 ) -> None:
     async def kev_job() -> int:
         changed = await kev.sync()
@@ -75,14 +79,14 @@ def register_jobs(
         return await asyncio.to_thread(datasets.prune_epss_snapshots)
 
     scheduler.add(Job(KEV_JOB, timedelta(hours=6), kev_job, dataset="kev"))
-    scheduler.add(Job(EPSS_JOB, timedelta(days=1), epss.sync, dataset="epss"))
+    scheduler.add(Job(EPSS_JOB, timedelta(days=1), epss.sync, dataset="epss", heavy=True))
     scheduler.add(Job(LIFECYCLE_JOB, timedelta(days=1), lifecycle.sync, dataset="lifecycle"))
-    scheduler.add(Job(DEBIAN_JOB, timedelta(days=1), debian.sync, dataset="debian"))
+    scheduler.add(Job(DEBIAN_JOB, timedelta(days=1), debian.sync, dataset="debian", heavy=True))
     scheduler.add(Job("epss_prune", timedelta(days=1), prune_job, dataset="epss"))
     if alpine is not None:
-        scheduler.add(Job(ALPINE_JOB, timedelta(days=1), alpine.sync, dataset="alpine"))
+        scheduler.add(Job(ALPINE_JOB, timedelta(days=1), alpine.sync, dataset="alpine", heavy=True))
     if amazon is not None:
-        scheduler.add(Job(AMAZON_JOB, timedelta(days=1), amazon.sync, dataset="amazon"))
+        scheduler.add(Job(AMAZON_JOB, timedelta(days=1), amazon.sync, dataset="amazon", heavy=True))
     if news is not None and news_store is not None:
 
         async def purge_news() -> int:
@@ -98,3 +102,6 @@ def register_jobs(
             return await asyncio.to_thread(keyword_store.prune, datetime.now(UTC))
 
         scheduler.add(Job(KEYWORD_PRUNE_JOB, timedelta(days=1), prune_keywords, dataset="keyword"))
+    if nvd is not None:
+        # Not `heavy`: the sync takes the heavy lock itself, one page at a time.
+        scheduler.add(Job(NVD_SYNC_JOB, timedelta(hours=nvd_sync_hours), nvd.sync, dataset="nvd"))

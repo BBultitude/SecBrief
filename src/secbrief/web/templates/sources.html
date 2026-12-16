@@ -25,7 +25,7 @@
   <p class="lede">Where the data on this site comes from, and whether each source is working. Checked {{ now|local_time }}.</p>
 </div>
 {% if attention %}<p class="notice warn"><strong>{{ attention }} source{{ "s" if attention != 1 else "" }} need attention.</strong> The site keeps showing the last good data and marks it stale.</p>{% else %}<p class="notice">No source currently needs attention.</p>{% endif %}
-<p class="source"><strong>Status:</strong> <em>Ok</em> the latest attempt worked. <em>Degraded</em> the latest attempt failed but the source worked in the last 24 hours (or two intervals for scheduled work). <em>Failing</em> no recent success. <em>Stale</em> the last run worked but is overdue. <em>Never</em> not tried yet. <em>Disabled</em> switched off in the feed list.</p>
+<p class="source"><strong>Status:</strong> <em>Ok</em> the latest attempt worked. <em>Degraded</em> the latest attempt failed but the source worked in the last 24 hours (or two intervals for scheduled work). <em>Failing</em> no recent success. <em>Stale</em> the last run worked but is overdue. <em>Building</em> the search index is still doing its first full load. <em>Never</em> not tried yet. <em>Disabled</em> switched off in the feed list.</p>
 
 <section aria-labelledby="cve-h">
   <h2 id="cve-h">Looked up per CVE</h2>

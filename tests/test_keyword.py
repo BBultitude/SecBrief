@@ -77,12 +77,15 @@ def test_ineligible_keywords_are_rejected_with_a_reason(raw: str) -> None:
 def test_migration_0008_down_drops_only_the_keyword_tables(tmp_path: Path) -> None:
     engine = open_db(tmp_path)
     try:
-        before = set(inspect(engine).get_table_names())
-        assert {"keyword_query", "keyword_hit"} <= before
         cfg = Config()
         cfg.set_main_option(
             "script_location", str(Path(__file__).parents[1] / "src/secbrief/storage/migrations")
         )
+        with engine.begin() as conn:
+            cfg.attributes["connection"] = conn
+            command.downgrade(cfg, "0008")  # step down from head (0009 has its own test)
+        before = set(inspect(engine).get_table_names())
+        assert {"keyword_query", "keyword_hit"} <= before
         with engine.begin() as conn:
             cfg.attributes["connection"] = conn
             command.downgrade(cfg, "0007")

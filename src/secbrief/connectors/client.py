@@ -25,8 +25,10 @@ class UpstreamClient:
         budget: Budget | None = None,
         timeout_s: float = DEFAULT_TIMEOUT_S,
         transport: httpx.AsyncBaseTransport | None = None,
+        reserve: int = 0,
     ) -> None:
         self.source_id = source_id
+        self.reserve = reserve  # slots this client leaves free for others sharing the budget
         self.allowed_hosts = frozenset(h.lower() for h in allowed_hosts)
         self.budget = budget
         self.timeout_s = timeout_s
@@ -49,7 +51,7 @@ class UpstreamClient:
         """GET with allow-list, budget and timeout. Raises UpstreamError subclasses."""
         for _ in range(MAX_REDIRECTS + 1):
             self._check(url)
-            if self.budget is not None and not self.budget.try_acquire():
+            if self.budget is not None and not self.budget.try_acquire(self.reserve):
                 raise SourceBusy(f"{self.source_id}: request budget exhausted")
             try:
                 async with asyncio.timeout(self.timeout_s):
@@ -73,7 +75,7 @@ class UpstreamClient:
         (`httpx.HTTPError`) as upstream failures."""
         for _ in range(MAX_REDIRECTS + 1):
             self._check(url)
-            if self.budget is not None and not self.budget.try_acquire():
+            if self.budget is not None and not self.budget.try_acquire(self.reserve):
                 raise SourceBusy(f"{self.source_id}: request budget exhausted")
             request = self._http.build_request("GET", url, headers=headers)
             try:
