@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import source_note, scores, cwe_list, dataset_note with context %}
+{% from "_macros.html" import source_note, scores, cwe_list, dataset_note, due_cell with context %}
 {% block title %}{{ v.cve_id }}: severity, exploitation and fixes · SecBrief{% endblock %}
 {% block description -%}
 {% set d = (v.description or "")|plain_text|replace("\r", " ")|replace("\n", " ")|trim -%}
@@ -50,7 +50,7 @@
   <dl>
     <dt>Vendor / product</dt><dd>{{ v.kev.vendor }} {{ v.kev.product }}</dd>
     <dt>Date added</dt><dd>{{ v.kev.date_added }}</dd>
-    <dt>Remediation due</dt><dd>{{ v.kev.due_date or "n/a" }}</dd>
+    <dt>Remediation due (CISA, US federal agencies)</dt><dd>{{ due_cell(v.kev.due_date) }}</dd>
     <dt>Known ransomware use</dt><dd>{{ v.kev.known_ransomware_use or "n/a" }}</dd>
     <dt>Required action</dt><dd class="desc">{{ (v.kev.required_action or "n/a")|plain_text }}</dd>
   </dl>

@@ -267,13 +267,13 @@ def test_story_text_is_escaped_and_unsafe_links_are_not_rendered(client: TestCli
 
 
 # --- dashboard ----------------------------------------------------------------------------------------------
-def test_dashboard_shows_the_five_latest_headlines(client: TestClient) -> None:
+def test_dashboard_shows_the_eight_latest_headlines(client: TestClient) -> None:
     html = client.get("/").text
     assert "Latest security news" in html and "No news has been fetched yet" in html
-    seed(client, {"itn": [post(n, title=f"Headline {n}", age_h=n) for n in range(8)]})
+    seed(client, {"itn": [post(n, title=f"Headline {n}", age_h=n) for n in range(12)]})
     html = client.get("/").text
-    shown = re.findall(r"<h3><a [^>]*>(Headline \d)</a></h3>", html)
-    assert shown == [f"Headline {n}" for n in range(5)] and 'href="/news"' in html
+    shown = re.findall(r"<h3><a [^>]*>(Headline \d+)</a></h3>", html)
+    assert shown == [f"Headline {n}" for n in range(8)] and 'href="/news"' in html
     assert 'action="/search"' in html  # the header search is on every page
 
 

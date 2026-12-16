@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -69,6 +69,22 @@ from secbrief.web.sanitise import plain_code, plain_text, vendor_html
 from secbrief.web.security import SecurityHeadersMiddleware
 
 WEB_DIR = Path(__file__).parent
+
+
+SOON_DAYS = 7  # a CISA due date this close counts as "soon"
+
+
+def due_status(due: str | None, today: date) -> dict[str, str] | None:
+    """How a KEV due date (CISA's US federal deadline, 'YYYY-MM-DD') stands against `today`."""
+    try:
+        days = (date.fromisoformat(due or "") - today).days
+    except ValueError:
+        return None
+    unit = "day" if abs(days) == 1 else "days"
+    if days < 0:
+        return {"kind": "overdue", "label": f"{-days} {unit} overdue"}
+    kind = "soon" if days <= SOON_DAYS else "later"
+    return {"kind": kind, "label": "Due today" if days == 0 else f"Due in {days} {unit}"}
 
 
 def create_app(
@@ -199,6 +215,7 @@ def create_app(
     templates.env.filters["is_today"] = lambda d: (
         isinstance(d, datetime) and d.astimezone(tz).date() == datetime.now(tz).date()
     )
+    templates.env.filters["due_status"] = lambda d: due_status(d, datetime.now(tz).date())
     app.state.templates = templates
 
     register_error_handlers(app)

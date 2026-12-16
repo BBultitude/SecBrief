@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import news_item with context %}
+{% from "_macros.html" import news_item, due_cell with context %}
 {% block description %}The latest CISA Known Exploited Vulnerabilities (KEV) additions and security news in one view. Look up any CVE for severity, exploitation status and vendor fixes.{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -17,15 +17,15 @@
     {% if kev.rows %}
     <div class="table-wrap" tabindex="0" role="region" aria-label="Latest KEV additions">
     <table>
-      <thead><tr><th scope="col">CVE</th><th scope="col">Vendor / product</th><th scope="col">Added</th></tr></thead>
+      <thead><tr><th scope="col">CVE / due (CISA)</th><th scope="col">Vendor / product</th><th scope="col">Added</th></tr></thead>
       <tbody>
       {% for r in kev.rows[:8] %}
-        <tr><td class="nw mono"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a></td><td>{{ r.vendor }}{% if r.product != r.vendor %} {{ r.product }}{% endif %}</td><td class="nw mono">{{ r.date_added }}</td></tr>
+        <tr><td class="nw mono"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a><br>{{ due_cell(r.due_date, false) }}</td><td>{{ r.vendor }}{% if r.product != r.vendor %} {{ r.product }}{% endif %}</td><td class="nw mono">{{ r.date_added }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
     </div>
-    <p class="source">CISA's Known Exploited Vulnerabilities (KEV): exploitation in the wild is confirmed.</p>
+    <p class="source">CISA's Known Exploited Vulnerabilities (KEV): exploitation in the wild is confirmed. Due is CISA's deadline for US federal agencies, a guide only. <a href="/exploited">All exploited</a> adds EPSS and CVSS.</p>
     {% elif kev.synced %}<p>No KEV entries are stored.</p>
     {% else %}<p>KEV data is not available yet. Try again shortly.</p>{% endif %}
   </section>

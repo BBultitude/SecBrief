@@ -14,7 +14,7 @@ from secbrief.news.store import NEWS_POLL_JOB, NewsPage, NewsStore
 router = APIRouter()
 MAX_QUERY = 200  # Design-v1 §9: search text length limit
 MAX_PAGE = 10_000
-HEADLINES = 5
+HEADLINES = 8  # matches the eight KEV rows so the two landing panels stay level
 
 
 def news_store(request: Request) -> NewsStore:

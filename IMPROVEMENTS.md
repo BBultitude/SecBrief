@@ -1303,7 +1303,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | UI |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** KEV rows show "overdue" or "due in N days" next to CISA's due date, plus the EPSS score and, where the CVE is cached, the CVSS score. The copy says the date is CISA's US federal deadline and a guide only.
@@ -1317,12 +1317,23 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Wider KEV table on a phone. Mitigation: 375 px check; the table already scrolls inside a focusable region.
 
 **Acceptance Criteria:**
-- [ ] Overdue, due soon, future and missing due dates each render correctly and are not conveyed by colour alone.
-- [ ] EPSS and CVSS show when known and a dash when not; no upstream call is made.
-- [ ] The API summary gains `kev_due_date` without removing or renaming a field.
-- [ ] Existing dashboard and `/exploited` tests still pass; browser check at desktop and 375 px.
+- [x] Overdue, due soon, future and missing due dates each render correctly and are not conveyed by colour alone.
+- [x] EPSS and CVSS show when known and "n/a" when not, on `/exploited`; no upstream call is made. (Changed from the first draft: the landing panel does not show them; see notes.)
+- [x] The API summary gains `kev_due_date` without removing or renaming a field.
+- [x] Existing dashboard and `/exploited` tests still pass; browser check at desktop and 375 px.
 
-**Implementation Notes:** (to be completed)
+**Implementation Notes:**
+- **Due status:** `due_status()` in `web/app.py` compares CISA's due date with today's date in the display timezone (same rule as the news "Today" flag). Overdue (red, "N days overdue"), due within 7 days or today (orange, "Due in N days" / "Due today") and later (blue). Overdue and soon carry a "!" glyph and every state is worded, so colour is not the only cue. Shown through a shared `due_cell` macro on `/exploited`, the landing panel and the CVE page ("Remediation due (CISA, US federal agencies)", with the date kept). Copy says the date is CISA's deadline for US federal agencies and a guide only. An entry with no due date shows n/a and no chip; old entries show large counts (Log4j: 1818 days overdue), which is accurate.
+- **Data:** `Datasets.kev_since` adds `epss_score` (left join `epss_latest`) and `cvss_score` (highest `base_score` across the CNA and NVD rows in `cve_metric`; None until the CVE has been opened). No schema change, no upstream call. `/api/v1/cve/summary` gains `kev_due_date` (additive). The `/api/v1/kev` payload is unchanged.
+- **Deviation from the plan (layout):** in the half-width landing panel five columns scrolled sideways, which the earlier landing work avoids on purpose. The landing table stays at three columns with the due chip under the CVE id ("CVE / due (CISA)"), so it shows at every width; EPSS and CVSS are on `/exploited` only (a link says so). On phones the existing rule still hides the added-date column, and headers in that panel now wrap so nothing scrolls (281 of 281 px at 375 px).
+- **Landing balance (owner request):** the chips made the KEV panel taller than five headlines, so `HEADLINES` went from 5 to 8 to match the eight KEV rows; both panels measure 729 px at 1280 px. On phones the page is longer by three headlines.
+- **Tests:** `due_status` wording and boundaries; `/exploited` rows for overdue, soon, later and no due date with EPSS and the highest CVSS; landing and CVE page chip and the summary field; the dashboard headlines test now expects 8.
+- **Browser check (local copy with live KEV, EPSS and news data, Playwright):** landing at 1280 px dark and light, `/exploited` at 1280 px, landing at 375 px (no horizontal scroll), the Log4j CVE page; red, orange and blue chips read correctly in both themes. A stale cached stylesheet briefly hid the new colours; a reload cleared it (static files are cached by the browser).
+- Full suite 817 passed (the one date-dependent test noted under TASK-033 deselected), ruff, mypy, Bandit clean.
+
+---
+
+
 
 ---
 

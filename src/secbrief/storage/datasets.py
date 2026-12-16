@@ -219,11 +219,27 @@ class Datasets:
         return datetime.fromisoformat(val) if val else None
 
     def kev_since(self, since: date, limit: int = 500) -> list[dict[str, Any]]:
-        """KEV additions on/after `since`, newest first, with the CVE's published date if cached."""
-        kev, cve = self._t["kev"], self._t["cve"]
+        """KEV additions on/after `since`, newest first, with the CVE's published date if cached,
+        its EPSS score, and the highest cached CVSS base score (CNA or NVD; None until cached)."""
+        kev, cve, epss, metric = (self._t[n] for n in ("kev", "cve", "epss_latest", "cve_metric"))
+        cvss = (
+            select(func.max(metric.c.base_score))
+            .where(metric.c.cve_id == kev.c.cve_id)
+            .scalar_subquery()
+        )
         q = (
-            select(kev, cve.c.published_at, cve.c.description)
-            .select_from(kev.outerjoin(cve, cve.c.cve_id == kev.c.cve_id))
+            select(
+                kev,
+                cve.c.published_at,
+                cve.c.description,
+                epss.c.score.label("epss_score"),
+                cvss.label("cvss_score"),
+            )
+            .select_from(
+                kev.outerjoin(cve, cve.c.cve_id == kev.c.cve_id).outerjoin(
+                    epss, epss.c.cve_id == kev.c.cve_id
+                )
+            )
             .where(kev.c.date_added >= since.isoformat())
             .order_by(kev.c.date_added.desc(), kev.c.cve_id)
             .limit(limit)

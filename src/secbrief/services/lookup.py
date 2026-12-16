@@ -236,6 +236,7 @@ class LookupService:
             "state": v.state,
             "kev": None if v.kev is None and v.synced.get("kev") is None else v.kev is not None,
             "kev_date_added": v.kev["date_added"] if v.kev else None,
+            "kev_due_date": v.kev["due_date"] if v.kev else None,
             "epss": v.epss["score"] if v.epss else None,
             "remediation_count": sum(len(p["remediations"]) for p in v.platforms),
             "eol": any(p["is_eol"] and p["status"] != "not_affected" for p in v.platforms),
