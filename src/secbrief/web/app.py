@@ -64,6 +64,7 @@ from secbrief.storage.db import open_db
 from secbrief.storage.debian import DebianStore
 from secbrief.storage.lifecycle import LifecycleStore
 from secbrief.storage.nvd_mirror import NvdMirrorStore
+from secbrief.web.cvss import cvss_plain
 from secbrief.web.due import due_status
 from secbrief.web.errors import register_error_handlers
 from secbrief.web.highlight import highlight
@@ -223,6 +224,7 @@ def create_app(
     templates.env.filters["plain_code"] = plain_code
     templates.env.filters["plain_text"] = plain_text
     templates.env.filters["highlight"] = highlight
+    templates.env.filters["cvss_plain"] = cvss_plain
     templates.env.globals.update(
         EOL_TEXT=EOL_TEXT,
         FAMILY_ORDER=FAMILY_ORDER,

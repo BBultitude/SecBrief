@@ -133,6 +133,19 @@ def test_error_formats(client: TestClient) -> None:
     assert "Not found" in page.text
 
 
+def test_error_pages_say_what_to_do_and_hide_a_bare_framework_detail(client: TestClient) -> None:
+    html = client.get("/nope").text  # 404: the framework's own "Not Found" is not shown as text
+    assert "Page not found" in html and "Something went wrong" not in html
+    assert "<p>Not Found</p>" not in html and "search box at the top of the page" in html
+    html = client.get("/search", params={"q": "x" * 201}).text  # 400: names the problem and the fix
+    assert "Check what you entered" in html and "at most 200 characters" in html
+    assert (
+        "Check the address or the text you entered" in html and "Something went wrong" not in html
+    )
+    html = client.get("/_boom").text  # 500 keeps the plain heading
+    assert "Something went wrong" in html
+
+
 @pytest.mark.parametrize("path", ["/api/v1/_boom", "/_boom"])
 def test_stack_traces_never_exposed(client: TestClient, path: str) -> None:
     r = client.get(path)

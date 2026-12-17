@@ -5,12 +5,12 @@ Self-hosted, single-container web app for infrastructure engineers:
 - **CVE remediation lookup**: enter a CVE ID and get severity, exploitation status (CISA KEV, FIRST EPSS), end-of-life warnings and the **vendor-published** remediation for Windows and six Linux families (Debian family, Red Hat family, SUSE, Photon OS, Alpine, Amazon Linux). Nothing is generated or inferred; where a vendor has published nothing, the page says so and links to the source.
 - **Security news**: de-duplicated headlines from trusted RSS feeds (Australian focus, PKI and certificate coverage), grouped when several outlets cover the same story.
 - **Exploited / Now Critical**: recent KEV additions, old CVEs that have newly become exploited, and big EPSS movers.
-- **Search** across stored CVEs and news, and a **browser-local watchlist** that shows what changed since you last looked.
+- **Search** across known exploited CVEs, full CVE records, news and the local NVD list, and a **browser-local watchlist** that shows what changed since you last looked.
 - **Sources status**: whether every upstream source and feed is working.
 
 No LLM, no accounts, no cookies, no analytics, no server-side personal data. It connects to no private infrastructure. Designed for a Raspberry Pi (arm64) or any x86-64 Docker host. Open source (MIT).
 
-> **Status:** pre-release (v1.0.0 follows the Raspberry Pi verification in the project plan). Architecture: [`Docs/Design-v1.md`](Docs/Design-v1.md).
+> **Status:** v1.0.0. Architecture: [`Docs/Design-v3.md`](Docs/Design-v3.md).
 
 ## Contents
 
@@ -333,14 +333,15 @@ SecBrief targets a Raspberry Pi 4 or 5 running a **64-bit** OS (the image is bui
 |---|---|
 | `/` | Briefing: latest KEV additions and security news; the header search opens a CVE by ID or searches |
 | `/cve/{id}` | CVE detail: severity, exploitation, platforms and remediation, references |
-| `/search?q=` | Full-text search of stored CVEs and news |
+| `/search?q=` | Search in four groups: known exploited (KEV), full CVE records (already opened on this site), news, and the NVD CVE list (the local NVD copy, see [The local NVD copy](#the-local-nvd-copy)). Groups with matches come first and the rest are named in one line; product aliases apply to each. A CVE ID redirects to that CVE |
 | `/news` | News with region, category, source and text filters |
 | `/exploited` | Exploited / Now Critical |
+| `/weekly` | The last 7 days on one printable page: KEV additions and related signals, with the change since last week |
 | `/watchlist` | Your browser-local watchlist |
 | `/sources`, `/about` | Source health; sources, terms and attribution |
 | `/robots.txt`, `/sitemap.xml` | Search-engine files (see [Search engines](#search-engines)) |
 
-Read-only JSON, no authentication: `GET /api/v1/cve/{id}`, `/api/v1/cve/summary?ids=` (up to 50 ids), `/api/v1/kev?days=`, `/api/v1/news`, `/api/v1/sources/status`, and `GET /healthz`. Errors use `{"error": "...", "detail": "..."}` with 400 (invalid input), 404, 429 (with `Retry-After`) or 503.
+Read-only JSON, no authentication: `GET /api/v1/cve/{id}`, `/api/v1/cve/summary?ids=` (up to 50 ids), `/api/v1/kev?days=`, `/api/v1/news`, `/api/v1/search?q=` (the same four groups as the page), `/api/v1/keyword?q=` (the newest matches in the local NVD copy), `/api/v1/keyword/summary?k=` (up to 20 keywords), `/api/v1/sources/status`, and `GET /healthz`. Errors use `{"error": "...", "detail": "..."}` with 400 (invalid input), 404, 429 (with `Retry-After`) or 503.
 
 ## Development
 

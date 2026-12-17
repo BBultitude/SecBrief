@@ -191,6 +191,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - **Open (needs a live run):** the three unchecked criteria cannot be confirmed until the repo is pushed to GitHub and the workflows run. Package `secbrief` on GHCR must also allow the repo's `GITHUB_TOKEN` to push (first push creates it; set package visibility to public if desired).
 - **Update after Dependabot PR #1 (base image bumped to Python 3.13):** CI now runs the checks on a 3.12 + 3.13 matrix (3.12 = supported minimum, 3.13 = shipped in the image). The 3.13 image was verified locally (builds, healthy, serves a live CVE page) and the full suite passes on 3.13.
 - **Live results read 2026-12-12 (TASK-020), from GitHub's public API without credentials:** `Image` push runs on `master` (latest `d26ef3f`, `4ee0b5c`, `d443ae5`) succeeded with `checks (3.12)`, `checks (3.13)` and `image` green; CodeQL runs passed; `ci.yml` has one run (the Dependabot PR, success). **Still open:** the tag criterion (`:X.Y.Z` and `:latest` only appear when `v1.0.0` is pushed; the registry currently lists only `edge`), and `contract.yml` has never run (its weekly schedule has not fired and it has not been started manually); the user can start it from the Actions tab (run workflow) so the first live contract run, including the new NVD keyword test, is seen. A Raspberry Pi `docker pull` of `:edge` was denied on 2026-12-12 although the package is public; the likely cause is a stale or invalid `ghcr.io` login in that Docker config (`docker logout ghcr.io`, then retry); not confirmed.
+- **Status update 2026-12-17 (owner report):** the `Image` workflow published a new `:edge` after the Bundle D commit; the Raspberry Pi pulled it and it ran migrations 0011 and 0012. The push step runs last, after `checks` (the whole `ci.yml`) and the Trivy gate (fixable CRITICAL), so both passed for that commit. The manual `contract.yml` run on GitHub also passes after the Ubuntu skip change. Only the tag criterion stays open: it closes when `v1.0.0` is pushed and `:1.0.0` and `:latest` appear.
 
 ---
 
@@ -784,7 +785,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | In progress (held: a clean build still has 49 unfixed HIGH Debian findings; then the Pi look at the release image, the release commit, tag and GHCR publish) |
+| Status | In progress (release commit prepared; waiting for the owner to commit, push, tag and check GHCR) |
 | Priority | High |
 
 **Description:** Verify the non-functional requirements on real Raspberry Pi hardware (arm64), run the full security test suite including the OWASP ZAP baseline scan, fix any blocking findings, and tag `v1.0.0`.
@@ -799,7 +800,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 
 **Acceptance Criteria:**
 - [x] On a Pi with 64-bit OS: memory ≤ 512 MB at steady state, idle CPU < 5%, cached CVE page ≤ 500 ms server time, uncached ≤ 15 s.
-- [ ] ZAP baseline scan (including `/search`, `/search/section/nvd` and the `/api/v1/keyword` endpoints), Trivy, Bandit and pip-audit show no unresolved high or critical findings.
+- [x] ZAP baseline scan (including `/search`, `/search/section/nvd` and the `/api/v1/keyword` endpoints), Trivy, Bandit and pip-audit show no unresolved high or critical findings. *(2026-12-17: ZAP 0 FAIL, no High or Medium; Bandit and pip-audit clean; Trivy 0 CRITICAL, 0 fixable HIGH, and 49 HIGH Debian findings with no fix, accepted by the owner in writing below: read as "no unresolved fixable high or critical".)*
 - [x] All P-01, P-02 and P-03 outcomes are recorded. *(Design-v2 Appendix table, and the TASK-007 to TASK-013 notes)*
 - [x] P-04 (Design-v2) resolved: Pi measurements recorded against Design-v2 §5.2; any shortfall reported to the user before tagging.
 - [ ] `v1.0.0` is tagged and the images are published to GHCR.
@@ -853,12 +854,29 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - **NVD terms, read from the live NVD pages (rendered in a browser) for the owner's review:** *Terms of use:* "Services which utilize or access the NVD API are asked to display the following notice prominently within the application: \"This product uses the NVD API but is not endorsed or certified by the NVD.\""; the NVD name may identify the source but "may not [be used] to imply endorsement"; "If you modify the content accessed through the API, you may not attribute the source as the NVD."; "Without an API key, you may make a number of queries equal to the public rate limits"; keys are not to be shared; exceeding or circumventing limits can get access blocked. *Start Here:* 5 requests in a rolling 30 seconds without a key, 50 with one; "It is recommended that users \"sleep\" their scripts for six seconds between requests."; the pages describe downloading "the complete NVD dataset" and keeping it current with last-modified windows, "No more than once every two hours". Neither page mentions mirrors or redistribution by name. **What the code does:** the exact notice is on `/about` under Attribution, and `/sources` links the terms; the request budget is exactly 5 per 30 s without a key and 50 with one (`nvd_budget`), with a 0.1 s pause between pages; the sync is the backfill plus last-modified windows; default interval 6 hours. **Points for the owner's decision:** (1) the notice is on `/about` only: is that "prominently"? (2) pacing meets the rate limit but is a burst of five then a wait, not the recommended six-second sleep; (3) `SECBRIEF_NVD_SYNC_HOURS` accepts 1, which is more often than NVD's "no more than once every two hours" guidance; (4) descriptions are stored and shown as received, with `<mark>` added only at display, so no content is modified and attributed to NVD. This is my reading of public pages, not legal advice.
 - **Disk note:** `/var` was at 99% when the pulls started (Docker data; about 6.5 GB of unused images and 1.6 GB of build cache that are not from this project). The ZAP image pull used most of what was left and Trivy then failed once with "no space left on device"; Trivy's database went to a cache folder on `/` instead. ZAP, my scan images and the Trivy image were removed afterwards.
 
+**Accepted risk: unfixed Debian findings (owner decision 2026-12-17; supersedes the hold of 2026-12-13):**
+- **Decision:** the owner accepted the 49 HIGH findings (13 CVEs) in Debian 13 system packages that have no fixed version, for `v1.0.0`, and chose to tag rather than wait or change the base image. Debian's security tracker lists all 13 as open ("vulnerable") for trixie on 2026-12-17; some are already fixed in Debian's newer test releases, so the fixes exist upstream but have not reached trixie.
+- **Why it is acceptable:** none can be reached over HTTP; each needs local access or a tool the app does not run. The container runs as uid 10001 with all capabilities dropped, a read-only root filesystem and `no-new-privileges`, and only port 8080 is published. By CVE (descriptions from Trivy's report):
+  - util-linux (CVE-2026-76642, -78408, -78409, -78410): privileged `mount` helpers and `nsenter` used by a local unprivileged user; mount needs capabilities the container drops.
+  - systemd-homed (CVE-2026-16742): local privilege escalation of a homed-managed user; no systemd runs in the container. libacl (CVE-2026-54369): symlink traversal by a local attacker. dpkg (CVE-2026-91094): unpacking crafted source packages; nothing is installed at run time. ncurses (CVE-2025-69720): the `infocmp` tool. perl (CVE-2026-9538): Perl's Archive::Tar reading a crafted tar; the app does not run Perl.
+  - SQLite (CVE-2026-119373, -119374, -119379, -119586), the one library the app does use, read against our code: -119373 needs an FTS5 table created with `detail=none` (none of ours is: `cve_fts`, `news_fts` and `nvd_fts` use the default); -119374 needs an attacker-supplied database file (the app opens only its own database); -119379 needs the session extension and `sqlite3changeset_apply` (the app uses neither); -119586 is in the `sqlite3` command-line shell, which is not in the image. This is the developer's reading of the CVE descriptions and the code, not a vendor statement.
+- **What is not accepted silently:** the CI gate still fails the build on any fixable CRITICAL finding; the Dockerfile still runs `apt-get upgrade` and removes pip, setuptools and wheel, so any Debian fix lands at the next image build (the `Image` workflow runs on pushes and tags only, and Dependabot bumps the base image weekly, so a rebuild is what brings a fix in). **Standing action:** re-run Trivy on each release and after each Debian point release, and remove findings from this list as they are fixed.
+- **Base images compared (Trivy, HIGH and CRITICAL, base image alone, 2026-12-17):** `python:3.13-slim` 65 (16 fixable, which this Dockerfile's `apt-get upgrade` and pip removal clear); `python:3.13-slim-bookworm` (Debian 12) 40 including 2 CRITICAL (23 fixable); `gcr.io/distroless/python3-debian13` 39 (0 fixable); `python:3.13-alpine` 6 (all fixable). Debian 12 and distroless are not better. Alpine looks cleanest but Trivy's Alpine data lists only issues that already have a fix, so it is not like for like, and it changes the C library (musl), the wheels, SQLite and the Pi results, so it would be a design change. Not chosen for `v1.0.0`; open for a later release.
+
 **Owner decisions and follow-up, 2026-12-17:**
 - Screen-reader pass: waived (not performed). NVD terms: accepted. `SECBRIEF_NVD_SYNC_HOURS` now accepts 2 to 24 (it accepted 1 to 24; the default stays 6, which already met NVD's "no more than once every two hours"): `config.py`, README, and the range test (1 is now rejected). Recorded as DC4-10. NVD's other points (notice on `/about` only, burst pacing) were accepted as they are.
-- **GitHub `contract.yml`, run manually by the owner:** 31 passed, 3 skipped (the ACSC feeds, as designed), 1 failed: `test_ubuntu_live_contract` asserted 404 for the missing CVE and got "504 Gateway Time-out" from Ubuntu. Locally the same test gave a 504 on the first request in one of three runs and on the missing-CVE probe in another, so Ubuntu's host is intermittently slow (the connector already documents 40 s or more cold). Fixed in the test, the same way as ACSC: a 502, 503 or 504 from either request skips with the status in the reason; any other unexpected status still fails. Local runs after the change: pass, and skip on a probe 504. The change needs one more manual `contract.yml` run to confirm on the runner.
+- **GitHub `contract.yml`, run manually by the owner:** 31 passed, 3 skipped (the ACSC feeds, as designed), 1 failed: `test_ubuntu_live_contract` asserted 404 for the missing CVE and got "504 Gateway Time-out" from Ubuntu. Locally the same test gave a 504 on the first request in one of three runs and on the missing-CVE probe in another, so Ubuntu's host is intermittently slow (the connector already documents 40 s or more cold). Fixed in the test, the same way as ACSC: a 502, 503 or 504 from either request skips with the status in the reason; any other unexpected status still fails. Local runs after the change: pass, and skip on a probe 504. Confirmed: the owner's re-run of `contract.yml` on GitHub passed (2026-12-17).
 - **How `v1.0.0` is made (for the owner, from `image.yml`):** a push to `master` publishes `:edge`; a tag `vX.Y.Z` publishes `:X.Y.Z` and `:latest`. The version in `pyproject.toml` is not read by the code. So: commit and push this to `master`, let CI build `:edge`, deploy `:edge` on the Pi and review (the final Pi look), then make one release commit (version 1.0.0 in `pyproject.toml` and `uv.lock`, README status banner), push it, wait for `Image` to pass, tag that commit `v1.0.0` and push the tag. Tagging is what makes it v1; the tag must point at the release commit so the package version and tag agree.
 
-**Remaining for TASK-020 (updated 2026-12-17):** (a) the owner's decision on the 49 unfixed Debian findings (wait for fixes, accept them, or change the base image) and a Trivy re-run on the rebuilt image to tick the scans criterion; (b) the Pi look at `:edge`; (c) one more manual `contract.yml` run, and TASK-004's CI results; (d) the release commit, tag, push and GHCR check. The release edits are not prepared yet because (a) is open.
+**Pi check of the published `:edge` image (owner, Raspberry Pi 4, LAN address, 2026-12-17, after the Bundle D commit; data on an HDD volume, existing database):**
+- **Upgrade:** the old container's image was kept as `secbrief:previous`; the new image ran migrations 0010 to 0011 to 0012 at start-up in about 3 seconds, `/healthz` returned `{"status":"ok"}`, and `docker logs` showed no ERROR or WARNING lines after about 20 minutes.
+- **Memory:** `VmHWM` 103,372 kB (101 MiB) right after start; **`VmHWM` 147,744 kB (144 MiB) and `VmRSS` 138,900 kB (136 MiB) about 10 to 20 minutes later**, after the start-up jobs (every dataset once) had run. Budget 512 MB. This is below the 308 MiB peak of the first NVD backfill because no backfill ran; a peak after a full day (the daily Debian sync) has not been read yet.
+- **Timings, three warm runs each (curl total, seconds):** cached `/cve/CVE-2021-44228` 0.069 to 0.116 (target 0.5); `/search?q=apache` 0.331 to 0.448; `/search?q=netscaler` 0.282 to 0.470 (the new alias group, "Also searched" shown); `/search?q=windows` (the broadest word) 0.483, 0.490, 0.507, 0.512, 0.513, 0.531, so **at the 0.5 s limit, three of six runs a little over** (0.44 s measured for the same word on 2026-12-17 in TASK-041). The apache and netscaler results show the alias expansion did not slow search.
+- **Cold first requests (first request of each word after the restart, start-up jobs still running):** `/cve` 0.99, apache 7.65 (3.45 in TASK-041), netscaler 0.94, **windows 11.16** (4.06 in TASK-041). Probably cold database pages on the HDD plus the start-up jobs competing; the 11 s for a broad word is longer than the cold times the owner accepted on 2026-12-17 (up to 4.1 s). Not investigated further.
+- **Reading:** memory, cached page and typical search meet the budgets on the release image. Two items are for the owner: `windows`-type broad searches sit at about 0.5 s warm, and a cold first search of a broad word after a restart can take about 10 s.
+
+**Remaining for TASK-020 (updated 2026-12-17, after the owner accepted the Debian findings):** (a) done: accepted in writing above, scans criterion ticked; (b) done above (owner to accept the two timing items); (c) done: the owner re-ran `contract.yml` on GitHub on 2026-12-17 after the Ubuntu skip change and it passed; TASK-004's CI results (`ci.yml`, `image.yml`) are still to be reported; (d) the release commit is prepared (version 1.0.0 in `pyproject.toml` and `uv.lock`, README status banner), the owner commits and pushes it, waits for `Image` to pass, tags that commit `v1.0.0`, pushes the tag and checks GHCR shows `:1.0.0` and `:latest`; then this task and TASK-004 can be set to Complete.
+- **Pre-release checks on the release tree (2026-12-17, owner request):** `ruff check`, `ruff format --check`, `mypy`, Bandit and `uv lock --check` clean; full `pytest` 996 passed, 35 live-contract tests deselected as usual (12 min, not across UTC midnight). README "Pages and API" brought up to date (`/search` four groups, `/weekly`, `/api/v1/search`, `/api/v1/keyword`, `/api/v1/keyword/summary`); TASK-031 (screen reader, waived) and TASK-047 (ZAP `form-action`, confirmed) reconciled. A code audit and a design audit (browser, 1280 px and 375 px, local copy with the full NVD list) were run and reported to the owner; the owner chose to build the design findings before the tag (TASK-055 to TASK-058, recorded as DC4-11 to DC4-14 and DC4-16 in `Docs/Pending-Design-Changes-v4.md`), and the three code findings as TASK-054; the proxy setting for finding 1 is a Pi change. Final tree: 1029 tests passed (35 contract tests deselected, 12m44s); ruff, ruff format, mypy, Bandit and `uv lock --check` clean. Because the design work changed the pages, the `:edge` image and the quick Pi look (cached CVE page, `/search?q=windows` warm time, `VmHWM`) are repeated once more before the tag.
 
 ---
 
@@ -1266,7 +1284,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - [x] Collapsing the NVD group while it loads keeps it collapsed after the swap; the heading count and the jump link both update.
 - [x] Keyboard (Enter, Space) toggles a group and focus stays on the summary; no horizontal scroll at 375 px; both themes; chevron survives forced colours; no motion with `prefers-reduced-motion`.
 - [x] Focus ring and chevron colour meet 3:1 on `card-2` in both themes (new contrast test); full test suite, ruff and mypy pass.
-- [ ] A real screen reader check of the heading inside the summary.
+- [x] A real screen reader check of the heading inside the summary. *(Waived by the owner 2026-12-17: not performed and not required for v1.0.0; see TASK-020. The structure was checked with the browser's accessibility tree only.)*
 
 **Implementation Notes:**
 - One column: a `.stack` container (grid, full width like every other page) holds the results row and the groups; the side-by-side `.dash` is no longer used on Search. `.fold > summary` is a 44 px row with a border-drawn chevron (rotates when open, 0.1 s only when motion is allowed), hover on `--card-2`, the global focus ring. Counts stay in the heading as "(N)" so the accessible name carries them; the NVD number uses thousands separators in the heading, the jump link and the "Showing the newest N of M" note.
@@ -1876,7 +1894,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Acceptance Criteria:**
 - [x] Header equals the §10 string exactly (tested).
 - [x] Header search, `/news`, `/exploited` and CVE platform forms work in a browser.
-- [ ] ZAP no longer reports the missing directive (recorded in TASK-020).
+- [x] ZAP no longer reports the missing directive (recorded in TASK-020). *(2026-12-17: the baseline scan of seven targets raised no `form-action` warning and 0 FAIL.)*
 
 **Implementation Notes (2026-12-17):**
 - **Built:** `form-action 'self'` appended to the CSP in `src/secbrief/web/security.py`. The old header test compared the response with `SECURITY_HEADERS` itself, so `tests/test_web.py` now also asserts the literal Design-v3 §10 string.
@@ -2094,6 +2112,169 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 - **Results:** 915 passed, 36 contract tests deselected, ruff, ruff format, mypy (126 files) clean; Bandit no issues.
 - **Open:** first real evidence is a daily job failing on the Pi and its retry appearing on `/sources`. Not in Design-v3: carry into Design-v4.
 
+### TASK-054: Ponytail audit fixes
+
+| Field | Detail |
+|---|---|
+| Category | Reliability and Performance |
+| Status | Complete |
+| Priority | Medium |
+
+**Description:** Added at the owner's request on 2026-12-17 (not part of Design-v3). The ponytail audit of the whole repository found three small code problems, fixed here with no schema change, no new setting and no change to Design-v3 behaviour: (1) `search_cves` re-read the whole database layout on every search; (2) the lookup service's back-off map `_attempts` was never pruned; (3) the CVE page read the whole stored record twice before deciding whether anything was due.
+
+**Motivation:** (1) costs 84 ms per search on a developer machine, paid on every `/search` and `/api/v1/search` request, and the Pi is slower. (2) is a slow memory leak: each distinct CVE ID asked for adds an entry that is never removed. (3) is a second set of about eight queries per CVE page.
+
+**Impact:** `src/secbrief/services/search.py`, `src/secbrief/services/lookup.py`, `src/secbrief/web/routes_cve.py`; one test each in `tests/test_search.py`, `tests/test_lookup.py` and `tests/test_web_cve.py`.
+
+**Dependencies:** None.
+
+**Risks:** The new `_load` reads the record before calling `due`; the rate-limit order (a miss is counted only when something is due) and the error mapping are unchanged. The back-off map keeps its name and type because three tests clear it directly.
+
+**Acceptance Criteria:**
+- [x] A search runs no schema-reflection statements (a statement-listener test fails on the old code and passes now); results are identical to the old query for exact-ID and free-text searches.
+- [x] A lookup attempt older than the five-minute back-off is dropped when the next one is recorded; a newer one is kept.
+- [x] A cached CVE page reads the stored record once (a call-counting test fails on the old code and passes now).
+- [x] Full test suite, ruff, ruff format, mypy and Bandit pass.
+
+**Implementation Notes (2026-12-17):**
+- **search_cves:** the exact-ID lookup is now one plain SQL statement instead of a reflected table; the `select` and `reflect_tables` imports are gone. Timed against the scratch copy with the full NVD list (median of 30): old 81.5 ms, new 0.5 ms for "windows"; 86.0 and 1.1 ms for an ID; 83.6 and 0.5 ms for "meraki". Results were identical in all three. Not measured on the Pi: the 0.3 to 0.5 s warm search times there should drop by a similar amount, to be confirmed on the next Pi check.
+- **LookupService:** `_note_attempt` drops entries older than `RETRY_AFTER` before adding the new one, used at both write sites. `# shortcut:` comment: it scans the whole map per insert, which holds only the last five minutes of attempts.
+- **routes_cve `_load`:** reads the view once, passes it to `due`, and re-reads only after a refresh. `cve_api` shares it.
+- **Not changed:** audit finding 1 (every visitor shares one rate limit behind the proxy) is a setting on the Pi, not code: add `SECBRIEF_CLIENT_IP_HEADER=CF-Connecting-IP` and `SECBRIEF_TRUSTED_PROXIES=<the address cloudflared connects from>` to the `docker run` (README "How client IPs are decided"). Audit finding 4 (NVD "stale" after a fixed 24 hours although the interval can be 24) is a design question, recorded as DC4-15; the owner chose to leave it for v1.0.0.
+- **Pages checked on a real server (scheduler off, scratch copy):** `/search?q=meraki`, `/search?q=windows`, `/cve/CVE-2024-6387`, `/api/v1/cve/CVE-2024-6387` all 200 with the same content; an ID typed into search still redirects (303).
+- **Results:** 999 passed, 35 contract tests deselected (12 min, not across UTC midnight); ruff, ruff format, mypy (132 files) clean; Bandit no issues. The three new tests were seen to fail on the old code first.
+
+---
+
+### TASK-055: Search: results first, plain labels
+
+| Field | Detail |
+|---|---|
+| Category | UI |
+| Status | Complete |
+| Priority | Medium |
+
+**Description:** Added at the owner's request on 2026-12-17 (not part of Design-v3; recorded as DC4-16). Groups with matches now come first, so the first screen shows results; empty groups have no box.
+
+**Motivation:** The design audit of 2026-12-17 (real browser, 1280 px and 375 px) found pages that lead a person to a wrong conclusion. The plan was checked by three independent reviewers (UX and content, visual and interaction, accessibility and feasibility) before it was built.
+
+**Impact:** `src/secbrief/web/templates/search.html`, `src/secbrief/services/nvd_search.py` (`in_kev` on each NVD row), `static/app.css`; `tests/test_search.py`, `tests/test_nvd_search.py`.
+
+**Dependencies:** None.
+
+**Risks:** Rendering changes only; no schema change, no new setting, and no JSON API field changes.
+
+**Acceptance Criteria:**
+- [x] Order of groups with matches: Known exploited, Full CVE records, News, then the NVD CVE list; groups with no match are named in one line and have no heading or box.
+- [x] A text that matches nothing, with a complete and fresh NVD index, shows a next-step block; while the index is building or stale only the existing notice shows.
+- [x] Jump chips follow the page order, link only to groups with results, and are omitted when fewer than two would link.
+- [x] NVD rows show a severity badge and a "Known exploited" tag; `/api/v1/search` is unchanged.
+- [x] Real-browser check at 1366 px and 375 px, light and dark; no horizontal scroll.
+
+**Implementation Notes (2026-12-17):**
+- Owner choices: the stored-CVE group is "Full CVE records"; exploited first.
+- Labels: "Known exploited (n)", "Full CVE records (n)", "NVD CVE list (n)" (its line gains "newest first"); the four-sentence page lede is now one sentence (the CVE ID tip), and each group has a one-line description.
+- `search_nvd` adds `EXISTS (SELECT 1 FROM kev ...) AS in_kev`; the API maps keys explicitly, so the JSON is unchanged (a test checks it).
+- Seen on a real server: "meraki" now opens on its 19 NVD matches (the three empty boxes are gone); on a 375 px phone the first screen shows results.
+- Tests: new ones for order, the empty-groups line, the no-result block (and its hedge), chips, labels, and the NVD badge and tag; about 20 pinned assertions in `test_search.py` and `test_nvd_search.py` moved to the new wording.
+
+---
+
+### TASK-056: Exploited tables: real CVSS, find the riskiest rows
+
+| Field | Detail |
+|---|---|
+| Category | UI |
+| Status | Complete |
+| Priority | Medium |
+
+**Description:** Added at the owner's request on 2026-12-17 (not part of Design-v3; recorded as DC4-16). The CVSS column falls back to the NVD copy's score, and EPSS of 50% or more is marked in words.
+
+**Motivation:** The design audit of 2026-12-17 (real browser, 1280 px and 375 px) found pages that lead a person to a wrong conclusion. The plan was checked by three independent reviewers (UX and content, visual and interaction, accessibility and feasibility) before it was built.
+
+**Impact:** `src/secbrief/storage/datasets.py` (`kev_since`), `templates/_macros.html`, `exploited.html`, `weekly.html`, `index.html`, `static/app.css`; `tests/test_web_exploited.py`.
+
+**Dependencies:** None.
+
+**Risks:** Rendering changes only; no schema change, no new setting, and no JSON API field changes.
+
+**Acceptance Criteria:**
+- [x] CVSS is the highest cached score, else the NVD copy's score, else "Not scored"; the "until the CVE has been opened" footnote is gone.
+- [x] EPSS of 0.5 or more shows a "High chance" tag (not at 0.49) on the KEV, trending and EPSS movers tables.
+- [x] CVE links in the home, Exploited and Weekly tables use one size (the `mono` class is dropped).
+- [x] Real-browser check of `/exploited`.
+
+**Implementation Notes (2026-12-17):**
+- `kev_since` joins `nvd_cve` and uses `coalesce(max cached score, nvd_cve.cvss_score)`. On the scratch copy every row now shows a score (before, about half read "n/a"). Callers: the Exploited page and API, Weekly, home; the API picks explicit keys, so no JSON field changes.
+- New macros `epss_cell` and `high_chance` in `_macros.html`; the tag is orange and carries words, so it is not colour alone. "High chance" avoids a clash with the severity word "High".
+- Tests: mirror fallback, cached score beats the mirror, "Not scored", the 0.50 and 0.49 boundary in two tables; three pinned assertions updated.
+
+---
+
+### TASK-057: CVE page: one clear line per platform, meaningful tiles
+
+| Field | Detail |
+|---|---|
+| Category | UI |
+| Status | Complete |
+| Priority | Medium |
+
+**Description:** Added at the owner's request on 2026-12-17 (not part of Design-v3; recorded as DC4-16). Each platform release is one badge-and-name line, repeats are dropped, and the summary tiles say what the numbers mean.
+
+**Motivation:** The design audit of 2026-12-17 (real browser, 1280 px and 375 px) found pages that lead a person to a wrong conclusion. The plan was checked by three independent reviewers (UX and content, visual and interaction, accessibility and feasibility) before it was built.
+
+**Impact:** `templates/partials/platforms.html`, `templates/cve.html`, `templates/_macros.html`, new `src/secbrief/web/cvss.py`, `app.py` (filter), `static/app.css`; `tests/test_cvss_plain.py` and the platform tests in `test_web_lifecycle.py`, `test_distro.py`, `test_redhat.py`, `test_linux_families.py`, `test_msrc.py`, `test_web_cve.py`.
+
+**Dependencies:** None.
+
+**Risks:** Rendering changes only; no schema change, no new setting, and no JSON API field changes.
+
+**Acceptance Criteria:**
+- [x] Status is a badge with words (Affected, Under investigation, Will not fix, Unknown, Fixed, Not affected); rows are ordered by status; families with rows come before empty ones.
+- [x] Not-affected rows are one compact line each and stay visible (not folded).
+- [x] "Release identifier" shows only when the name does not already contain it; a Debian "Packages" line that repeats a remediation line is dropped; other sources keep their text.
+- [x] The Platforms tile shows a count per status; the EPSS tile says "chance of exploitation in the next 30 days" with a "High chance" tag at 50% or more.
+- [x] Each CVSS vector has a plain-English line (v2, v3.x including scope changed, v4.0 including other systems); an unreadable vector shows none.
+- [x] Real-browser check of CVE-2024-6387 at 1366 px, 375 px, light and dark.
+
+**Implementation Notes (2026-12-17):**
+- Reviewer findings built in: no fold for "not affected" rows (a closed `<details>` hides rows from a reader and does not print); the tile never says "none affected" (a fixed row was affected, and will-not-fix still is).
+- `v.platforms` is unchanged (the JSON API serialises it); all changes are in Jinja. The Debian duplicate rule matches the exact string `"<package>: fixed in <version>"`, so Ubuntu, Red Hat, Alpine and Amazon text is never hidden.
+- CVE-2024-6387 page height 15,700 px to 13,700 px on the scratch copy; 28 not-affected rows are now one line each.
+- `cvss_plain` is a table-driven decoder that returns nothing on any unknown, missing or repeated base metric; 16 cases in `tests/test_cvss_plain.py`.
+- About 15 pinned platform assertions moved to the badge wording.
+
+---
+
+### TASK-058: Errors, jump-link affordance, small items
+
+| Field | Detail |
+|---|---|
+| Category | UI |
+| Status | Complete |
+| Priority | Medium |
+
+**Description:** Added at the owner's request on 2026-12-17 (not part of Design-v3; recorded as DC4-16). Error pages say what to do, and in-page jump lists look like links.
+
+**Motivation:** The design audit of 2026-12-17 (real browser, 1280 px and 375 px) found pages that lead a person to a wrong conclusion. The plan was checked by three independent reviewers (UX and content, visual and interaction, accessibility and feasibility) before it was built.
+
+**Impact:** `templates/error.html`, `static/app.css`; `tests/test_web.py`.
+
+**Dependencies:** None.
+
+**Risks:** Rendering changes only; no schema change, no new setting, and no JSON API field changes.
+
+**Acceptance Criteria:**
+- [x] The eyebrow follows the status (400 "Check what you entered", 404 "Page not found", 429 "Slow down"); 400 and 404 give a next step; the framework's bare "Not Found" detail is hidden; `errors.py` and the API JSON are unchanged.
+- [x] `nav.jump` links (Search chips, CVE "On this page") are link-coloured and underlined; the header navigation is unchanged.
+- [x] Real-browser check of a 404 page at 375 px.
+
+**Implementation Notes (2026-12-17):**
+- The jump rule targets `nav.jump a` (Search's nav is not a direct child of `main`, so the old `main > nav.jump a` rule never reached it). The tag colour classes `.tag.vs-high` and `.tag.vs-kev` were raised in specificity after the browser check showed the base `.tag` colour overriding them.
+- Not done: the date picker's display format follows the visitor's browser setting. Also left as is: the home page headlines (mostly breach news) and the "Unknown" ransomware column.
+
+---
+
 ---
 
 ## 4. Sequencing
@@ -2151,6 +2332,11 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | 48 | TASK-050 | Weekly deltas | 039 |
 | 49 | TASK-051 | Phone header menu (independent) | — |
 | 50 | TASK-052 | Backup and rebuild documentation with measured figures | 040, 044 |
+| 50a | TASK-054 | Ponytail audit fixes (search schema re-read, lookup back-off map, double record read); before the tag | 052 |
+| 50b | TASK-055 | Search: results first, plain labels (design audit); before the tag | 054 |
+| 50c | TASK-056 | Exploited tables: real CVSS, High chance EPSS tag; before the tag | 054 |
+| 50d | TASK-057 | CVE page: one line per platform, meaningful tiles, plain CVSS; before the tag | 054 |
+| 50e | TASK-058 | Errors, jump-link affordance, small items; before the tag | 054 |
 | 51 | TASK-020 | Release gate (`v1.0.0` = **Design-v3** scope) | All |
 
 ### Bundles for the Design-v3 remainder (owner request, 2026-12-17)

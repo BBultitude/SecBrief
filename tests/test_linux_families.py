@@ -693,20 +693,18 @@ def test_page_shows_the_four_families_with_notes_links_and_lifecycle(
     html = client.get(f"/cve/{SSH}?wait=1").text
     sec = section(html)
     assert (
-        "SUSE Linux Enterprise Server 15 SP6 (fixed)" in sec
-        and "openSUSE Leap 15.5 (not affected)" in sec
+        "Fixed SUSE Linux Enterprise Server 15 SP6" in sec
+        and "Not affected openSUSE Leap 15.5" in sec
     )
     assert "fixed in version 9.6p1-150600.6.3.1" in sec and SUSE_SCOPE_TEXT in sec
     assert (
-        "Photon OS 5.0 (fixed)" in sec
+        "Fixed Photon OS 5.0" in sec
         and "9.3p2-9.ph5" in sec
-        and "Photon OS 4.0 (not affected)" in sec
+        and "Not affected Photon OS 4.0" in sec
     )
-    assert "Alpine Linux 3.20 (fixed)" in sec and "9.7_p1-r4" in sec and ALPINE_NOTE_TEXT in sec
+    assert "Fixed Alpine Linux 3.20" in sec and "9.7_p1-r4" in sec and ALPINE_NOTE_TEXT in sec
     assert (
-        "Amazon Linux 2023 (fixed)" in sec
-        and "ALAS2023-2024-649" in sec
-        and AMAZON_NOTE_TEXT in sec
+        "Fixed Amazon Linux 2023" in sec and "ALAS2023-2024-649" in sec and AMAZON_NOTE_TEXT in sec
     )
     assert 'href="https://alas.aws.amazon.com/AL2023/ALAS2023-2024-649.html"' in html
     assert 'href="https://security.alpinelinux.org/vuln/CVE-2024-6387"' in html
@@ -724,7 +722,7 @@ def test_page_shows_the_four_families_with_notes_links_and_lifecycle(
 def test_unsynced_mirrors_only_mark_their_own_source_unavailable(client: TestClient) -> None:
     r = client.get(f"/cve/{SSH}?wait=1")
     sec = section(r.text)
-    assert r.status_code == 200 and "SUSE Linux Enterprise Server 15 SP6 (fixed)" in sec
+    assert r.status_code == 200 and "Fixed SUSE Linux Enterprise Server 15 SP6" in sec
     # the Alpine, Amazon and (not synced in this test either) Debian mirrors are unavailable
     assert sec.count("Source unavailable") == 3
 

@@ -492,6 +492,16 @@ class LookupService:
                 self._upsert_source(conn, cve_id, source_id, url, None, error[:200])
 
     # --- refresh (async) ----------------------------------------------------------------------
+    def _note_attempt(self, cve_id: str, source_id: str) -> None:
+        """Remember an attempt for the back-off. An attempt older than `RETRY_AFTER` already counts
+        as absent in `_is_due`, so it is dropped here and the map cannot grow for ever."""
+        now = self._now()
+        # shortcut: scans every entry per insert; only the last five minutes are kept, so it stays
+        # small. Upgrade only if the lookup-miss limit is raised a great deal.
+        for key in [k for k, t in self._attempts.items() if now - t >= RETRY_AFTER]:
+            del self._attempts[key]
+        self._attempts[(cve_id, source_id)] = now
+
     def _lock(self, cve_id: str) -> asyncio.Lock:
         lock = self._locks.get(cve_id)
         if lock is None:
@@ -504,7 +514,7 @@ class LookupService:
             view = await asyncio.to_thread(self.view, cve_id)
             if self._canonical.source_id not in await asyncio.to_thread(self.due, cve_id, view):
                 return
-            self._attempts[(cve_id, self._canonical.source_id)] = self._now()
+            self._note_attempt(cve_id, self._canonical.source_id)
             try:
                 [rec] = await self._canonical.fetch(cve_id)
             except CveNotFound:
@@ -531,7 +541,7 @@ class LookupService:
             due = set(await asyncio.to_thread(self.due, cve_id, view))
             conns = [c for c in self._enrichment if c.source_id in due]
             for c in conns:
-                self._attempts[(cve_id, c.source_id)] = self._now()
+                self._note_attempt(cve_id, c.source_id)
             results = await fetch_sections(conns, cve_id, timeout or self._deadline_s)
             for c in conns:
                 await asyncio.to_thread(self._apply, c, results[c.source_id], cve_id)

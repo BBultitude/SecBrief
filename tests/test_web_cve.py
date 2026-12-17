@@ -10,6 +10,7 @@ from helpers import LOG4J, Upstream, make_client
 from sqlalchemy import text
 
 from secbrief.config import Settings
+from secbrief.services.lookup import LookupService
 from secbrief.web.security import SECURITY_HEADERS
 
 
@@ -35,6 +36,23 @@ def test_dashboard_has_header_search_and_no_lookup_form_or_cards(client: TestCli
     )
     for name in SECURITY_HEADERS:
         assert name.lower() in r.headers
+
+
+def test_a_cached_cve_page_reads_the_record_once(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page used to read the whole record twice before deciding nothing was due (audit)."""
+    assert client.get(f"/cve/{LOG4J}?wait=1").status_code == 200  # fetch and store it all
+    calls: list[str] = []
+    original = LookupService.view
+
+    def counting(self: LookupService, cve_id: str) -> object:
+        calls.append(cve_id)
+        return original(self, cve_id)
+
+    monkeypatch.setattr(LookupService, "view", counting)
+    assert client.get(f"/cve/{LOG4J}").status_code == 200
+    assert calls == [LOG4J]
 
 
 @pytest.mark.parametrize("raw", ["cve-2021-44228", "  CVE-2021-44228 ", "CVE-2021-44228"])
@@ -260,7 +278,7 @@ def test_platform_filter_shows_only_the_chosen_families(client: TestClient) -> N
     assert "SUSE" not in every  # SUSE has no rows: folded into the one-line summary, not a card
     r = client.get(f"/cve/{LOG4J}?wait=1&platform=windows,redhat")
     assert r.status_code == 200
-    assert _families(r.text) == ["Windows", "Red Hat family"]
+    assert _families(r.text) == ["Red Hat family", "Windows"]  # families with rows come first
     assert "Hidden by your choice" in r.text and "Debian family" in r.text.split("Hidden by")[1]
     assert r.text.count("Show all platforms") == 1 and f'href="/cve/{LOG4J}">Show all' in r.text
     # vendor text follows its family: Microsoft and Red Hat stay, nothing else is added
@@ -308,7 +326,7 @@ def test_platform_choice_is_kept_by_the_progressive_load_and_the_no_js_link(
     platforms_box = r.text.split('id="platforms"')[1].split("</section>")[0]
     assert f'href="/cve/{LOG4J}?wait=1&amp;platform=windows,redhat"' in platforms_box
     sec = client.get(f"/cve/{LOG4J}/section/platforms?platform=windows,redhat").text
-    assert _families(sec) == ["Windows", "Red Hat family"]
+    assert _families(sec) == ["Red Hat family", "Windows"]  # families with rows come first
 
 
 def test_filtered_cve_page_is_noindex_only_when_filtered(tmp_path: Path, up: Upstream) -> None:

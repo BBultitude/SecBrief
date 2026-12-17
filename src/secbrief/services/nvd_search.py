@@ -93,7 +93,8 @@ def search_nvd(
                 or 0
             )
         sql = (
-            "SELECT c.cve_id, c.description, c.published_at, c.cvss_severity, c.cvss_score "
+            "SELECT c.cve_id, c.description, c.published_at, c.cvss_severity, c.cvss_score, "
+            "EXISTS (SELECT 1 FROM kev WHERE kev.cve_id = c.cve_id) AS in_kev "
             "FROM nvd_fts JOIN nvd_cve c ON c.rowid = nvd_fts.rowid WHERE nvd_fts MATCH :m "
         )
         params: dict[str, Any] = {"m": match, "n": limit}

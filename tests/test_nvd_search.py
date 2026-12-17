@@ -7,10 +7,11 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from helpers import FIXED_NOW, Upstream, make_client
+from helpers import FIXED_NOW, Upstream, kev_entry, make_client
 from sqlalchemy import Engine, text
 
 from secbrief.config import RETIRED_SETTINGS, retired_in_use
+from secbrief.connectors.kev import parse_kev
 from secbrief.connectors.nvd_list import NvdRecord
 from secbrief.services.nvd_search import (
     NVD_STALE_AFTER,
@@ -19,6 +20,7 @@ from secbrief.services.nvd_search import (
     index_status,
     search_nvd,
 )
+from secbrief.storage.datasets import Datasets
 from secbrief.storage.nvd_mirror import NvdMirrorStore, NvdState
 from secbrief.storage.timeutil import to_utc_iso
 
@@ -160,11 +162,30 @@ def test_search_page_lists_nvd_matches_with_total_disclosure_and_update_time(
 ) -> None:
     seed(client, [rec(i, f"Acme gateway flaw {i}") for i in range(12)])
     html = client.get("/search", params={"q": "acme gateway"}).text
-    assert 'id="nvd-kw-h">All CVEs (NVD index) <span id="nvd-count">(12)</span>' in html
+    assert 'id="nvd-kw-h">NVD CVE list <span id="nvd-count">(12)</span>' in html
     assert len(hit_ids(html)) == 12 and "Show 2 more matches" in html
     assert "may include unrelated CVEs" in html and "Search index last updated" in html
     assert "Search index still building" not in html and "updates have been failing" not in html
     assert "hx-get" not in html and "Loading NVD matches" not in html  # no deferred section
+
+
+def test_nvd_rows_show_a_severity_badge_and_flag_known_exploited_cves(client: TestClient) -> None:
+    seed(client, [rec(1, "acme gateway flaw"), rec(2, "acme gateway flaw", sev="CRITICAL")])
+    ds = Datasets(engine_of(client))
+    ds.upsert_kev(
+        parse_kev({"vulnerabilities": [kev_entry("CVE-2026-1001", "2026-12-01")]}), min_rows=1
+    )
+    html = client.get("/search", params={"q": "acme gateway"}).text
+    rows = {
+        m.group(1): m.group(0)
+        for m in re.finditer(
+            r'<li>\s*<a href="/cve/(CVE-[\d-]+)">.*?</li>', html.split('id="nvd-kw-h"')[1], re.S
+        )
+    }
+    assert '<span class="sev sev-high">High 7.5</span>' in rows["CVE-2026-1001"]
+    assert "Known exploited</span>" in rows["CVE-2026-1001"]
+    assert "Known exploited" not in rows["CVE-2026-1002"]
+    assert "in_kev" not in str(client.get("/api/v1/search", params={"q": "acme gateway"}).json())
 
 
 def test_search_page_shows_the_newest_hundred_of_the_total(client: TestClient) -> None:
@@ -207,7 +228,10 @@ def test_an_empty_index_is_building_not_an_error(client: TestClient) -> None:
 def test_ineligible_text_skips_the_nvd_group_and_says_why(client: TestClient) -> None:
     seed(client, [rec(1, "a flaw")])
     html = client.get("/search", params={"q": "a"}).text
-    assert "Keyword search needs 2 to 64 characters" in html and "All CVEs (NVD index)" not in html
+    assert (
+        "Keyword search needs 2 to 64 characters" in html
+        and 'id="nvd-kw-h">NVD CVE list' not in html
+    )
 
 
 def test_descriptions_and_the_keyword_are_escaped(client: TestClient) -> None:

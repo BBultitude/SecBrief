@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import dataset_note, kev_table, news_item with context %}
+{% from "_macros.html" import dataset_note, high_chance, kev_table, news_item with context %}
 {% block title %}Weekly summary: exploited vulnerabilities and security news · SecBrief{% endblock %}
 {% block description %}The last seven days in one page: new CISA KEV entries, ransomware and overdue counts, top vendors, rising EPSS scores, CVEs trending in the news and the latest ACSC alerts.{% endblock %}
 {% block content %}
@@ -47,7 +47,7 @@
   <div class="table-wrap" tabindex="0" role="region" aria-label="Rising EPSS scores">
   <table>
     <thead><tr><th scope="col">CVE</th><th scope="col">Score now</th><th scope="col">Score {{ movers.baseline_date }}</th><th scope="col">Change</th></tr></thead>
-    <tbody>{% for r in movers.rows %}<tr><th scope="row" class="nw"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a></th><td>{{ "%.3f"|format(r.score) }}</td><td>{{ "%.3f"|format(r.old) }}</td><td>+{{ "%.3f"|format(r.delta) }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for r in movers.rows %}<tr><th scope="row" class="nw"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a></th><td>{{ "%.3f"|format(r.score) }}{{ high_chance(r.score) }}</td><td>{{ "%.3f"|format(r.old) }}</td><td>+{{ "%.3f"|format(r.delta) }}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
   {% elif movers.baseline_date %}<p>No CVE moved by that much between {{ movers.baseline_date }} and {{ movers.latest_date }}.</p>
@@ -63,7 +63,7 @@
   <div class="table-wrap" tabindex="0" role="region" aria-label="CVEs trending in the news">
   <table>
     <thead><tr><th scope="col">CVE</th><th scope="col">Sources</th><th scope="col">Cited by</th><th scope="col">KEV</th></tr></thead>
-    <tbody>{% for r in trending %}<tr><th scope="row" class="nw mono"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a></th><td>{{ r.sources }}</td><td>{{ r.source_names|join(", ") }}</td><td>{% if r.in_kev %}<span class="tag">In KEV</span>{% else %}Not in KEV{% endif %}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for r in trending %}<tr><th scope="row" class="nw"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a></th><td>{{ r.sources }}</td><td>{{ r.source_names|join(", ") }}</td><td>{% if r.in_kev %}<span class="tag">In KEV</span>{% else %}Not in KEV{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
   {% else %}<p>No CVE has been cited by two or more sources in the last 7 days.</p>{% endif %}

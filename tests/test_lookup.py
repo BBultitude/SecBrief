@@ -44,6 +44,23 @@ def make(engine: Engine, up: Upstream, clock: Clock, **kw: object) -> LookupServ
     )
 
 
+async def test_attempts_older_than_the_back_off_are_dropped(
+    engine: Engine, up: Upstream, clock: Clock
+) -> None:
+    """`_attempts` must not grow for ever: an entry past the 5-minute back-off means nothing."""
+    svc = make(engine, up, clock)
+    svc._note_attempt("CVE-2021-0001", "nvd")  # noqa: SLF001
+    clock.advance(minutes=4)
+    svc._note_attempt("CVE-2021-0002", "nvd")  # noqa: SLF001
+    assert len(svc._attempts) == 2  # noqa: SLF001  # both are inside the back-off, so both stay
+    clock.advance(minutes=2)
+    svc._note_attempt("CVE-2021-0003", "nvd")  # noqa: SLF001
+    assert set(svc._attempts) == {  # noqa: SLF001
+        ("CVE-2021-0002", "nvd"),
+        ("CVE-2021-0003", "nvd"),
+    }
+
+
 async def test_full_lookup_stores_everything_with_provenance(
     engine: Engine, up: Upstream, clock: Clock
 ) -> None:

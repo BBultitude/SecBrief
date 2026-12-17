@@ -201,8 +201,15 @@ dl.verdict { grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 
 .verdict dd { margin: 0.2rem 0 0; font-size: 1.15rem; font-weight: 700; }
 .verdict dd.delta { margin-top: 0; font-size: 0.85rem; font-weight: 400; color: var(--muted); }
 .vs-kev { color: var(--red); } .vs-kev::before { content: "▲ "; }
+.vs-high, .tag.vs-high { color: var(--orange); }
+.tag.vs-kev { color: var(--red); }
 main > nav.jump { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin: 0.5rem 0 0; }
 main > nav.jump a { min-height: 2.75rem; display: inline-flex; align-items: center; }
+/* In-page jump lists look like links (the generic `nav a` rule makes header links grey labels). A group with no result is plain muted text. */
+nav.jump { gap: 0.25rem 1.25rem; }
+nav.jump a { color: var(--link); text-decoration: underline; padding-inline: 0; min-height: 2.75rem; display: inline-flex; align-items: center; }
+nav.jump a:hover { color: var(--link); border-color: transparent; text-decoration-thickness: 2px; }
+nav.jump .muted { display: inline-flex; align-items: center; min-height: 2.75rem; }
 h2[data-n]::before { content: attr(data-n); display: inline-grid; place-items: center; min-width: 1.6rem; height: 1.6rem; margin-right: 0.6rem; border: 1px solid var(--border-strong); border-radius: 0.4rem; font: 600 0.8rem/1 var(--mono); color: var(--muted); vertical-align: 0.1em; }
 #section-status:empty { display: none; }
 #section-status.error { padding: 0.6rem 1rem; border: 1px solid var(--orange); border-left-width: 4px; border-radius: var(--radius-sm); color: var(--text); background: color-mix(in srgb, var(--orange) 9%, var(--card)); }
@@ -247,6 +254,8 @@ td ul { margin: 0.25rem 0 0; padding-left: 1.1rem; }
 tr.changed .tag, .tag.changed { color: var(--orange); }
 .due-overdue { color: var(--red); } .due-overdue::before { content: "! "; }
 .due-soon { color: var(--orange); } .due-soon::before { content: "! "; }
+.epss-high { color: var(--orange); }
+.tag-affected { color: var(--red); } .tag-affected::before { content: "■ "; }
 
 /* ---- tables ---------------------------------------------------------------------------------- */
 .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); margin-block: 0.75rem; }
@@ -309,8 +318,11 @@ mark { padding: 0; color: var(--text); background: color-mix(in srgb, var(--oran
 .news-item .meta { display: flex; justify-content: space-between; gap: 0 1rem; flex-wrap: wrap; }
 .news-item h2, .news-item h3 { margin: 0 0 0.3rem; font-size: 1.1rem; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .news-item p { margin-block: 0.3rem; overflow-wrap: anywhere; }
-.platforms, .kbs { padding-left: 1.1rem; }
+.kbs { padding-left: 1.1rem; }
+.platforms { list-style: none; padding: 0; }
 .platforms > li { margin-block: 1rem; }
+.platforms > li.na { margin-block: 0.4rem; }
+.platforms > li.na > p { display: inline; margin: 0 0 0 0.5em; }
 
 /* ---- small screens and zoom --------------------------------------------------------------------- */
 @media (max-width: 40rem) {

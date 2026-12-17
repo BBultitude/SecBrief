@@ -403,8 +403,9 @@ def test_page_shows_package_fixes_notes_and_eol(client: TestClient) -> None:
         store.upsert(parse_product(json.loads((FIX / f"endoflife/{slug}.json").read_text())))
     seed_debian(engine)
     sec = section(client.get(f"/cve/{LOG4J}?wait=1").text)
-    assert "Debian 12" in sec and "(fixed)" in sec and "apache-log4j2: fixed in 2.15.0-1" in sec
-    assert "fixed in version" in sec and "2.15.0-1" in sec
+    assert "Debian 12" in sec and '<span class="tag tag-ok">Fixed</span>' in sec
+    assert "fixed in version" in sec and "2.15.0-1" in sec  # the remediation line says it once
+    assert "apache-log4j2: fixed in 2.15.0-1" not in sec  # and the Packages line does not repeat it
     assert (
         'href="https://security-tracker.debian.org/tracker/CVE-2021-44228"'
         in client.get(f"/cve/{LOG4J}").text
@@ -430,7 +431,7 @@ def test_no_remediation_message_for_open_packages(client: TestClient, up: Upstre
     seed_debian(client.app.state.engine)  # type: ignore[attr-defined]
     up.ubuntu_status = 404
     sec = section(client.get("/cve/CVE-2023-44487?wait=1").text)  # dnsdist: end-of-life on bookworm
-    assert "will not fix" in sec and "No vendor remediation published (as of " in sec
+    assert "Will not fix</span>" in sec and "No vendor remediation published (as of " in sec
 
 
 def test_debian_client_waits_up_to_two_minutes_for_a_slow_tracker() -> None:

@@ -10,6 +10,10 @@
 {% set source_labels = {"msrc": "Microsoft MSRC"} %}
 {% for sid, label, products in distro %}{% set _ = source_labels.update({sid: label}) %}{% endfor %}
 {% set known = FAMILY_ORDER|list %}
+{# A status is a badge with words, never colour alone; the order puts what needs action first. #}
+{% set badge_class = {"fixed": "tag-ok", "not_affected": "tag-never", "affected": "tag-affected"} %}
+{% set status_label = {"affected": "Affected", "under_investigation": "Under investigation", "will_not_fix": "Will not fix", "unknown": "Unknown", "fixed": "Fixed", "not_affected": "Not affected"} %}
+{% set status_order = ["affected", "under_investigation", "will_not_fix", "unknown", "fixed"] %}
 {% set other = v.platforms|rejectattr("family", "in", known)|list %}
 {% set plat = plat|default(()) %}
 {# Which families have something to show. A family with no platform rows, no vendor text from its
@@ -30,6 +34,11 @@
   {% if frows or fq %}{% if not frows and fq and not ftext and not fbad and fam not in plat %}{% set _ = quiet.append(fam) %}{% else %}{% set _ = present.append(fam) %}{% endif %}{% endif %}
 {% endfor %}
 {% set hidden = present|reject("in", plat)|list if plat else [] %}
+{# Families with rows come before families with none, so an empty "no products" card never leads. #}
+{% set all_fams = known + (["other"] if other else []) %}
+{% set fam_order = [] %}
+{% for fam in all_fams if (other if fam == "other" else v.platforms|selectattr("family", "equalto", fam)|list) %}{% set _ = fam_order.append(fam) %}{% endfor %}
+{% for fam in all_fams if fam not in fam_order %}{% set _ = fam_order.append(fam) %}{% endfor %}
 {# Nothing affected and every platform source answered: one line instead of seven "no entry" cards.
    If any source failed or is unavailable the full detail stays, because "none found" is not safe then. #}
 {% set asked = [] %}
@@ -59,7 +68,7 @@
   </form>
   {% if hidden %}<p class="source">Hidden by your choice: {% for fam in hidden %}{{ "Other platforms" if fam == "other" else FAMILY_LABELS[fam] }}{{ ", " if not loop.last }}{% endfor %}.</p>{% endif %}
   {% endif %}
-  {% for fam in known + (["other"] if other else []) %}
+  {% for fam in fam_order %}
   {% set rows = other if fam == "other" else v.platforms|selectattr("family", "equalto", fam)|list %}
   {% set sids = [] if fam == "other" else family_sources[fam] %}
   {% set queried = sids|select("in", v.sources)|list %}
@@ -67,13 +76,21 @@
   <div class="platform-family">
   <h3>{{ "Other platforms" if fam == "other" else FAMILY_LABELS[fam] }}</h3>
   {% if rows %}
+  {% set ordered = [] %}
+  {% for st in status_order %}{% for p in rows if p.status == st %}{% set _ = ordered.append(p) %}{% endfor %}{% endfor %}
+  {% for p in rows if p.status not in status_order and p.status != "not_affected" %}{% set _ = ordered.append(p) %}{% endfor %}
+  {% for p in rows if p.status == "not_affected" %}{% set _ = ordered.append(p) %}{% endfor %}
   <ul class="platforms">
-  {% for p in rows %}
+  {% for p in ordered %}
     {% set dn = display_name(p.family, p.product, p.release) %}
-    <li>
-      <strong>{{ dn }}</strong> <span class="status">({{ p.status|replace("_", " ") }})</span>
-      {% if dn != (p.product ~ " " ~ p.release).strip() %}<p class="source">Release identifier: {{ p.release }}</p>{% endif %}
-      {% if p.vendor_products %}<p class="source">{{ "Vendor product names" if p.family == "windows" else "Packages" }}: {{ p.vendor_products|join("; ") }}</p>{% endif %}
+    <li{% if p.status == "not_affected" %} class="na"{% endif %}>
+      <span class="tag {{ badge_class.get(p.status, "tag-degraded") }}">{{ status_label.get(p.status, p.status|replace("_", " ")|capitalize) }}</span> <strong>{{ dn }}</strong>
+      {# The raw release id only when the name does not already contain it (Windows "2008-r2-sp1"; not Debian "12"). #}
+      {% if dn != (p.product ~ " " ~ p.release).strip() and p.release not in dn.split() %}<p class="source">Release identifier: {{ p.release }}</p>{% endif %}
+      {# A package line that only repeats a remediation line below ("pkg: fixed in X") is dropped. #}
+      {% set vps = [] %}
+      {% for vp in p.vendor_products %}{% set dup = [] %}{% for r in p.remediations if r.text and r.fixed_version and (r.text ~ ": fixed in " ~ r.fixed_version) == vp %}{% set _ = dup.append(1) %}{% endfor %}{% if not dup %}{% set _ = vps.append(vp) %}{% endif %}{% endfor %}
+      {% if vps %}<p class="source">{{ "Vendor product names" if p.family == "windows" else "Packages" }}: {{ vps|join("; ") }}</p>{% endif %}
       {% if p.remediations %}
       <ul class="kbs">
         {% for r in p.remediations %}

@@ -6,7 +6,7 @@
 {% block content %}
 <div class="page-head">
   <div><p class="eyebrow">Find</p><h1><span class="accent">Search</span></h1></div>
-  <p class="lede source">Stored CVEs are records already looked up on this site (or added to the CISA KEV catalogue). Known exploited searches the CISA KEV catalogue. All CVEs searches this site's copy of the NVD CVE list. A full CVE ID, such as CVE-2021-44228, opens that CVE directly.</p>
+  <p class="lede source">A full CVE ID, such as CVE-2021-44228, opens that CVE directly.</p>
 </div>
 {% if q %}
 {# One column, each group collapsible with a native <details> (open by default, works without JavaScript).
@@ -33,83 +33,92 @@
   {% endfor %}
 </ul>
 {% endmacro %}
-<div class="stack">
-<div class="results-head">
-  <p class="eyebrow quiet">Results for "{{ q }}"</p>
-  <nav class="jump" aria-label="Jump to results">
-    <a href="#cve-h">Stored CVEs <span class="count">{{ total_cves }}</span></a>
-    <a href="#kev-h">Known exploited <span class="count">{{ total_kev }}</span></a>
-    <a href="#news-h">News <span class="count">{{ news.total }}</span></a>
-    {% if keyword or keyword_note %}<a id="nvd-jump" href="#nvd-kw-h">All CVEs{% if nvd %} <span class="count">{{ "{:,}".format(nvd.total) }}</span>{% endif %}</a>{% endif %}
-  </nav>
-  {% if also_searched %}<p class="source">Also searched: {{ also_searched|join(", ") }}.</p>{% endif %}
-  {% if keyword %}<p><button id="watch-keyword" type="button" data-keyword="{{ keyword }}" aria-pressed="false" hidden>☆ Watch this keyword</button> <span id="watch-status" class="source" role="status" aria-live="polite"></span></p>{% endif %}
-</div>
-
-{% if cves %}
+{# Each group is a macro so the groups that have results can be shown first and the empty ones folded into one line. #}
+{% macro cve_group() %}
 <details class="panel fold" open>
-  <summary><h2 id="cve-h">Stored CVEs ({{ total_cves }})</h2></summary>
+  <summary><h2 id="cve-h">Full CVE records ({{ total_cves }})</h2></summary>
+  <p class="source">CVEs already opened on this site or added from the CISA KEV list, with fixes and scores.</p>
   {{ cve_rows(cves[:5]) }}
-  {% if cves|length > 5 %}<details class="more-rows"><summary>Show {{ cves|length - 5 }} more stored CVEs</summary>{{ cve_rows(cves[5:]) }}</details>{% endif %}
+  {% if cves|length > 5 %}<details class="more-rows"><summary>Show {{ cves|length - 5 }} more full CVE records</summary>{{ cve_rows(cves[5:]) }}</details>{% endif %}
   {% if total_cves > cves|length %}<p class="source">Showing the best {{ cves|length }} of {{ total_cves }} matches. Add more words to narrow the search.</p>{% endif %}
 </details>
-{% else %}
-<section class="panel" aria-labelledby="cve-h">
-  <h2 id="cve-h">Stored CVEs (0)</h2>
-  <p>No stored CVE matches "{{ q }}".</p>
-</section>
-{% endif %}
-
-{% if kev %}
+{% endmacro %}
+{% macro kev_group() %}
 <details class="panel fold" open>
-  <summary><h2 id="kev-h">Known exploited (KEV) ({{ total_kev }})</h2></summary>
+  <summary><h2 id="kev-h">Known exploited ({{ total_kev }})</h2></summary>
+  <p class="source">From the CISA Known Exploited Vulnerabilities (KEV) catalogue: exploitation in the wild is confirmed.</p>
   {{ kev_rows(kev[:5]) }}
   {% if kev|length > 5 %}<details class="more-rows"><summary>Show {{ kev|length - 5 }} more known exploited CVEs</summary>{{ kev_rows(kev[5:]) }}</details>{% endif %}
   {% if total_kev > kev|length %}<p class="source">Showing the newest {{ kev|length }} of {{ total_kev }} matches. Add more words to narrow the search.</p>{% endif %}
 </details>
-{% else %}
-<section class="panel" aria-labelledby="kev-h">
-  <h2 id="kev-h">Known exploited (KEV) (0)</h2>
-  <p>No entry in the CISA KEV catalogue matches "{{ q }}".</p>
-</section>
-{% endif %}
-
-{% if news.items %}
+{% endmacro %}
+{% macro news_group() %}
 <details class="panel fold" open>
   <summary><h2 id="news-h">News ({{ news.total }})</h2></summary>
   {% for it in news.items[:5] %}{{ news_item(it, 3) }}{% endfor %}
   {% if news.items|length > 5 %}<details class="more-rows"><summary>Show {{ news.items|length - 5 }} more stories</summary>{% for it in news.items[5:] %}{{ news_item(it, 3) }}{% endfor %}</details>{% endif %}
   {% if news.total > news.items|length %}<p><a class="more" href="/news?q={{ q|urlencode }}">See all {{ news.total }} matching stories</a></p>{% endif %}
 </details>
-{% else %}
-<section class="panel" aria-labelledby="news-h">
-  <h2 id="news-h">News (0)</h2>
-  <p>No news story matches "{{ q }}".</p>
+{% endmacro %}
+{% macro hit_list(hits) %}
+<ul class="results">
+  {% for h in hits %}
+  <li>
+    <a href="/cve/{{ h.cve_id }}"><strong>{{ h.cve_id }}</strong></a>
+    {% if h.cvss_severity %}<span class="sev sev-{{ h.cvss_severity|lower }}">{{ h.cvss_severity|title }}{% if h.cvss_score is not none %} {{ h.cvss_score }}{% endif %}</span>{% endif %}
+    {% if h.in_kev %}<span class="tag vs-kev">Known exploited</span>{% endif %}
+    <span class="source">published {{ h.published|local_time }}</span>
+    {% if h.excerpt %}<p>{{ h.excerpt|highlight(hl) }}</p>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+{% set matched = kev or cves or news.items or (nvd and nvd.hits) %}
+{# A "nothing matched" answer is only certain when the NVD list is fully built and fresh. #}
+{% set index_ok = nvd is none or (nvd.index.state not in ("never", "building") and not nvd.index.stale) %}
+{% set no_result = not matched and index_ok and keyword %}
+{% set show_nvd = keyword and not no_result %}
+{% set chips = [
+  {"href": "#kev-h", "label": "Known exploited", "n": total_kev, "link": kev|length > 0},
+  {"href": "#cve-h", "label": "Full CVE records", "n": total_cves, "link": cves|length > 0},
+  {"href": "#news-h", "label": "News", "n": news.total, "link": news.items|length > 0},
+] %}
+<div class="stack">
+<div class="results-head">
+  <p class="eyebrow quiet">Results for "{{ q }}"</p>
+  {% set nvd_chip = show_nvd or keyword_note %}
+  {% if (chips|selectattr("link")|list|length) + (1 if nvd_chip else 0) >= 2 %}
+  <nav class="jump" aria-label="Jump to results">
+    {% for c in chips %}{% if c.link %}<a href="{{ c.href }}">{{ c.label }} <span class="count">{{ c.n }}</span></a>{% else %}<span class="muted">{{ c.label }} <span class="count">{{ c.n }}</span></span>{% endif %}{% endfor %}
+    {% if nvd_chip %}<a id="nvd-jump" href="#nvd-kw-h">NVD CVE list{% if nvd %} <span class="count">{{ "{:,}".format(nvd.total) }}</span>{% endif %}</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% if also_searched %}<p class="source">Also searched: {{ also_searched|join(", ") }}.</p>{% endif %}
+  {% if keyword %}<p><button id="watch-keyword" type="button" data-keyword="{{ keyword }}" aria-pressed="false" hidden>☆ Watch this keyword</button> <span id="watch-status" class="source" role="status" aria-live="polite"></span></p>{% endif %}
+</div>
+
+{% if no_result %}
+<section class="panel" aria-labelledby="nothing-h">
+  <h2 id="nothing-h">Nothing matched "{{ q }}"</h2>
+  <p>Try the product or vendor name on its own, check the spelling, or enter a full CVE ID such as CVE-2021-44228. No match does not mean no vulnerabilities.</p>
 </section>
 {% endif %}
 
-{% if keyword %}
-{# All CVEs (NVD index): read from the local copy of the NVD list, so it needs no network call and no script. #}
+{% if kev %}{{ kev_group() }}{% endif %}
+{% if cves %}{{ cve_group() }}{% endif %}
+{% if news.items %}{{ news_group() }}{% endif %}
+
+{% if show_nvd %}
+{# NVD CVE list: read from the local copy of the NVD list, so it needs no network call and no script. #}
 <details class="panel fold" open>
-  <summary><h2 id="nvd-kw-h">All CVEs (NVD index) <span id="nvd-count">({{ "{:,}".format(nvd.total) }})</span></h2></summary>
-  <p class="source">Matches in the descriptions of the NVD CVE list, kept on this site. They may include unrelated CVEs and miss CVEs that do not name the product.</p>
+  <summary><h2 id="nvd-kw-h">NVD CVE list <span id="nvd-count">({{ "{:,}".format(nvd.total) }})</span></h2></summary>
+  <p class="source">Matches in the descriptions of the NVD CVE list, kept on this site, newest first. They may include unrelated CVEs and miss CVEs that do not name the product.</p>
   {% if nvd.index.state in ("never", "building") %}
   <p class="notice" role="status">Search index still building{% if nvd.index.total_results %} ({{ "{:,}".format(nvd.index.records_held) }} of {{ "{:,}".format(nvd.index.total_results) }} records){% endif %}. Results are partial until it completes.</p>
   {% elif nvd.index.stale %}
   <p class="notice warn" role="status">Search index last updated {% if nvd.updated %}{{ nvd.updated|local_time }}{% else %}never{% endif %}: updates have been failing; results may be missing recent CVEs.</p>
   {% endif %}
   {% if nvd.hits %}
-  {% macro hit_list(hits) %}
-  <ul class="results">
-    {% for h in hits %}
-    <li>
-      <a href="/cve/{{ h.cve_id }}"><strong>{{ h.cve_id }}</strong></a>
-      <span class="source">{% if h.cvss_severity %}{{ h.cvss_severity|title }}{% if h.cvss_score is not none %} {{ h.cvss_score }}{% endif %} · {% endif %}published {{ h.published|local_time }}</span>
-      {% if h.excerpt %}<p>{{ h.excerpt|highlight(hl) }}</p>{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-  {% endmacro %}
   {{ hit_list(nvd.hits[:10]) }}
   {% if nvd.hits|length > 10 %}<details class="more-rows"><summary>Show {{ nvd.hits|length - 10 }} more matches</summary>{{ hit_list(nvd.hits[10:]) }}</details>{% endif %}
   {% if nvd.total > nvd.hits|length %}<p class="source">Showing the newest {{ nvd.hits|length }} of {{ "{:,}".format(nvd.total) }}. Add more words to narrow the search.</p>{% endif %}
@@ -123,6 +132,14 @@
   <h2 id="nvd-kw-h">NVD keyword matches</h2>
   <p class="source">{{ keyword_note }}</p>
 </section>
+{% endif %}
+
+{% if not no_result %}
+{% set empties = [] %}
+{% if not kev %}{% set _ = empties.append("Known exploited") %}{% endif %}
+{% if not cves %}{% set _ = empties.append("Full CVE records") %}{% endif %}
+{% if not news.items %}{% set _ = empties.append("News") %}{% endif %}
+{% if empties %}<p class="source">No matches in {% if empties|length > 1 %}{{ empties[:-1]|join(", ") }} or {{ empties[-1] }}{% else %}{{ empties[0] }}{% endif %}.</p>{% endif %}
 {% endif %}
 </div>
 {% else %}

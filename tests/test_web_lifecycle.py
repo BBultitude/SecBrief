@@ -68,7 +68,7 @@ def test_no_platforms_says_so_instead_of_an_empty_list(client: TestClient) -> No
 def test_eol_banner_with_exact_text_and_vendor_source_link(client: TestClient) -> None:
     seed(client, ("debian", "Debian", "11", "affected"))
     sec = section(client.get(f"/cve/{LOG4J}").text)
-    assert "Debian 11" in sec and "(affected)" in sec
+    assert "Debian 11" in sec and '<span class="tag tag-affected">Affected</span>' in sec
     assert EOL_TEXT in sec and "This OS no longer receives security updates." in sec
     assert "Upgrading is recommended over remediating individual CVEs." in sec
     assert "Security support ended 2026-08-31" in sec
@@ -94,7 +94,10 @@ def test_eol_platform_not_affected_by_this_cve_gets_no_upgrade_banner(client: Te
 def test_supported_release_shows_end_date_not_a_banner(client: TestClient) -> None:
     seed(client, ("debian", "Debian", "12", "fixed"))
     sec = section(client.get(f"/cve/{LOG4J}").text)
-    assert "Security support until 2028-06-30" in sec and "(fixed)" in sec
+    assert (
+        "Security support until 2028-06-30" in sec
+        and '<span class="tag tag-ok">Fixed</span>' in sec
+    )
     assert EOL_TEXT not in sec and "End of life." not in sec
 
 
@@ -205,7 +208,79 @@ def test_friendly_name_is_shown_with_the_raw_release_identifier(client: TestClie
     sec = section(client.get(f"/cve/{LOG4J}?wait=1").text)
     win = sec.split("Windows Server 2008 R2 SP1")[1].split("</li>")[0]
     assert "Release identifier: 2008-r2-sp1" in win
-    assert "Debian 12 (bookworm)" in sec and "Release identifier: 12" in sec
+    assert (
+        "Debian 12 (bookworm)" in sec and "Release identifier: 12" not in sec
+    )  # already in the name
+
+
+# --- one clear line per platform (TASK-057) ---------------------------------------------------------
+def test_status_is_a_badge_with_words(client: TestClient) -> None:
+    seed(
+        client,
+        ("debian", "Debian", "12", "fixed"),
+        ("debian", "Debian", "11", "affected"),
+        ("debian", "Debian", "10", "will_not_fix"),
+        ("photon", "Photon OS", "5.0", "under_investigation"),
+        ("photon", "Photon OS", "4.0", "unknown"),
+        ("photon", "Photon OS", "3.0", "not_affected"),
+    )
+    sec = section(client.get(f"/cve/{LOG4J}?wait=1").text)
+    for cls, word in (
+        ("tag-ok", "Fixed"),
+        ("tag-affected", "Affected"),
+        ("tag-degraded", "Will not fix"),
+        ("tag-degraded", "Under investigation"),
+        ("tag-degraded", "Unknown"),
+        ("tag-never", "Not affected"),
+    ):
+        assert f'<span class="tag {cls}">{word}</span>' in sec, word
+    assert "(affected)" not in sec and "(fixed)" not in sec  # no grey bracket any more
+
+
+def test_rows_are_ordered_by_status_and_not_affected_rows_are_one_compact_line(
+    client: TestClient,
+) -> None:
+    seed(
+        client,
+        ("debian", "Debian", "10", "not_affected"),
+        ("debian", "Debian", "12", "fixed"),
+        ("debian", "Debian", "11", "affected"),
+    )
+    sec = section(client.get(f"/cve/{LOG4J}?wait=1").text)
+    order = [sec.index(n) for n in ("Debian 11", "Debian 12", "Debian 10")]
+    assert order == sorted(order)  # affected, then fixed, then not affected last
+    assert '<li class="na">' in sec and sec.count('<li class="na">') == 1
+    na = sec.split('<li class="na">')[1].split("</li>")[0]
+    assert "Debian 10" in na and "Not affected" in na and "<h" not in na
+
+
+def test_families_with_rows_come_before_families_without(client: TestClient) -> None:
+    seed(client, ("photon", "Photon OS", "5.0", "affected"))
+    sec = section(client.get(f"/cve/{LOG4J}?wait=1").text)
+    assert sec.index("<h3>Photon OS</h3>") < sec.index("<h3>Windows</h3>")
+
+
+def test_the_summary_tiles_say_what_epss_means_and_break_down_the_platforms(
+    client: TestClient,
+) -> None:
+    seed(
+        client,
+        ("debian", "Debian", "12", "fixed"),
+        ("debian", "Debian", "11", "affected"),
+        ("debian", "Debian", "10", "not_affected"),
+    )
+    engine: Engine = client.app.state.engine  # type: ignore[attr-defined]
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT OR REPLACE INTO epss_latest VALUES (:c, 0.9951, 0.99, '2026-12-16')"),
+            {"c": LOG4J},
+        )
+    html = client.get(f"/cve/{LOG4J}?wait=1").text
+    strip = html.split('<dl class="verdict"')[1].split("</dl>")[0]
+    assert "99.51%" in strip and "chance of exploitation in the next 30 days" in strip
+    assert '<span class="tag vs-high">High chance</span>' in strip
+    assert "3 listed" in strip and "1 affected, 1 fixed, 1 not affected" in strip
+    assert "none affected" not in strip
 
 
 def test_eol_banner_and_neutral_line_are_unchanged_inside_groups(client: TestClient) -> None:

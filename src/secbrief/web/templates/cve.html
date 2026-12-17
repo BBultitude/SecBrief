@@ -45,12 +45,14 @@
 
 {% set scored = v.metrics|selectattr("base_score")|list %}
 {% set top = (scored|sort(attribute="base_score")|last) if scored else none %}
-{% set affected = v.platforms|selectattr("status", "equalto", "affected")|list|length %}
+{# Platforms tile: a count per status. "Fixed" was affected before the fix and "will not fix" still is, so no "none affected". #}
+{% set counts = [] %}
+{% for st, lab in (("affected", "affected"), ("under_investigation", "under investigation"), ("will_not_fix", "will not fix"), ("unknown", "unknown"), ("fixed", "fixed"), ("not_affected", "not affected")) %}{% set n = v.platforms|selectattr("status", "equalto", st)|list|length %}{% if n %}{% set _ = counts.append(n ~ " " ~ lab) %}{% endif %}{% endfor %}
 <dl class="verdict" aria-label="Summary of this CVE">
   <div><dt>Severity</dt><dd>{% if top %}{{ top.base_score }}{% if top.severity %} <span class="sev sev-{{ top.severity|lower }}">{{ top.severity|capitalize }}</span>{% endif %}{% else %}<span class="muted">Not scored</span>{% endif %}</dd></div>
   <div><dt><abbr title="CISA Known Exploited Vulnerabilities catalogue">KEV</abbr></dt><dd>{% if v.kev %}<span class="vs-kev">Exploited in the wild</span>{% elif v.synced.kev %}Not listed{% else %}<span class="muted">Not synced yet</span>{% endif %}</dd></div>
-  <div><dt><abbr title="Exploit Prediction Scoring System: the chance of exploitation in the next 30 days">EPSS</abbr></dt><dd>{% if v.epss %}{{ "%.2f"|format(v.epss.score * 100) }}%{% else %}<span class="muted">n/a</span>{% endif %}</dd></div>
-  <div><dt>Platforms</dt><dd>{% if v.platforms %}{{ v.platforms|length }} listed{% if affected %}, {{ affected }} affected{% endif %}{% elif pending_platforms %}<a href="#platforms-h">See section 4</a>{% else %}<a href="#platforms-h">No OS packages recorded</a>{% endif %}</dd></div>
+  <div><dt><abbr title="Exploit Prediction Scoring System: the chance of exploitation in the next 30 days">EPSS</abbr></dt><dd>{% if v.epss %}{% set hi = v.epss.score >= 0.5 %}<span{% if hi %} class="vs-high"{% endif %}>{{ "%.2f"|format(v.epss.score * 100) }}%</span>{% if hi %} <span class="tag vs-high">High chance</span>{% endif %}{% else %}<span class="muted">n/a</span>{% endif %}</dd>{% if v.epss %}<dd class="delta">chance of exploitation in the next 30 days</dd>{% endif %}</div>
+  <div><dt>Platforms</dt><dd>{% if v.platforms %}{{ v.platforms|length }} listed{% elif pending_platforms %}<a href="#platforms-h">See section 4</a>{% else %}<a href="#platforms-h">No OS packages recorded</a>{% endif %}</dd>{% if v.platforms %}<dd class="delta">{{ counts|join(", ") }}</dd>{% endif %}</div>
   <div><dt>Affected products</dt><dd>{% if v.cna_affected %}<a href="#cna-h">{{ v.cna_products }}{% if v.cna_affected_truncated %}+{% endif %} listed by the CNA</a>{% else %}<a href="#cna-h">Not listed by the CNA</a>{% endif %}</dd></div>
 </dl>
 {% set has_cwe = cna_cwes|length > 0 %}

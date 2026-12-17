@@ -56,7 +56,8 @@ async def _load(request: Request, cve_id: str, *, wait: bool) -> CveView:
     """Cached view, refreshing from upstream first when due. `wait=False` fetches only CVE.org
     here; slower sources are then loaded by the HTMX section request."""
     svc = _svc(request)
-    if await asyncio.to_thread(svc.due, cve_id):
+    view = await asyncio.to_thread(svc.view, cve_id)  # read once: `due` reuses it
+    if await asyncio.to_thread(svc.due, cve_id, view):
         enforce_lookup_miss(request)  # only lookups that trigger upstream calls are counted
         try:
             await svc.refresh(cve_id, enrichment=wait)
@@ -66,7 +67,7 @@ async def _load(request: Request, cve_id: str, *, wait: bool) -> CveView:
             raise HTTPException(
                 503, "The CVE record could not be retrieved and nothing is cached yet."
             ) from None
-    view = await asyncio.to_thread(svc.view, cve_id)
+        view = await asyncio.to_thread(svc.view, cve_id)  # re-read: the refresh changed it
     if view is None:  # defensive: refresh succeeded but nothing stored
         raise HTTPException(503, "The CVE record could not be retrieved.")
     return view

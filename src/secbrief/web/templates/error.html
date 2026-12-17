@@ -2,10 +2,14 @@
 {% block title %}{{ status }} {{ title }} · SecBrief{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
-<div class="page-head"><div><p class="eyebrow">Something went wrong</p><h1><span class="accent">{{ status }}</span> {{ title }}</h1></div></div>
+{% set eyebrow = {400: "Check what you entered", 404: "Page not found", 429: "Slow down"}.get(status, "Something went wrong") %}
+<div class="page-head"><div><p class="eyebrow">{{ eyebrow }}</p><h1><span class="accent">{{ status }}</span> {{ title }}</h1></div></div>
 <section aria-labelledby="err-h"><h2 id="err-h">What happened</h2>
-{% if detail %}<p>{{ detail }}</p>{% endif %}
+{# The framework's own detail ("Not Found") only repeats the heading, so it is not shown. #}
+{% if detail and detail|lower != title|lower %}<p>{{ detail }}</p>{% endif %}
 {% if retry_after %}<p>Please try again in {{ retry_after }} second{{ "s" if retry_after != 1 }}.</p>{% endif %}
+{% if status == 400 %}<p>Check the address or the text you entered, then try again.</p>
+{% elif status == 404 %}<p>That page does not exist or has moved. Use the search box at the top of the page, or go back to the start page.</p>{% endif %}
 <p><a href="/">Back to the start page</a></p>
 </section>
 {% endblock %}

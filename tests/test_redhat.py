@@ -361,16 +361,15 @@ def test_page_lists_rhel_fixes_rebuild_pointers_vendor_text_and_notes(client: Te
     seed_lifecycle(client)
     html = client.get(f"/cve/{LOG4J}?wait=1").text
     sec = section(html)
-    assert "Red Hat Enterprise Linux 8 (not affected)" in sec and "log4j: not affected" in sec
+    assert "Not affected Red Hat Enterprise Linux 8" in sec and "log4j: not affected" in sec
     assert (
-        "Rocky Linux 8 (unknown)" in sec
-        and "rebuild of RHEL 8 (Red Hat status: not affected)" in sec
+        "Unknown Rocky Linux 8" in sec and "rebuild of RHEL 8 (Red Hat status: not affected)" in sec
     )
     assert (
         'href="https://errata.rockylinux.org/"' in html
         and 'href="https://errata.almalinux.org/"' in html
     )
-    assert 'href="https://linux.oracle.com/errata/"' in html and "Oracle Linux 6 (unknown)" in sec
+    assert 'href="https://linux.oracle.com/errata/"' in html and "Unknown Oracle Linux 6" in sec
     assert (
         "publishes its own errata" in sec
         and "No vendor remediation" not in sec.split("Rocky Linux 8")[1].split("</li>")[0]
@@ -384,7 +383,7 @@ def test_page_lists_rhel_fixes_rebuild_pointers_vendor_text_and_notes(client: Te
 def test_fixed_package_links_to_the_red_hat_advisory(client: TestClient) -> None:
     html = client.get(f"/cve/{SSH}?wait=1").text
     sec = section(html)
-    assert "Red Hat Enterprise Linux 9 (fixed)" in sec
+    assert "Fixed Red Hat Enterprise Linux 9" in sec
     assert (
         "RHSA-2024:4312, released 2024-07-03 · fixed in version" in sec
         and "openssh-0:8.7p1-38.el9_4.1" in sec

@@ -9,14 +9,17 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from helpers import Upstream, kev_entry, make_client
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, event, text
 
 from secbrief.connectors.kev import parse_kev
+from secbrief.connectors.nvd_list import NvdRecord
 from secbrief.news.feeds import Feed
 from secbrief.news.store import NewsStore, ParsedItem
 from secbrief.services.search import CVE_LIMIT, search_cves
 from secbrief.storage.datasets import Datasets
 from secbrief.storage.lifecycle import LifecycleStore
+from secbrief.storage.nvd_mirror import NvdMirrorStore
+from secbrief.storage.timeutil import to_utc_iso
 
 NOW = datetime.now(UTC).replace(microsecond=0)
 
@@ -71,6 +74,15 @@ def add_news(c: TestClient, items: dict[str, list[tuple[str, str]]]) -> None:
         s.store_items(sid, parsed, NOW, 0.6)
 
 
+def seed_nvd(c: TestClient, *records: NvdRecord) -> None:
+    """A complete, fresh NVD index holding `records` (none by default)."""
+    ts = to_utc_iso(datetime.now(UTC))
+    NvdMirrorStore(engine_of(c)).write_page(
+        list(records), ts, mode="incremental", total_results=len(records),
+        last_success_at=ts, last_attempt_at=ts, last_error=None,
+    )  # fmt: skip
+
+
 def page(c: TestClient, q: str) -> str:
     """The page text with match highlighting removed (highlighting has its own tests)."""
     r = c.get("/search", params={"q": q})
@@ -107,21 +119,20 @@ def stocked(client: TestClient) -> TestClient:
 def test_form_and_scope_note_without_a_query(client: TestClient) -> None:
     html = client.get("/search").text
     assert 'action="/search"' in html and 'maxlength="200"' in html and "<label" in html
-    assert "already looked up on this site" in html and "copy of the NVD CVE list" in html
-    assert "CVEs (" not in html
+    assert "opens that CVE directly" in html and "CVEs (" not in html and "Stored CVEs" not in html
     assert 'id="site-q"' in html and 'href="/search"' not in html  # header search, no Search tab
 
 
 def test_results_are_grouped_as_cves_and_news_with_correct_links(stocked: TestClient) -> None:
     html = page(stocked, "openssh")
-    assert "CVEs (1)" in html and "News (1)" in html
+    assert "Full CVE records (1)" in html and "News (1)" in html
     assert cve_ids(html) == ["CVE-2024-0001"]
     assert news_titles(html) == ["Ransomware gang abuses OpenSSH flaw"]
     assert (
         'href="https://news.example.com/1"' in html and 'rel="noopener noreferrer nofollow"' in html
     )
     assert "Heap overflow in the OpenSSH server" in html and "published 2026-01-02" in html
-    assert html.index("CVEs (") < html.index("News (")
+    assert html.index("Full CVE records (") < html.index("News (")
 
 
 def test_matches_description_cve_id_and_product_names(stocked: TestClient) -> None:
@@ -155,11 +166,8 @@ def test_rejected_cve_is_tagged_and_missing_description_is_fine(stocked: TestCli
 
 def test_empty_results_say_so_for_each_section(stocked: TestClient) -> None:
     html = page(stocked, "nonexistentterm")
-    assert "CVEs (0)" in html and "News (0)" in html
-    assert (
-        'No stored CVE matches "nonexistentterm"' in html
-        and 'No news story matches "nonexistentterm"' in html
-    )
+    assert "records (0)" not in html and "News (0)" not in html  # empty groups have no box
+    assert "No matches in Known exploited, Full CVE records or News." in html
 
 
 def test_long_lists_are_limited_with_a_notice_and_a_link_to_all_news(client: TestClient) -> None:
@@ -167,7 +175,7 @@ def test_long_lists_are_limited_with_a_notice_and_a_link_to_all_news(client: Tes
         add_cve(client, f"CVE-2024-{n + 100:04d}", f"Buffer overflow number {n} in libfoo.")
     add_news(client, {"a": [(f"libfoo story {n}", "") for n in range(14)]})
     html = page(client, "libfoo")
-    assert f"CVEs ({CVE_LIMIT + 5})" in html and len(cve_ids(html)) == CVE_LIMIT
+    assert f"Full CVE records ({CVE_LIMIT + 5})" in html and len(cve_ids(html)) == CVE_LIMIT
     assert f"Showing the best {CVE_LIMIT} of {CVE_LIMIT + 5} matches" in html
     assert "News (14)" in html and len(news_titles(html)) == 10
     assert 'href="/news?q=libfoo"' in html and "See all 14 matching stories" in html
@@ -217,9 +225,25 @@ def test_operator_words_are_plain_words_not_operators(stocked: TestClient) -> No
     assert total == 0 and rows == []  # "description:zzz" is just two words, not a column filter
 
 
+def test_a_search_does_not_reflect_the_schema(client: TestClient) -> None:
+    """Re-reading the table layout on every request cost 84 ms for one exact-id query (audit)."""
+    engine, seen = engine_of(client), []
+
+    def record(_conn: object, _cur: object, statement: str, *_rest: object) -> None:
+        seen.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        search_cves(engine, "CVE-2021-44228 openssh")
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert seen  # the search did run
+    assert not [x for x in seen if x.lstrip().upper().startswith("PRAGMA") or "sqlite_master" in x]
+
+
 def test_text_with_no_words_matches_nothing(stocked: TestClient) -> None:
     html = page(stocked, "!!! ???")
-    assert "CVEs (0)" in html and "News (0)" in html
+    assert 'id="cve-h"' not in html and 'id="news-h"' not in html
 
 
 def test_overlong_query_is_rejected_with_400(stocked: TestClient) -> None:
@@ -248,7 +272,7 @@ def test_a_query_that_is_only_a_cve_id_opens_that_cve(client: TestClient) -> Non
     assert (r.status_code, r.headers["location"]) == (303, "/cve/CVE-2021-44228")
     # text that merely mentions a CVE id is still a search, not a redirect
     r = client.get("/search", params={"q": "CVE-2021-44228 log4j"}, follow_redirects=False)
-    assert r.status_code == 200 and "Stored CVEs (" in r.text
+    assert r.status_code == 200 and "No matches in" in r.text
 
 
 # --- collapsible groups in one column (TASK-031) ---------------------------------------------------
@@ -259,16 +283,16 @@ def test_non_empty_groups_are_open_details_with_the_heading_inside_the_summary(
     stocked: TestClient,
 ) -> None:
     html = page(stocked, "openssh")
-    assert html.count(GROUP) == 3  # stored CVEs, news and the NVD group
-    assert '<summary><h2 id="cve-h">Stored CVEs (1)</h2></summary>' in html
+    assert html.count(GROUP) == 3  # full CVE records, news and the NVD group
+    assert '<summary><h2 id="cve-h">Full CVE records (1)</h2></summary>' in html
     assert '<summary><h2 id="news-h">News (1)</h2></summary>' in html
-    assert '<summary><h2 id="nvd-kw-h">All CVEs (NVD index)' in html
+    assert '<summary><h2 id="nvd-kw-h">NVD CVE list' in html
 
 
 def test_empty_groups_are_flat_with_no_details(stocked: TestClient) -> None:
     html = page(stocked, "nonexistentterm")
     assert html.count(GROUP) == 1  # only the NVD group
-    assert '<h2 id="cve-h">Stored CVEs (0)</h2>' in html and '<h2 id="news-h">News (0)</h2>' in html
+    assert 'id="cve-h"' not in html and 'id="news-h"' not in html
 
 
 def test_long_groups_show_five_rows_and_keep_the_rest_behind_show_more(client: TestClient) -> None:
@@ -276,9 +300,9 @@ def test_long_groups_show_five_rows_and_keep_the_rest_behind_show_more(client: T
         add_cve(client, f"CVE-2024-{1000 + i}", "zebra flaw")
     add_news(client, {"a": [(f"Zebra story number {i}", "x") for i in range(7)]})
     html = page(client, "zebra")
-    assert "Show 2 more stored CVEs" in html and "Show 2 more stories" in html
+    assert "Show 2 more full CVE records" in html and "Show 2 more stories" in html
     assert len(cve_ids(html)) == 7 and len(news_titles(html)) == 7  # nothing is dropped
-    cve_part = html.split("Show 2 more stored CVEs</summary>")[1].split("</details>")[0]
+    cve_part = html.split("Show 2 more full CVE records</summary>")[1].split("</details>")[0]
     assert len(cve_ids(cve_part)) == 2
     news_part = html.split("Show 2 more stories</summary>")[1].split("</details>")[0]
     assert len(news_titles(news_part)) == 2
@@ -295,6 +319,8 @@ def seed_kev(c: TestClient, *entries: dict[str, object]) -> None:
 
 
 def kev_ids(html: str) -> list[str]:
+    if 'id="kev-h"' not in html:
+        return []  # an empty group has no box
     section = html.split('id="kev-h"')[1].split("</details>\n")[0]
     return re.findall(r'<a href="/cve/(CVE-[\d-]+)">', section)
 
@@ -310,7 +336,7 @@ def test_kev_group_matches_vendor_product_name_and_notes(client: TestClient) -> 
         assert kev_ids(page(client, q)) == ["CVE-2026-0001"], q
     assert kev_ids(page(client, "apache thing")) == []  # every word must match within one row
     html = page(client, "apache")
-    assert "Known exploited (KEV) (1)" in html and "Remote Code Execution Vulnerability" in html
+    assert "Known exploited (1)" in html and "Remote Code Execution Vulnerability" in html
     assert 'class="tag due-' in html.split('id="kev-h"')[1]  # the due chip
 
 
@@ -330,7 +356,7 @@ def test_kev_group_holds_25_shows_5_newest_first(client: TestClient) -> None:
     ])  # fmt: skip
     html = page(client, "bulkvendor")
     ids = kev_ids(html)
-    assert "Known exploited (KEV) (30)" in html and len(ids) == 25
+    assert "Known exploited (30)" in html and len(ids) == 25
     assert "Show 20 more known exploited CVEs" in html and "Showing the newest 25 of 30" in html
     added = re.findall(r"added (\d{4}-\d{2}-\d{2})", html.split('id="kev-h"')[1])
     assert added == sorted(added, reverse=True)
@@ -339,14 +365,68 @@ def test_kev_group_holds_25_shows_5_newest_first(client: TestClient) -> None:
 def test_groups_appear_in_the_design_order_and_kev_has_a_jump_link(stocked: TestClient) -> None:
     seed_kev(stocked, kev_entry("CVE-2026-0010", "2026-12-01", vendor="OpenSSH"))
     html = page(stocked, "openssh")
-    heads = [html.index(f'id="{h}"') for h in ("cve-h", "kev-h", "news-h", "nvd-kw-h")]
+    heads = [html.index(f'id="{h}"') for h in ("kev-h", "cve-h", "news-h", "nvd-kw-h")]
     assert heads == sorted(heads)
     assert 'href="#kev-h"' in html
 
 
-def test_empty_kev_group_is_flat_with_an_honest_message(stocked: TestClient) -> None:
+def test_empty_kev_group_has_no_box_and_is_named_in_the_empty_line(stocked: TestClient) -> None:
     html = page(stocked, "openssh")
-    assert "Known exploited (KEV) (0)" in html and "No entry in the CISA KEV catalogue" in html
+    assert 'id="kev-h"' not in html and "No matches in Known exploited." in html
+
+
+# --- results first, plain labels (TASK-055) ----------------------------------------------------
+def test_groups_with_matches_come_first_and_empty_ones_fold_into_one_line(
+    stocked: TestClient,
+) -> None:
+    html = page(stocked, "openssh")  # stored CVE and news match; KEV does not
+    assert 'id="kev-h"' not in html and "Known exploited (0)" not in html
+    heads = [html.index(f'id="{h}"') for h in ("cve-h", "news-h", "nvd-kw-h")]
+    assert heads == sorted(heads)
+    assert html.count("No matches in Known exploited.") == 1
+    seed_kev(stocked, kev_entry("CVE-2026-0010", "2026-12-01", vendor="OpenSSH"))
+    html = page(stocked, "openssh")  # exploited first, then records, news, then the NVD list
+    heads = [html.index(f'id="{h}"') for h in ("kev-h", "cve-h", "news-h", "nvd-kw-h")]
+    assert heads == sorted(heads) and "No matches in" not in html
+
+
+def test_the_empty_line_names_only_the_empty_groups(stocked: TestClient) -> None:
+    html = page(stocked, "heap")  # one full CVE record only
+    assert "No matches in Known exploited or News." in html
+    assert "Full CVE records" not in html.split("No matches in")[1].split("</p>")[0]
+
+
+def test_nothing_anywhere_gives_a_next_step_when_the_index_is_complete(client: TestClient) -> None:
+    seed_nvd(client)
+    html = page(client, "zzzqqxx")
+    assert 'Nothing matched "zzzqqxx"' in html and "CVE-2021-44228" in html
+    assert "No match does not mean no vulnerabilities" in html
+    assert 'id="nvd-kw-h"' not in html and 'aria-label="Jump to results"' not in html
+
+
+def test_nothing_anywhere_while_the_index_is_building_keeps_the_building_notice(
+    client: TestClient,
+) -> None:
+    html = page(client, "zzzqqxx")  # empty index: building
+    assert "Search index still building" in html and "Nothing matched" not in html
+
+
+def test_jump_chips_link_only_to_groups_that_have_results(stocked: TestClient) -> None:
+    html = page(stocked, "openssh")
+    assert 'href="#cve-h"' in html and 'href="#news-h"' in html and 'href="#nvd-jump"' not in html
+    assert 'href="#kev-h"' not in html
+    assert '<span class="muted">Known exploited <span class="count">0</span></span>' in html
+    assert html.index('href="#cve-h"') < html.index('href="#news-h"')  # chips follow the page order
+
+
+def test_labels_and_one_line_descriptions(stocked: TestClient) -> None:
+    seed_kev(stocked, kev_entry("CVE-2026-0010", "2026-12-01", vendor="OpenSSH"))
+    html = page(stocked, "openssh")
+    assert '<h2 id="kev-h">Known exploited (1)</h2>' in html
+    assert '<h2 id="cve-h">Full CVE records (1)</h2>' in html
+    assert "added from the CISA KEV list, with fixes and scores" in html
+    assert "exploitation in the wild is confirmed" in html
+    assert "Stored CVEs" not in html and "(KEV)" not in html.split('id="kev-h"')[1][:40]
 
 
 # --- aliases on the page and in the APIs (TASK-044) -------------------------------------------
@@ -358,7 +438,7 @@ def test_an_alias_term_also_searches_the_groups_other_terms(client: TestClient) 
     add_news(client, {"a": [("ConnectWise Control exploited", "patch")]})
     html = page(client, "screenconnect")
     assert "Also searched: connectwise control." in html
-    assert cve_ids(html)[:1] == ["CVE-2024-0100"] and kev_ids(html) == ["CVE-2026-0020"]
+    assert "CVE-2024-0100" in cve_ids(html) and kev_ids(html) == ["CVE-2026-0020"]
     assert news_titles(html) == ["ConnectWise Control exploited"]
     assert "Also searched" not in page(client, "openssh")
 

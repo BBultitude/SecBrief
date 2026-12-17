@@ -21,7 +21,7 @@
       <thead><tr><th scope="col">CVE / due (CISA)</th><th scope="col">Vendor / product</th><th scope="col">Added</th></tr></thead>
       <tbody>
       {% for r in kev.rows[:8] %}
-        <tr><th scope="row" class="nw mono"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a><br>{{ due_cell(r.due_date, false) }}</th><td>{{ r.vendor }}{% if r.product != r.vendor %} {{ r.product }}{% endif %}</td><td class="nw mono">{{ r.date_added }}</td></tr>
+        <tr><th scope="row" class="nw"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a><br>{{ due_cell(r.due_date, false) }}</th><td>{{ r.vendor }}{% if r.product != r.vendor %} {{ r.product }}{% endif %}</td><td class="nw">{{ r.date_added }}</td></tr>
       {% endfor %}
       </tbody>
     </table>

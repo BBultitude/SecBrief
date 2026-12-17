@@ -238,12 +238,16 @@ class Datasets:
         today: date | None = None,
     ) -> list[dict[str, Any]]:
         """KEV additions on/after `since`, newest first, with the CVE's published date if cached,
-        its EPSS score, and the highest cached CVSS base score (CNA or NVD; None until cached)."""
-        kev, cve, epss, metric = (self._t[n] for n in ("kev", "cve", "epss_latest", "cve_metric"))
-        cvss = (
+        its EPSS score, and its CVSS base score: the highest cached one (CNA or NVD), else the NVD
+        copy's score, else None."""
+        kev, cve, epss, metric, nvd = (
+            self._t[n] for n in ("kev", "cve", "epss_latest", "cve_metric", "nvd_cve")
+        )
+        cvss = func.coalesce(
             select(func.max(metric.c.base_score))
             .where(metric.c.cve_id == kev.c.cve_id)
-            .scalar_subquery()
+            .scalar_subquery(),
+            nvd.c.cvss_score,
         )
         q = (
             select(
@@ -254,9 +258,9 @@ class Datasets:
                 cvss.label("cvss_score"),
             )
             .select_from(
-                kev.outerjoin(cve, cve.c.cve_id == kev.c.cve_id).outerjoin(
-                    epss, epss.c.cve_id == kev.c.cve_id
-                )
+                kev.outerjoin(cve, cve.c.cve_id == kev.c.cve_id)
+                .outerjoin(epss, epss.c.cve_id == kev.c.cve_id)
+                .outerjoin(nvd, nvd.c.cve_id == kev.c.cve_id)
             )
             .where(
                 kev.c.date_added >= since.isoformat(),

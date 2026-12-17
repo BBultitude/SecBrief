@@ -19,7 +19,7 @@
   <thead><tr><th scope="col">CVSS</th><th scope="col">Score</th><th scope="col">Severity</th><th scope="col">Vector</th></tr></thead>
   <tbody>
   {% for m in metrics %}
-    <tr><td>v{{ m.version }}</td><td>{{ m.base_score if m.base_score is not none else "n/a" }}</td><td>{% if m.severity %}<span class="sev sev-{{ m.severity|lower }}">{{ m.severity|capitalize }}</span>{% else %}n/a{% endif %}</td><td><code>{{ m.vector or "n/a" }}</code></td></tr>
+    <tr><td>v{{ m.version }}</td><td>{{ m.base_score if m.base_score is not none else "n/a" }}</td><td>{% if m.severity %}<span class="sev sev-{{ m.severity|lower }}">{{ m.severity|capitalize }}</span>{% else %}n/a{% endif %}</td><td><code>{{ m.vector or "n/a" }}</code>{% set plain = m.vector|cvss_plain %}{% if plain %}<br><span class="source">{{ plain }}</span>{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>
@@ -41,18 +41,22 @@
 {# A KEV due date with how far away it is. The status is words as well as colour. #}
 {% macro due_cell(due, with_date=true) %}{% set s = due|due_status %}{% if with_date or not s %}{{ due or "n/a" }}{% endif %}{% if s %}{% if with_date %} {% endif %}<span class="tag due-{{ s.kind }}">{{ s.label }}</span>{% endif %}{% endmacro %}
 
+{# EPSS 0.5 or more is marked in words ("High chance"), never by colour alone. #}
+{% macro high_chance(score) %}{% if score is not none and score >= 0.5 %} <span class="tag epss-high">High chance</span>{% endif %}{% endmacro %}
+{% macro epss_cell(score) %}{% if score is not none %}{{ "%.2f"|format(score * 100) }}%{{ high_chance(score) }}{% else %}n/a{% endif %}{% endmacro %}
+
 {% macro kev_table(rows, show_age=false) %}
 <div class="table-wrap" tabindex="0" role="region" aria-label="Known exploited vulnerabilities">
 <table>
   <thead><tr><th scope="col">CVE</th><th scope="col">Vendor / product</th><th scope="col">Added to KEV</th><th scope="col">Due (CISA)</th><th scope="col">EPSS</th><th scope="col">CVSS</th><th scope="col">Ransomware use</th>{% if show_age %}<th scope="col">CVE age at listing</th>{% endif %}</tr></thead>
   <tbody>
   {% for r in rows %}
-    <tr><th scope="row" class="nw"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a></th><td>{{ r.vendor }}{% if r.product != r.vendor %} {{ r.product }}{% endif %}</td><td class="nw">{{ r.date_added }}</td><td class="nw">{{ due_cell(r.due_date) }}</td><td class="nw">{% if r.epss_score is not none %}{{ "%.2f"|format(r.epss_score * 100) }}%{% else %}n/a{% endif %}</td><td class="nw">{{ r.cvss_score if r.cvss_score is not none else "n/a" }}</td><td>{{ r.known_ransomware_use or "n/a" }}</td>{% if show_age %}<td>{{ (r.age_days / 365)|round(1) }} years</td>{% endif %}</tr>
+    <tr><th scope="row" class="nw"><a href="/cve/{{ r.cve_id }}">{{ r.cve_id }}</a></th><td>{{ r.vendor }}{% if r.product != r.vendor %} {{ r.product }}{% endif %}</td><td class="nw">{{ r.date_added }}</td><td class="nw">{{ due_cell(r.due_date) }}</td><td class="nw">{{ epss_cell(r.epss_score) }}</td><td class="nw">{{ r.cvss_score if r.cvss_score is not none else "Not scored" }}</td><td>{{ r.known_ransomware_use or "n/a" }}</td>{% if show_age %}<td>{{ (r.age_days / 365)|round(1) }} years</td>{% endif %}</tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-<p class="source">Due is CISA's recommended remediation date. CISA sets it for US federal agencies, so treat it as a guide only. EPSS is the estimated chance of exploitation in the next 30 days. CVSS is the highest score cached for the CVE, so it shows n/a until the CVE has been opened.</p>
+<p class="source">Due is CISA's recommended remediation date. CISA sets it for US federal agencies, so treat it as a guide only. EPSS is the estimated chance of exploitation in the next 30 days; 50% or more is marked High chance. CVSS is the highest base score known for the CVE.</p>
 {% endmacro %}
 
 {# One news story. `level` is the heading level of the headline (2 on /news, 3 on the dashboard). `compact` is the
