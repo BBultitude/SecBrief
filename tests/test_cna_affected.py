@@ -8,6 +8,7 @@ from dataclasses import replace
 from html import unescape
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 import pytest
@@ -255,7 +256,9 @@ def test_section_has_heading_attribution_and_not_remediation_advice(client: Test
     assert "Affected products (from the CNA)" in html
     assert "the CNA's own statement" in sec and "not remediation advice" in sec
     assert "JetBrains" in sec and "TeamCity" in sec
-    assert "Source: <a" in sec and "CVE.org" in sec and "retrieved" in sec
+    link = re.search(r'Source: <a href="([^"]+)"[^>]*>([^<]*)</a>', sec)
+    assert link and link.group(2) == "CVE.org" and "retrieved" in sec
+    assert urlparse(link.group(1)).hostname == "www.cve.org"  # the real link host, not a substring
     assert 'data-n="5"' in html.split('id="cna-h"')[1][:40]
 
 

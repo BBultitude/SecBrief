@@ -124,6 +124,11 @@ def test_readme_has_every_required_section() -> None:
         "Lifecycle data: `/data/lifecycle-overrides.yaml`",
         "Product aliases: `/data/aliases.yaml`",
         "Backup and restore",
+        "What can be rebuilt",
+        "Back up",
+        "Restore",
+        "Rebuild from scratch",
+        "Rolling back to an older version",
         "Raspberry Pi",
         "Operating",
         "Development",
@@ -131,6 +136,17 @@ def test_readme_has_every_required_section() -> None:
     ):
         assert needed in headings, needed
     assert "SSD" in README.split("## Raspberry Pi")[1].split("\n## ")[0]
+    backup = README.split("## Backup and restore")[1].split("\n## ")[0]
+    for kept in (
+        "feeds.yaml",
+        "lifecycle-overrides.yaml",
+        "aliases.yaml",
+        "secbrief.db*",
+        "downgrade",
+    ):
+        assert kept in backup, (
+            kept
+        )  # the owner-authored files, the rebuild and the rollback (§11.1, §16.5)
     assert "NVD" in README.split("## API keys")[1].split("\n## ")[0]
 
 

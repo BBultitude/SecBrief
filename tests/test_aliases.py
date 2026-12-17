@@ -37,14 +37,10 @@ def load(tmp_path: Path, shipped: str = "", local: str | None = None) -> Aliases
     return load_aliases(data, ship)
 
 
-def test_the_shipped_file_is_valid_and_has_the_four_appendix_b_examples() -> None:
-    aliases = load_aliases(Path("/nonexistent"), DEFAULT_ALIASES)
-    assert [g.id for g in aliases.groups] == [
-        "connectwise-screenconnect",
-        "entra-id",
-        "ivanti-connect-secure",
-        "nutanix-ahv",
-    ]
+def test_the_shipped_file_is_valid_and_keeps_the_four_appendix_b_examples() -> None:
+    aliases = load_aliases(Path("/nonexistent"), DEFAULT_ALIASES)  # the full list: TASK-045
+    ids = {g.id for g in aliases.groups}
+    assert {"connectwise-screenconnect", "entra-id", "ivanti-connect-secure", "nutanix-ahv"} <= ids
     assert all(g.source.startswith("https://") for g in aliases.groups)
 
 
@@ -86,7 +82,7 @@ def test_bad_yaml_wrong_shape_wrong_version_and_big_files_are_refused(tmp_path: 
         (": : :\n  - [", "cannot read"),
         ("version: 1\ngroups: nope\n", "'groups' list"),
         ("version: 2\ngroups: []\n", "'version'"),
-        ("version: 1\n# " + "x" * 70_000 + "\n", "larger than"),
+        ("version: 1\n# " + "x" * 300_000 + "\n", "larger than"),
     ]:
         f = tmp_path / "shipped.yaml"
         f.write_text(body, encoding="utf-8")

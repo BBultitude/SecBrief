@@ -19,7 +19,7 @@ from secbrief.news.text import MAX_QUERY_WORDS, query_words
 
 ALIASES_FILE = "aliases.yaml"
 DEFAULT_ALIASES = Path(__file__).resolve().parents[2] / "config" / ALIASES_FILE
-MAX_BYTES = 64 * 1024
+MAX_BYTES = 256 * 1024  # DC4-09: Design-v3 §7.13 said 64 KB; the full shipped set needs more
 MAX_GROUPS = 2000
 MAX_ALTERNATIVES = 8  # the query as typed plus at most seven alias alternatives
 MIN_TERMS, MAX_TERMS = 2, 8

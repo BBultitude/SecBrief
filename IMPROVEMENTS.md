@@ -1764,7 +1764,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Feature |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Compile the shipped alias groups against Design-v3 Appendix B: every vendor in the CISA KEV catalogue at compile time, plus operating systems, hypervisors, firewalls and VPNs, switching/routing/wireless, storage/backup/hyperconverged, identity platforms, remote-access and IT-management tools, collaboration and email servers, web and application servers. Each group cites a public `source` URL and passes the verification rule (at least one term matches a CVE; expansion does not more than double any term's NVD index count without owner agreement).
@@ -1780,9 +1780,24 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Inaccurate or speculative aliases. Mitigation: source URL per group; owner review before shipping.
 
 **Acceptance Criteria:**
-- [ ] Every group meets one Appendix B criterion and carries a working `source` URL (checked at compile time).
-- [ ] Verification rule results recorded in Implementation Notes (groups failing it removed or listed for the owner).
-- [ ] **Owner has reviewed and approved the list** before it merges to `master`.
+- [x] Every group meets one Appendix B criterion and carries a working `source` URL (checked at compile time).
+- [x] Verification rule results recorded in Implementation Notes (groups failing it removed or listed for the owner).
+- [x] **Owner has reviewed and approved the list** before it merges to `master`.
+
+*Complete 2026-12-17 (Bundle D), pending the owner's commit.*
+
+**Implementation Notes (2026-12-17):**
+- **Owner approval (2026-12-17):** the owner reviewed the proposed list and review file and said "looks good". Taken as approval of all 122 groups as proposed: no groups struck, the more-than-doubling growth accepted for every flagged group, the weak-link groups kept, and `nutanix-ahv` (a design example that matches no CVE yet) kept.
+- **How it was compiled:** six research agents (operating systems and hypervisors; firewalls and networking; storage, backup and identity; IT management, mail and web servers; two halves of the 310 KEV vendors) each fetched a public page per group and returned JSON. My scripts (kept outside the repo) then merged them (same id or shared term merged, loader-validated), fetched every source URL and required HTTP 200 and every term on a page of the group, then applied the Appendix B verification rule to a snapshot of the complete local NVD copy (448,754 records) and the KEV catalogue (1,850 rows).
+- **Result:** 145 candidates (4 existing) merged to 127 groups; 1 dropped by the loader (`redhat-sso-keycloak`: source field not an https URL); 1 dropped at the source check (`mitel-mivoice-connect`: source returns 403 to an automated fetch and no other page shows both names); 4 held out because no term matches any CVE (`ping-pingds`, `entra-domain-services`, `datto-rmm`, `ivanti-standalone-sentry`). **122 groups proposed** in `config/aliases.yaml` (29 KB of the 256 KB limit).
+- **KEV coverage:** all 310 vendors reviewed: 244 have no alias relationship (listed in the review file as "reviewed, none"), the rest are covered by a group or were skipped with a reason (for example a rename with no page showing both names).
+- **Verification rule:** 121 of 122 groups match at least one CVE. `nutanix-ahv` (one of the design's four example groups) matches none in either source and is kept pending the owner's decision. **105 groups have at least one term whose NVD count more than doubles when the group is applied.** Median growth for a flagged term was 4.3 times; the largest additions are `apple-macos` (macos 5,608 to 9,238), `adobe-experience-manager` (aem 42 to 1,439), `oracle-solaris`, `apache-http-server` and `linux-kvm` (kernel-based virtual machine 2 to 774; "kvm" terms may also match KVM-switch CVEs). A rename always does this to the rarer name, so the owner is asked to agree to the growth as a class and to strike any group they do not want.
+- **For the owner:** the full review file (every group with criterion, source, per-term counts and weak-link notes, plus the dropped, held-out and reviewed-none lists) is in the session scratchpad: `/tmp/claude-1000/s/609971579782/scratchpad/alias-work/REVIEW.md`. Weak links flagged there include spelling variants rather than renames (`nextjs`, `vite`, `argo-cd`), sources that are only Wikipedia or a mirror, vendor-wide groups (`bomgar-beyondtrust`, `fortra-helpsystems`, `delinea-thycotic`) and short terms (`ftd`, `fmc`, `dsm`, `aem`, `rdp`).
+- **Also changed:** file size limit 64 KB to 256 KB (DC4-09); `tests/test_alias_data.py` (`verify_group` is the Appendix B rule, also used by the compile script, plus checks on the shipped file); README wording.
+- **Not covered:** the research agents' reading of pages is checked by my text search for the terms, not for whether the relationship is current; the rule is checked on this machine's copy of the NVD data, not the Pi's. A larger alias set can make a returning visitor's Watchlist show extra CVEs as new once (DC4-06).
+- **Results:** ruff, ruff format, mypy (132 files) and Bandit clean. Full suite: 989 passed, 6 failed (35 contract tests deselected). One was mine (the old test that the shipped file held exactly the four examples; now checks they are present). The other five (`test_web_exploited` x4, `test_web_news` x1) failed because the run started at 23:57 UTC and crossed UTC midnight, so tests that compare a fixed clock with the real date broke; both files pass in full (101 passed) when re-run. Not a Bundle D change, but a real flake whenever the suite runs across UTC midnight.
+- **CodeQL alert #7** (`tests/test_cna_affected.py`, incomplete URL substring check on the text "CVE.org"): a false positive in a test, fixed anyway by parsing the link and comparing its host (`www.cve.org`).
+- **Browser:** after restarting the scratch copy, "netscaler" (also searches netscaler adc, citrix adc; 185 NVD results) at 1280 px and "freenas" (also searches truenas core) at 375 px with no horizontal overflow; console clean.
 
 ---
 
@@ -1996,7 +2011,7 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 | Field | Detail |
 |---|---|
 | Category | Technical Debt |
-| Status | Not started |
+| Status | Complete |
 | Priority | Medium |
 
 **Description:** Update the README with the Design-v3 §11.1 rule and procedures: what in `/data` is rebuildable and what is owner-authored (`feeds.yaml`, `lifecycle-overrides.yaml`, `aliases.yaml`); watchlist lives in the browser (use export); copy-the-volume backup; uid-10001 restore; rebuild by deleting `secbrief.db*`; expected rebuild time (P-08 figure from TASK-040). Also the rollback note in §16.5 (run the downgrade with the current image before deploying an older one).
@@ -2012,8 +2027,21 @@ Task status values: `Not started` · `In progress` · `Complete` · `Blocked`.
 **Risks:** Untested procedure. Mitigation: each procedure run once and recorded.
 
 **Acceptance Criteria:**
-- [ ] Backup, restore, rebuild and rollback procedures documented and each tested once (recorded in Implementation Notes).
-- [ ] `tests/test_docs.py` still passes.
+- [x] Backup, restore, rebuild and rollback procedures documented and each tested once (recorded in Implementation Notes).
+- [x] `tests/test_docs.py` still passes.
+
+*Complete 2026-12-17 (Bundle D), pending the owner's commit.*
+
+**Implementation Notes (2026-12-17):**
+- **Built:** README "Backup and restore" rewritten as five subsections: What can be rebuilt (§11.1: every database table rebuildable; owner-authored are `feeds.yaml`, `lifecycle-overrides.yaml`, `aliases.yaml`; watchlist and theme in the browser), Back up (three routes), Restore, Rebuild from scratch, Rolling back to an older version (§16.5, with a revisions table 0009 to 0012). "Upgrading" no longer says migrations are one-way. `tests/test_docs.py` requires the new headings and the key terms.
+- **Figures used:** rebuild about 40 minutes without an NVD key (39 minutes on the Pi 4, P-08 in TASK-040; my x86 scratch copy took about the same), plus about 5 minutes for the other datasets on a PC; database 534 MiB.
+- **How each procedure was tested:** in an isolated Docker project (`sbtest`, its own volume, port 18080, image built from this tree), with the README commands as written; project, containers and volume were removed afterwards and no other volume or container on the machine was touched.
+  - Back up, route 1 (online backup): copy out gave `secbrief.db` at revision 0012 holding the planted marker row; the config-file loop copied only `aliases.yaml` (the files that did not exist were skipped).
+  - Back up, route 2 (stop and copy the volume): `secbrief.db` and `aliases.yaml` copied out.
+  - Restore: `docker compose down -v`, then the documented restore command into the fresh volume as uid 10001, then `up -d`: `/healthz` 200, marker row present, `aliases.yaml` present, revision 0012, files owned by the app user. (`docker compose start` fails on a volume that was removed, so the README says `up -d`.) The restore was run on the route 2 folder; a route 1 folder has the same shape (`secbrief.db` plus config files) but was not separately restored.
+  - Rebuild: stop, delete `secbrief.db*` with the documented one-off container, start: marker row gone, `aliases.yaml` kept, fresh database created, `/api/v1/keyword` reported `status: building` (index state `never` for the first two minutes, then the backfill starts). I did not wait for the full 40-minute download; that figure is the Pi measurement above.
+  - Rollback: the older image (`ghcr.io/bbultitude/secbrief:edge`, head 0008) on the 0012 database exited with code 3 and `Can't locate revision identified by '0012'`; the documented downgrade run with the current image reached 0008 (NVD copy and CNA tables dropped); the older image then started and `/healthz` returned ok; the current image then started and migrated forward to 0012.
+- **Not covered:** the arm64 build and a real Pi were not used (x86 Docker only); the restore of a route 1 folder; a rebuild run to completion.
 
 ---
 

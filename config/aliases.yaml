@@ -3,8 +3,15 @@
 # Add your own in /data/aliases.yaml: groups there are MERGED with this file by id (same id replaces
 # the shipped group; `- id: some-id` plus `disable: true` removes it). Restart to apply.
 # Each group needs a public `source` URL showing the link between the names.
+#
+# Compiled 2026-12-17 against the CISA KEV catalogue vendors and the Appendix B categories. Every group
+# names one product, product line or vendor under two or more names and links to a page that shows it. Each
+# matched at least one CVE in the local NVD copy or the KEV catalogue when compiled (the Appendix B example
+# nutanix-ahv is the exception: it matches none yet).
 version: 1
 groups:
+
+  # --- Examples from Design-v3 Appendix B
   - id: connectwise-screenconnect
     terms: ["screenconnect", "connectwise control"]
     source: "https://www.screenconnect.com/blog/bringing-back-the-screenconnect-name"
@@ -21,3 +28,485 @@ groups:
     terms: ["ahv", "acropolis hypervisor", "nutanix ahv"]
     source: "https://www.nutanix.com/theforecastbynutanix/technology/origin-of-nutanix-ahv-hypervisor"
     note: "AHV is short for Acropolis Hypervisor"
+
+  # --- Operating systems, hypervisors and virtualisation
+  - id: amazon-freertos
+    terms: ["freertos", "amazon freertos"]
+    source: "https://en.wikipedia.org/wiki/FreeRTOS"
+    note: "Amazon took stewardship of FreeRTOS; Amazon FreeRTOS is the AWS-oriented variant."
+  - id: android-aosp
+    terms: ["aosp", "android open source project"]
+    source: "https://en.wikipedia.org/wiki/Android_Open_Source_Project"
+    note: "AOSP is short for Android Open Source Project."
+  - id: apple-macos
+    terms: ["macos", "mac os x", "os x"]
+    source: "https://en.wikipedia.org/wiki/MacOS"
+    note: "Apple renamed Mac OS X to OS X, then macOS (2016)."
+  - id: chromeos
+    terms: ["chromeos", "chrome os"]
+    source: "https://en.wikipedia.org/wiki/ChromeOS"
+    note: "Formerly styled Chrome OS."
+  - id: citrix-virtual-apps
+    terms: ["xenapp", "citrix virtual apps", "xendesktop", "virtual apps and desktops", "metaframe", "citrix virtual desktops"]
+    source: "https://en.wikipedia.org/wiki/Citrix_Virtual_Apps"
+    note: "Citrix XenApp was rebranded Citrix Virtual Apps in 2018."
+  - id: container-linux
+    terms: ["container linux", "coreos linux"]
+    source: "https://en.wikipedia.org/wiki/Container_Linux"
+    note: "CoreOS Linux was renamed Container Linux."
+  - id: eclipse-threadx
+    terms: ["threadx", "azure rtos", "eclipse threadx"]
+    source: "https://en.wikipedia.org/wiki/ThreadX"
+    note: "ThreadX became Azure RTOS after Microsoft bought Express Logic, then Eclipse ThreadX in 2023."
+  - id: lineageos
+    terms: ["lineageos", "cyanogenmod"]
+    source: "https://en.wikipedia.org/wiki/LineageOS"
+    note: "LineageOS is the rebranded successor to CyanogenMod (2016)."
+  - id: linux-kvm
+    terms: ["kvm", "kernel-based virtual machine"]
+    source: "https://en.wikipedia.org/wiki/Kernel-based_Virtual_Machine"
+    note: "KVM is short for Kernel-based Virtual Machine. KVM switches also use the acronym."
+  - id: oracle-linux
+    terms: ["oracle linux", "oracle enterprise linux", "oel"]
+    source: "https://en.wikipedia.org/wiki/Oracle_Linux"
+    note: "Oracle Linux was formerly Oracle Enterprise Linux (OEL)."
+  - id: oracle-solaris
+    terms: ["solaris", "sunos", "oracle solaris"]
+    source: "https://en.wikipedia.org/wiki/Solaris_(operating_system)"
+    note: "Solaris is built on SunOS 5; Oracle renamed it Oracle Solaris after acquiring Sun."
+  - id: ovirt-rhv
+    terms: ["ovirt", "red hat virtualization", "rhv"]
+    source: "https://en.wikipedia.org/wiki/OVirt"
+    note: "Red Hat Virtualization (RHV) is based on the oVirt project."
+  - id: qnx-neutrino
+    terms: ["qnx neutrino", "qnx sdp", "qnx software development platform"]
+    source: "https://en.wikipedia.org/wiki/QNX"
+    note: "QNX Neutrino RTOS ships in the QNX Software Development Platform (SDP)."
+  - id: red-hat-enterprise-linux
+    terms: ["rhel", "red hat enterprise linux"]
+    source: "https://en.wikipedia.org/wiki/Red_Hat_Enterprise_Linux"
+    note: "RHEL is short for Red Hat Enterprise Linux."
+  - id: suse-sles
+    terms: ["sles", "suse linux enterprise server"]
+    source: "https://en.wikipedia.org/wiki/SUSE_Linux_Enterprise"
+    note: "SLES is short for SUSE Linux Enterprise Server."
+  - id: truenas
+    terms: ["freenas", "truenas core"]
+    source: "https://en.wikipedia.org/wiki/TrueNAS"
+    note: "FreeNAS community edition became TrueNAS Core."
+  - id: virtualbox
+    terms: ["virtualbox", "oracle vm virtualbox", "sun virtualbox"]
+    source: "https://en.wikipedia.org/wiki/VirtualBox"
+    note: "Former names after the Sun and Oracle acquisitions."
+  - id: vmware-aria-automation
+    terms: ["aria automation", "vmware aria automation", "vrealize automation"]
+    source: "https://blogs.vmware.com/cloudprovider/2023/05/vmware-aria-rebranding-on-vmware-cloud-partner-navigator.html"
+    note: "vRealize Automation was rebranded VMware Aria Automation in 2023."
+  - id: vmware-aria-operations
+    terms: ["aria operations", "vmware aria operations", "vrealize operations"]
+    source: "https://blogs.vmware.com/cloudprovider/2023/05/vmware-aria-rebranding-on-vmware-cloud-partner-navigator.html"
+    note: "vRealize Operations was rebranded VMware Aria Operations in 2023."
+  - id: vmware-aria-operations-for-logs
+    terms: ["aria operations for logs", "vrealize log insight"]
+    source: "https://blogs.vmware.com/cloudprovider/2023/05/vmware-aria-rebranding-on-vmware-cloud-partner-navigator.html"
+    note: "vRealize Log Insight became VMware Aria Operations for Logs in 2023."
+  - id: vmware-esxi
+    terms: ["esxi", "esx", "vmware esxi", "vmware esx"]
+    source: "https://en.wikipedia.org/wiki/VMware_ESXi"
+    note: "ESX and ESXi are one hypervisor line; the page says it was renamed ESX again with version 9."
+  - id: vmware-horizon
+    terms: ["vmware horizon", "horizon view", "vmware view", "omnissa horizon"]
+    source: "https://en.wikipedia.org/wiki/VMware_Horizon"
+    note: "VMware View was renamed Horizon View, then VMware Horizon."
+  - id: vmware-vcenter
+    terms: ["virtualcenter", "vcenter server", "vmware vcenter server"]
+    source: "https://blogs.vmware.com/vmtn/2008/12/do-they-smell-a.html"
+    note: "VMware renamed VirtualCenter to vCenter Server in 2008."
+  - id: windows-wsl
+    terms: ["wsl", "windows subsystem for linux"]
+    source: "https://en.wikipedia.org/wiki/Windows_Subsystem_for_Linux"
+    note: "WSL is short for Windows Subsystem for Linux."
+  - id: xenserver
+    terms: ["xenserver", "citrix xenserver", "citrix hypervisor"]
+    source: "https://en.wikipedia.org/wiki/XenServer"
+    note: "XenServer, Citrix XenServer and Citrix Hypervisor are successive names of one product."
+
+  # --- Firewalls, VPN gateways, switching, routing and wireless
+  - id: cisco-asa
+    terms: ["adaptive security appliance", "cisco asa", "secure firewall asa"]
+    source: "https://www.cisco.com/c/en/us/products/security/adaptive-security-appliance-asa-software/index.html"
+    note: "ASA is short for Adaptive Security Appliance. Product now titled Cisco Secure Firewall ASA"
+  - id: cisco-catalyst-sd-wan
+    terms: ["cisco sd-wan", "catalyst sd-wan", "vmanage", "vsmart"]
+    source: "https://www.cisco.com/c/en/us/td/docs/routers/sdwan/terminology/sd-wan-terminologies.html"
+    note: "Cisco SD-WAN (vManage, vSmart) rebranded Cisco Catalyst SD-WAN. Viptela not on source page so omitted"
+  - id: cisco-nx-os-nexus
+    terms: ["nx-os", "cisco nexus"]
+    source: "https://en.wikipedia.org/wiki/Cisco_NX-OS"
+    note: "NX-OS is the operating system of the Cisco Nexus switch series"
+  - id: cisco-secure-client
+    terms: ["anyconnect", "cisco secure client"]
+    source: "https://blogs.cisco.com/security/more-than-a-vpn-announcing-cisco-secure-client-formerly-anyconnect"
+    note: "Cisco Secure Client is the new name of AnyConnect"
+  - id: cisco-secure-firewall-management-center
+    terms: ["firepower management center", "secure firewall management center", "fmc"]
+    source: "https://www.cisco.com/c/en/us/products/collateral/security/firesight-management-center/datasheet-c78-736775.html"
+    note: "Cisco Secure Firewall Management Center (formerly Firepower Management Center)"
+  - id: cisco-secure-firewall-threat-defense
+    terms: ["firepower threat defense", "secure firewall threat defense", "ftd"]
+    source: "https://www.cisco.com/c/en/us/td/docs/security/secure-firewall/compatibility/threat-defense-compatibility.html"
+    note: "Firepower Threat Defense (FTD) now called Secure Firewall Threat Defense"
+  - id: forcepoint-stonesoft-ngfw
+    terms: ["stonesoft", "stonegate", "mcafee next generation firewall"]
+    source: "https://en.wikipedia.org/wiki/Stonesoft"
+    note: "StoneGate became Stonesoft, then McAfee NGFW. Forcepoint bought it in 2016"
+  - id: fortinet-fortigate-fortios
+    terms: ["fortios", "fortigate"]
+    source: "https://docs.fortinet.com/document/fortigate/7.6.7/administration-guide"
+    note: "FortiOS is the operating system of FortiGate firewalls. Source titles the docs FortiGate / FortiOS"
+  - id: hpe-aruba-networking
+    terms: ["aruba networks", "aruba networking", "hpe aruba networking"]
+    source: "https://en.wikipedia.org/wiki/Aruba_Networks"
+    note: "HPE Aruba Networking, formerly Aruba Networks"
+  - id: ivanti-policy-secure
+    terms: ["ivanti policy secure", "pulse policy secure"]
+    source: "https://help.ivanti.com/ps/help/en_US/ISAC/22.X/spg-22.X/server-platform-compatibility.htm"
+    note: "Ivanti Policy Secure (formerly Pulse Policy Secure)"
+  - id: juniper-screenos-netscreen
+    terms: ["screenos", "netscreen"]
+    source: "https://en.wikipedia.org/wiki/NetScreen_Technologies"
+    note: "ScreenOS is the software of NetScreen firewalls, acquired by Juniper Networks in 2004"
+  - id: mikrotik-routeros
+    terms: ["routeros", "routerboard"]
+    source: "https://en.wikipedia.org/wiki/MikroTik"
+    note: "RouterOS is the operating system of MikroTik RouterBOARD hardware"
+  - id: netscaler-adc
+    terms: ["netscaler adc", "citrix adc", "netscaler"]
+    source: "https://www.itpro.com/virtualisation/31128/citrix-quietly-ditches-xen-and-netscaler-brands-days-after-synergy-2018"
+    note: "NetScaler ADC renamed Citrix ADC in 2018, then reverted to NetScaler in 2022"
+  - id: ruckus-networks
+    terms: ["ruckus wireless", "ruckus networks", "ruckus icx", "brocade icx"]
+    source: "https://en.wikipedia.org/wiki/Ruckus_Networks"
+    note: "Ruckus Wireless renamed Ruckus Networks. Brocade ICX switches became Ruckus ICX"
+  - id: sophos-firewall
+    terms: ["sophos firewall", "sophos xg firewall", "xg firewall", "sfos"]
+    source: "https://docs.sophos.com/releasenotes/output/en-us/nsg/sf_200_rn.html"
+    note: "Sophos Firewall (formerly Sophos XG Firewall). SFOS is Sophos Firewall OS"
+  - id: sophos-utm-astaro
+    terms: ["astaro", "sophos utm"]
+    source: "https://en.wikipedia.org/wiki/Sophos"
+    note: "Sophos acquired Astaro and renamed Astaro UTM to Sophos UTM"
+  - id: ubiquiti-company-name
+    terms: ["ubiquiti networks", "ubiquiti inc"]
+    source: "https://en.wikipedia.org/wiki/Ubiquiti_Inc."
+    note: "Ubiquiti Networks, Inc. changed its legal name to Ubiquiti Inc. in 2019"
+  - id: watchguard-fireware-firebox
+    terms: ["fireware", "firebox"]
+    source: "https://www.watchguard.com/help/docs/help-center/en-US/Content/en-US/Hardware-Guides/firebox-t45-hardware-guide.html"
+    note: "Fireware OS is the operating system of WatchGuard Firebox appliances"
+
+  # --- Storage, backup, hyperconverged, identity and access
+  - id: cisco-ise
+    terms: ["cisco ise", "cisco identity services engine"]
+    source: "https://www.cisco.com/c/en/us/td/docs/security/ise/articles/cisco-ise-terminology.html"
+    note: "Cisco ISE is the short form of Identity Services Engine"
+  - id: delinea-thycotic
+    terms: ["thycotic", "delinea"]
+    source: "https://en.wikipedia.org/wiki/Delinea"
+    note: "Thycotic merged with Centrify in 2021, rebranded Delinea in 2022"
+  - id: dell-powerflex
+    terms: ["scaleio", "vxflex os", "powerflex"]
+    source: "https://en.wikipedia.org/wiki/Dell_EMC_ScaleIO"
+    note: "ScaleIO became VxFlex OS in 2018, then PowerFlex in 2020"
+  - id: dell-powermax-vmax
+    terms: ["vmax", "powermax"]
+    source: "https://www.theregister.com/2018/05/01/dell_emc_vmax_xtermio_server_hci"
+    note: "Dell EMC rebranded VMAX as PowerMax in 2018"
+  - id: dell-powerprotect-dd
+    terms: ["data domain", "powerprotect dd"]
+    source: "https://en.wikipedia.org/wiki/Data_Domain_(corporation)"
+    note: "Data Domain products are branded PowerProtect DD"
+  - id: dell-powerscale-isilon
+    terms: ["isilon", "powerscale"]
+    source: "https://en.wikipedia.org/wiki/Dell_EMC_Isilon"
+    note: "Isilon (currently PowerScale) scale-out NAS from Dell EMC"
+  - id: entra-connect
+    terms: ["azure ad connect", "azure active directory connect", "microsoft entra connect"]
+    source: "https://learn.microsoft.com/en-us/entra/fundamentals/new-name"
+    note: "Azure AD Connect renamed Microsoft Entra Connect"
+  - id: hp-data-protector
+    terms: ["hp data protector", "micro focus data protector", "opentext data protector"]
+    source: "https://en.wikipedia.org/wiki/HP_Data_Protector"
+    note: "HP Data Protector passed to Micro Focus (2017) then OpenText (2023)"
+  - id: ibm-storage-protect
+    terms: ["tivoli storage manager", "spectrum protect", "storage protect"]
+    source: "https://en.wikipedia.org/wiki/IBM_Tivoli_Storage_Manager"
+    note: "IBM Tivoli Storage Manager, then Spectrum Protect, now Storage Protect"
+  - id: ibm-storage-scale
+    terms: ["gpfs", "spectrum scale", "storage scale"]
+    source: "https://en.wikipedia.org/wiki/GPFS"
+    note: "GPFS, later IBM Spectrum Scale, now IBM Storage Scale"
+  - id: ibm-storage-virtualize
+    terms: ["spectrum virtualize", "storage virtualize"]
+    source: "https://www.ibm.com/docs/en/SSQRB8/com.ibm.spectrum.si.doc/prd-product_name_changes.html"
+    note: "IBM Spectrum Virtualize renamed IBM Storage Virtualize"
+  - id: ibm-verify-identity-access
+    terms: ["ibm security access manager", "ibm security verify access", "ibm verify identity access"]
+    source: "https://www.ibm.com/support/pages/node/7176603"
+    note: "ISAM became Security Verify Access, then Verify Identity Access"
+  - id: microsoft-ad-cs
+    terms: ["ad cs", "active directory certificate services"]
+    source: "https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/active-directory-certificate-services-overview"
+    note: "AD CS is the short form of Active Directory Certificate Services"
+  - id: microsoft-adfs
+    terms: ["adfs", "ad fs", "active directory federation services"]
+    source: "https://en.wikipedia.org/wiki/Active_Directory_Federation_Services"
+    note: "ADFS and AD FS are short forms of the Windows Server role"
+  - id: microsoft-defender-for-identity
+    terms: ["azure advanced threat protection", "microsoft defender for identity"]
+    source: "https://techcommunity.microsoft.com/blog/itopstalkblog/microsoft-365-and-azure-security-product-name-changes/1719167"
+    note: "Azure ATP renamed Microsoft Defender for Identity in 2020"
+  - id: microsoft-identity-manager
+    terms: ["forefront identity manager", "microsoft identity manager"]
+    source: "https://learn.microsoft.com/en-nz/archive/blogs/testtesttestbug/forefront-identity-manager-vnext-roadmap-now-microsoft-identity-manager"
+    note: "Forefront Identity Manager became Microsoft Identity Manager"
+  - id: netapp-active-iq-unified-manager
+    terms: ["oncommand unified manager", "active iq unified manager"]
+    source: "https://community.netapp.com/t5/Active-IQ-Unified-Manager-Discussions/Active-IQ-Unified-Manager-9-6-formerly-OnCommand-Unified-Manager/m-p/148521/highlight/true"
+    note: "NetApp OnCommand Unified Manager renamed Active IQ Unified Manager from 9.6"
+  - id: netapp-ontap
+    terms: ["data ontap", "ontap"]
+    source: "https://en.wikipedia.org/wiki/ONTAP"
+    note: "NetApp renamed Data ONTAP to ONTAP in version 9.0"
+  - id: oracle-identity-manager-governance
+    terms: ["oracle identity manager", "oracle identity governance"]
+    source: "https://docs.oracle.com/en/middleware/idm/identity-governance/14.1.2/omadm/product-overview-oracle-identity-governance.html"
+    note: "Oracle documentation treats both names as the same product"
+  - id: ping-pingam-openam
+    terms: ["openam", "forgerock access management", "pingam"]
+    source: "https://docs.pingidentity.com/pingam/7.5/reference/preface.html"
+    note: "OpenAM became ForgeRock Access Management, now PingAM"
+  - id: ping-pinggateway
+    terms: ["forgerock identity gateway", "pinggateway"]
+    source: "https://docs.pingidentity.com/pinggateway/release-notes/preface.html"
+    note: "ForgeRock Identity Gateway renamed PingGateway"
+  - id: ping-pingidm
+    terms: ["forgerock identity management", "pingidm"]
+    source: "https://docs.pingidentity.com/pinggateway/release-notes/preface.html"
+    note: "ForgeRock Identity Management renamed PingIDM"
+  - id: symantec-veritas-backup-exec
+    terms: ["symantec backup exec", "veritas backup exec"]
+    source: "https://en.wikipedia.org/wiki/Backup_Exec"
+    note: "Backup Exec owned by Veritas, Symantec, Veritas again, now Arctera"
+  - id: synology-dsm
+    terms: ["diskstation manager", "dsm"]
+    source: "https://en.wikipedia.org/wiki/Synology_Inc."
+    note: "DSM is the short form of Synology DiskStation Manager"
+
+  # --- Remote access, IT management, collaboration, email, web and application servers
+  - id: adobe-coldfusion
+    terms: ["adobe coldfusion", "macromedia coldfusion"]
+    source: "https://en.wikipedia.org/wiki/Adobe_ColdFusion"
+    note: "Macromedia ColdFusion became Adobe ColdFusion after the 2005 acquisition"
+  - id: apache-http-server
+    terms: ["apache http server", "apache httpd", "httpd"]
+    source: "https://en.wikipedia.org/wiki/Apache_HTTP_Server"
+    note: "httpd is the process name (HTTP daemon) of Apache HTTP Server"
+  - id: apache-tomcat
+    terms: ["apache tomcat", "tomcat"]
+    source: "https://en.wikipedia.org/wiki/Apache_Tomcat"
+    note: "Apache Tomcat is called Tomcat for short"
+  - id: bomgar-beyondtrust
+    terms: ["bomgar", "beyondtrust"]
+    source: "https://en.wikipedia.org/wiki/Bomgar"
+    note: "Bomgar renamed itself BeyondTrust after the 2018 acquisition. Vendor level."
+  - id: citrix-workspace-app
+    terms: ["citrix workspace app", "citrix receiver"]
+    source: "https://en.wikipedia.org/wiki/Citrix_Workspace"
+    note: "Citrix Workspace app replaced Citrix Receiver"
+  - id: connectwise-automate
+    terms: ["connectwise automate", "labtech"]
+    source: "https://invgate.com/itdb/automate"
+    note: "ConnectWise Automate was formerly LabTech"
+  - id: glassfish
+    terms: ["oracle glassfish server", "sun glassfish enterprise server", "java system application server", "eclipse glassfish"]
+    source: "https://en.wikipedia.org/wiki/GlassFish"
+    note: "Sun Java System Application Server became GlassFish, then Eclipse GlassFish"
+  - id: hcl-domino-notes
+    terms: ["hcl domino", "ibm domino", "lotus domino", "hcl notes", "ibm notes", "lotus notes"]
+    source: "https://en.wikipedia.org/wiki/HCL_Notes"
+    note: "Lotus Notes and Domino became IBM then HCL products"
+  - id: ivanti-epmm
+    terms: ["ivanti endpoint manager mobile", "epmm", "mobileiron core"]
+    source: "https://www.cisa.gov/news-events/alerts/2023/07/24/ivanti-releases-security-updates-endpoint-manager-mobile-epmm-cve-2023-35078"
+    note: "Ivanti EPMM was previously branded MobileIron Core"
+  - id: jboss-eap
+    terms: ["jboss eap", "jboss enterprise application platform", "red hat jboss eap"]
+    source: "https://en.wikipedia.org/wiki/JBoss_Enterprise_Application_Platform"
+    note: "JBoss EAP is short for JBoss Enterprise Application Platform"
+  - id: jira-service-management
+    terms: ["jira service desk", "jira service management"]
+    source: "https://www.atlassian.com/blog/announcements/introducing-jira-service-management"
+    note: "Jira Service Desk was renamed Jira Service Management in 2020"
+  - id: kaseya-vsa
+    terms: ["kaseya vsa", "kaseya virtual system administrator"]
+    source: "https://en.wikipedia.org/wiki/Kaseya"
+    note: "VSA is short for Virtual System Administrator"
+  - id: manageengine-endpoint-central
+    terms: ["desktop central", "endpoint central"]
+    source: "https://www.manageengine.com/products/desktop-central/uem-endpoint-central.html"
+    note: "ManageEngine renamed Desktop Central to Endpoint Central in 2022"
+  - id: microsoft-configmgr
+    terms: ["system center configuration manager", "sccm", "configmgr", "microsoft endpoint configuration manager", "mecm", "microsoft configuration manager"]
+    source: "https://en.wikipedia.org/wiki/Microsoft_Configuration_Manager"
+    note: "SCCM became MECM, then Microsoft Configuration Manager"
+  - id: microsoft-iis
+    terms: ["internet information services", "iis"]
+    source: "https://en.wikipedia.org/wiki/Internet_Information_Services"
+    note: "IIS is short for Internet Information Services"
+  - id: oracle-iplanet-web-server
+    terms: ["oracle iplanet web server", "java system web server", "iplanet web server", "sun one web server", "netscape enterprise server"]
+    source: "https://en.wikipedia.org/wiki/Oracle_iPlanet_Web_Server"
+    note: "Netscape Enterprise Server became iPlanet, Sun ONE, Sun Java System, then Oracle iPlanet"
+  - id: oracle-weblogic
+    terms: ["bea weblogic", "oracle weblogic server", "weblogic server"]
+    source: "https://en.wikipedia.org/wiki/BEA_Systems"
+    note: "BEA WebLogic is now Oracle WebLogic Server (Oracle bought BEA in 2008)"
+  - id: outlook-web-access
+    terms: ["outlook web access", "outlook web app", "outlook on the web", "owa"]
+    source: "https://en.wikipedia.org/wiki/Outlook_on_the_web"
+    note: "Outlook Web Access became Outlook Web App (2010), then Outlook on the web"
+  - id: remote-desktop-protocol
+    terms: ["remote desktop protocol", "rdp"]
+    source: "https://en.wikipedia.org/wiki/Remote_Desktop_Services"
+    note: "RDP is short for Remote Desktop Protocol"
+  - id: remote-desktop-services
+    terms: ["remote desktop services", "terminal services"]
+    source: "https://en.wikipedia.org/wiki/Remote_Desktop_Services"
+    note: "Terminal Services was renamed Remote Desktop Services (Windows Server 2008 R2)"
+  - id: sap-netweaver-as
+    terms: ["sap netweaver application server", "sap web application server", "sap web as", "sap netweaver as"]
+    source: "https://en.wikipedia.org/wiki/SAP_NetWeaver_Application_Server"
+    note: "SAP Web Application Server is the earlier name of NetWeaver AS"
+  - id: skype-for-business
+    terms: ["skype for business", "lync", "microsoft lync", "office communicator"]
+    source: "https://en.wikipedia.org/wiki/Skype_for_Business"
+    note: "Office Communicator became Lync (2010), then Skype for Business (2015)"
+  - id: solarwinds-orion-platform
+    terms: ["orion platform", "solarwinds platform"]
+    source: "https://www.solarwinds.com/orion-platform"
+    note: "SolarWinds renamed the self-hosted Orion Platform to SolarWinds Platform"
+  - id: wildfly
+    terms: ["wildfly", "jboss application server", "jboss as"]
+    source: "https://en.wikipedia.org/wiki/WildFly"
+    note: "JBoss Application Server was renamed WildFly in 2014"
+  - id: workspace-one-access
+    terms: ["vmware identity manager", "workspace one access"]
+    source: "https://blogs.vmware.com/euc/2019/08/workspace-one-access.html"
+    note: "VMware Identity Manager is now Workspace ONE Access"
+  - id: wsus
+    terms: ["windows server update services", "wsus", "software update services"]
+    source: "https://en.wikipedia.org/wiki/Windows_Server_Update_Services"
+    note: "WSUS was previously Software Update Services"
+  - id: zimbra-collaboration
+    terms: ["zimbra collaboration suite", "zcs", "zimbra collaboration"]
+    source: "https://en.wikipedia.org/wiki/Zimbra"
+    note: "ZCS is the abbreviation of Zimbra Collaboration Suite"
+
+  # --- Other CISA KEV vendors
+  - id: accellion-kiteworks
+    terms: ["accellion", "kiteworks"]
+    source: "https://en.wikipedia.org/wiki/Kiteworks"
+    note: "Accellion rebranded as Kiteworks in October 2021"
+  - id: adobe-commerce-magento
+    terms: ["magento", "adobe commerce"]
+    source: "https://en.wikipedia.org/wiki/Magento"
+    note: "Magento Commerce was rebranded Adobe Commerce in 2021"
+  - id: adobe-experience-manager
+    terms: ["aem", "adobe experience manager"]
+    source: "https://en.wikipedia.org/wiki/Adobe_Experience_Manager"
+    note: "AEM is the short form of Adobe Experience Manager"
+  - id: arcserve-udp
+    terms: ["arcserve udp", "arcserve unified data protection"]
+    source: "https://en.wikipedia.org/wiki/Arcserve"
+    note: "UDP is short for Unified Data Protection"
+  - id: argo-cd
+    terms: ["argo cd", "argocd"]
+    source: "https://argo-cd.readthedocs.io/en/stable/getting_started/"
+    note: "CVE text uses both Argo CD and ArgoCD"
+  - id: dnn-dotnetnuke
+    terms: ["dotnetnuke", "dnn platform", "dnn"]
+    source: "https://en.wikipedia.org/wiki/DNN_(software)"
+    note: "DNN Platform was formerly DotNetNuke"
+  - id: fortra-helpsystems
+    terms: ["fortra", "helpsystems"]
+    source: "https://en.wikipedia.org/wiki/Fortra"
+    note: "HelpSystems rebranded as Fortra in November 2022"
+  - id: gnu-bash
+    terms: ["gnu bash", "bourne again shell"]
+    source: "https://en.wikipedia.org/wiki/Bash_(Unix_shell)"
+    note: "Bash is short for Bourne Again Shell"
+  - id: gnu-glibc
+    terms: ["glibc", "gnu c library"]
+    source: "https://en.wikipedia.org/wiki/Glibc"
+    note: "glibc is the common short form of the GNU C Library"
+  - id: ibm-planning-analytics
+    terms: ["planning analytics", "cognos tm1"]
+    source: "https://en.wikipedia.org/wiki/IBM_Planning_Analytics"
+    note: "IBM Planning Analytics was formerly IBM Cognos TM1"
+  - id: intel-amt
+    terms: ["intel amt", "intel active management technology"]
+    source: "https://en.wikipedia.org/wiki/Intel_Active_Management_Technology"
+    note: "AMT is short for Active Management Technology"
+  - id: kentico-xperience
+    terms: ["kentico cms", "kentico xperience", "xperience by kentico"]
+    source: "https://en.wikipedia.org/wiki/Kentico"
+    note: "Kentico CMS became Kentico Xperience, then Xperience by Kentico"
+  - id: kingsoft-wps-office
+    terms: ["wps office", "kingsoft office"]
+    source: "https://en.wikipedia.org/wiki/WPS_Office"
+    note: "Kingsoft Office products were renamed WPS Office in 2014"
+  - id: nextgen-connect-mirth
+    terms: ["mirth connect", "nextgen connect"]
+    source: "https://limswiki.org/index.php/Mirth_Connect"
+    note: "NextGen renamed Mirth Connect to NextGen Connect in 2018; CVEs use Mirth"
+  - id: nextjs
+    terms: ["next.js", "nextjs"]
+    source: "https://en.wikipedia.org/wiki/Next.js"
+    note: "Spelling variants used in advisories and npm"
+  - id: onlyoffice-docs
+    terms: ["onlyoffice docs", "onlyoffice document server"]
+    source: "https://onlyoffice.com/blog/2020/10/onlyoffice-reorganized-product-portfolio-docs-groups-and-workspace"
+    note: "ONLYOFFICE Document Server became ONLYOFFICE Docs"
+  - id: php-fpm
+    terms: ["php-fpm", "fastcgi process manager"]
+    source: "https://www.php.net/manual/en/install.fpm.php"
+    note: "FPM is the FastCGI Process Manager, commonly PHP-FPM"
+  - id: polkit-policykit
+    terms: ["polkit", "policykit"]
+    source: "https://en.wikipedia.org/wiki/Polkit"
+    note: "PolicyKit was renamed polkit"
+  - id: redcap
+    terms: ["redcap", "research electronic data capture"]
+    source: "https://en.wikipedia.org/wiki/REDCap"
+    note: "REDCap is short for Research Electronic Data Capture"
+  - id: sap-commerce-cloud-hybris
+    terms: ["sap commerce cloud", "hybris"]
+    source: "https://en.wikipedia.org/wiki/Hybris_(company)"
+    note: "Hybris platform rebranded SAP Commerce Cloud"
+  - id: trendmicro-apex-central
+    terms: ["trend micro control manager", "apex central"]
+    source: "https://success.trendmicro.com/en-US/solution/KA-0003423"
+    note: "Trend Micro Control Manager renamed Apex Central"
+  - id: trendmicro-apex-one
+    terms: ["officescan", "apex one"]
+    source: "https://success.trendmicro.com/en-US/solution/KA-0010068"
+    note: "Trend Micro rebranded OfficeScan as Apex One"
+  - id: vite
+    terms: ["vite", "vitejs"]
+    source: "https://github.com/vitejs/vite"
+    note: "vitejs is the GitHub and npm scope for Vite"
+  - id: workspace-one-uem-airwatch
+    terms: ["airwatch", "workspace one uem"]
+    source: "https://en.wikipedia.org/wiki/AirWatch"
+    note: "AirWatch was rebranded Workspace ONE UEM in 2018"

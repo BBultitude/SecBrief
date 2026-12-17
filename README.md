@@ -180,7 +180,7 @@ groups:
 
 - **Merge rule:** a group in your file with the same `id` as a shipped group replaces it; `disable: true` removes a shipped group; any other group is added. This differs from the other two files, which replace the shipped file entirely.
 - **Terms:** 2 to 8 per group, each 2 to 64 characters, up to 4 words, letters, digits, spaces and `. - _` only. They are compared in lower case as whole words. A term may be in one group only (after merging). A single everyday word on its own (for example `exchange` or `control`) is refused as too broad; use a qualified form such as `exchange server`.
-- **Limits:** 64 KB per file, 2,000 groups after merging, at most 8 search alternatives per query.
+- **Limits:** 256 KB per file, 2,000 groups after merging, at most 8 search alternatives per query.
 - **Effect on watched keywords:** editing aliases changes which CVEs a watched keyword matches, so the Watchlist may show some CVEs as new once after you restart.
 - Restart to apply. An invalid file stops the app from starting and the log names each problem.
 
@@ -202,34 +202,103 @@ Alternatively, bind-mount a host directory at `/data` instead of the named volum
 
 ## Backup and restore
 
-All state is one SQLite database (WAL mode) in the volume, plus any override files. Everything in it can be re-fetched from the sources, but a backup saves the time and keeps your history. Expect roughly 160 MB after the first full sync, growing slowly with news and exploitation history, plus the local NVD copy: the whole database measured 534 MiB (0.56 GB) on a Raspberry Pi 4 after the first full download.
+### What can be rebuilt
 
-**Back up while running** (consistent, uses SQLite's online backup), then copy it out and tidy up:
+Every table in the database (`secbrief.db`, with its `-wal` and `-shm` files) is rebuilt from public sources, so losing it costs time, not data. Only three files in the volume are written by you: `feeds.yaml`, `lifecycle-overrides.yaml` and `aliases.yaml` (all optional). Your watchlist and theme are not on the server at all; they live in your browser, so export the watchlist from the Watchlist page.
 
-```bash
-docker compose exec secbrief python -c "from pathlib import Path; from secbrief.storage.db import make_engine, backup; backup(make_engine(Path('/data')), Path('/data/backup.db'))"
-docker compose cp secbrief:/data/backup.db ./secbrief-backup.db
-docker compose exec secbrief python -c "import os; os.remove('/data/backup.db')"
-```
+A full rebuild costs one download of the local NVD copy (about 40 minutes without an NVD API key: 39 minutes measured on a Raspberry Pi 4; minutes with a key) plus about 5 minutes on a PC for the other datasets (longer on a Pi). The finished database measured 534 MiB (0.56 GB) on that Pi. Cached CVE pages refill as people open them.
 
-Also keep copies of your `feeds.yaml` and `lifecycle-overrides.yaml` if you use them. (Your watchlist is not on the server; export it from the Watchlist page.)
+### Back up
 
-**Restore** by stopping the app and copying the backup in *as the app's own user* so the file has the right owner (`docker compose cp` would leave it owned by your host user, unwritable by the app, and `chown` is not available because the container drops all capabilities):
+Pick one. All three were tested.
+
+1. **While running** (consistent; uses SQLite's online backup). Copy the database and any config files you have into `./secbrief-backup/`:
+
+   ```bash
+   mkdir -p secbrief-backup
+   docker compose exec secbrief python -c "from pathlib import Path; from secbrief.storage.db import make_engine, backup; backup(make_engine(Path('/data')), Path('/data/backup.db'))"
+   docker compose cp secbrief:/data/backup.db ./secbrief-backup/secbrief.db
+   docker compose exec secbrief python -c "import os; os.remove('/data/backup.db')"
+   for f in feeds.yaml lifecycle-overrides.yaml aliases.yaml; do
+     docker compose cp "secbrief:/data/$f" ./secbrief-backup/ 2>/dev/null
+   done
+   ```
+
+   A file you never created is simply skipped.
+
+2. **Stop and copy the whole volume** (the simplest; the app is down while you copy):
+
+   ```bash
+   docker compose stop
+   docker compose cp secbrief:/data ./secbrief-backup
+   docker compose start
+   ```
+
+3. **Config files only**, accepting a rebuild on restore: the loop in option 1, without the database.
+
+### Restore
+
+Stop the app and copy the files in *as the app's own user* so they have the right owner (`docker compose cp` would leave them owned by your host user, unwritable by the app, and `chown` is not available because the container drops all capabilities). `./secbrief-backup` is the folder from the previous section:
 
 ```bash
 docker compose stop
-docker compose run --rm --no-deps -v "$PWD/secbrief-backup.db:/restore/secbrief.db:ro" --entrypoint python secbrief -c "
-import os, shutil
-for suffix in ('', '-wal', '-shm'):
-    if os.path.exists('/data/secbrief.db' + suffix):
-        os.remove('/data/secbrief.db' + suffix)
-shutil.copyfile('/restore/secbrief.db', '/data/secbrief.db')"
+docker compose run --rm --no-deps -v "$PWD/secbrief-backup:/restore:ro" --entrypoint python secbrief -c "
+import glob, os, shutil
+for f in glob.glob('/data/secbrief.db*'):
+    os.remove(f)
+for name in ('secbrief.db', 'feeds.yaml', 'lifecycle-overrides.yaml', 'aliases.yaml'):
+    if os.path.exists('/restore/' + name):
+        shutil.copyfile('/restore/' + name, '/data/' + name)"
+docker compose up -d
+```
+
+On a brand-new volume (for example after `docker compose down -v`) `docker compose up -d` is the right last step; on an existing one it also works. The backup folder must be readable by other users on the host (for example mode `0755` with files `0644`). With only config files in the folder, the restore keeps them and the app rebuilds the database.
+
+### Rebuild from scratch
+
+To throw the database away and start clean (keeping your config files):
+
+```bash
+docker compose stop
+docker compose run --rm --no-deps --entrypoint python secbrief -c "
+import glob, os
+for f in glob.glob('/data/secbrief.db*'):
+    os.remove(f)"
 docker compose start
 ```
 
-The backup file must be readable by other users on the host (for example mode `0644`). The restore procedure above was tested end to end; the app comes up healthy with the restored data.
+The app creates a fresh database at start-up. `/sources` and `/search` show the NVD copy as building until the first download finishes (see the times above); the other pages work meanwhile.
 
-**Upgrading:** take a backup, then `git pull && docker compose up -d --build`. Database migrations run automatically at start-up and are one-way, so keep the backup if you may want to go back.
+### Rolling back to an older version
+
+An older image cannot start against a database that a newer image has migrated: it stops with `Can't locate revision identified by '0012'`. Either restore a backup taken before the upgrade, or run the downgrade with the **current** image first, then start the older one:
+
+```bash
+docker compose stop
+docker compose run --rm --no-deps --entrypoint python secbrief -c "
+from pathlib import Path
+import secbrief.storage.db as db
+from alembic import command
+from alembic.config import Config
+cfg = Config()
+cfg.set_main_option('script_location', str(Path(db.__file__).parent / 'migrations'))
+with db.make_engine(Path('/data')).begin() as conn:
+    cfg.attributes['connection'] = conn
+    command.downgrade(cfg, '0008')"
+```
+
+Replace `0008` with the revision your older image knows. List it with `docker run --rm --entrypoint ls <old-image> /app/src/secbrief/storage/migrations/versions`; the highest number is its revision. Going back past a revision removes what it added:
+
+| Revision | Added | Downgrading below it |
+|---|---|---|
+| 0012 | CNA affected products, extended-support dates | drops the CNA table and its columns (refetched on the next CVE lookup) |
+| 0011 | CISA vulnerability name on KEV entries | drops the column (refilled at the next KEV sync) |
+| 0010 | retired the live keyword cache | recreates the old keyword tables, empty |
+| 0009 | the local NVD copy | drops it: search then has nothing to read, and the older version searches NVD live |
+
+Downgrading is safe to run on a copy first: back up (above), then try it. The same procedure ran end to end: the older image refused the new database, the downgrade reached `0008`, the older image started healthy, and the current image migrated forward again.
+
+**Upgrading:** take a backup, then `git pull && docker compose up -d --build`. Database migrations run automatically at start-up. They can be reversed with the procedure above, but what they added is dropped, so keep the backup if you may want to go back.
 
 ## Raspberry Pi
 
