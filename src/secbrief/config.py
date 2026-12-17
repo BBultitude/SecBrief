@@ -27,8 +27,8 @@ def _int(env: Mapping[str, str], name: str, default: int) -> int:
 
 def _hours(env: Mapping[str, str], name: str, default: int) -> int:
     value = _int(env, name, default)
-    if value > 24:
-        raise ValueError(f"{name} must be between 1 and 24")
+    if not 2 <= value <= 24:  # NVD asks for updates no more than once every two hours (DC4-10)
+        raise ValueError(f"{name} must be between 2 and 24")
     return value
 
 

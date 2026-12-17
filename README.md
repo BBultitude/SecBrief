@@ -65,7 +65,7 @@ then run `docker compose up -d` again to apply them. An empty value means "use t
 | `SECBRIEF_NEWS_POLL_MINUTES` | `30` | How often each news feed is checked. |
 | `SECBRIEF_NEWS_GROUP_SIMILARITY` | `0.6` | How similar two headlines from different outlets must be (0 to 1, exclusive of 0) to be grouped as "Also covered by". Lower groups more. |
 | `SECBRIEF_CVE_CACHE_TTL_HOURS` | `24` | How long a stored CVE record is considered fresh before it is refreshed from the sources. |
-| `SECBRIEF_NVD_SYNC_HOURS` | `6` | Hours between updates of the local copy of the NVD CVE list (a whole number from 1 to 24). See [The local NVD copy](#the-local-nvd-copy). |
+| `SECBRIEF_NVD_SYNC_HOURS` | `6` | Hours between updates of the local copy of the NVD CVE list (a whole number from 2 to 24: NVD asks for updates no more than once every two hours). See [The local NVD copy](#the-local-nvd-copy). |
 | `SECBRIEF_KEV_WINDOW_DAYS` | `30` | Window for the "added to KEV recently" list on the Exploited page. |
 | `SECBRIEF_EPSS_MOVER_THRESHOLD` | `0.1` | Minimum EPSS change that counts as a "mover" and as a watchlist change (0 to 1, exclusive of 0). |
 | `SECBRIEF_RATE_LIMIT_PER_MIN` | `60` | Per-client-IP request limit (health checks and static files are exempt). |
@@ -302,7 +302,7 @@ Downgrading is safe to run on a copy first: back up (above), then try it. The sa
 
 ## Raspberry Pi
 
-SecBrief targets a Raspberry Pi 4 or 5 running a **64-bit** OS (the image is built for `linux/arm64` and `linux/amd64`; the arm64 build is produced by CI and has not yet been verified on real hardware, which is part of the v1.0.0 release checks).
+SecBrief targets a Raspberry Pi 4 or 5 running a **64-bit** OS (the image is built for `linux/arm64` and `linux/amd64`; the arm64 image is built by CI and has been run and measured on a Raspberry Pi 4 Model B, with the figures below).
 
 - **Use an SSD (USB or NVMe), not an SD card.** The database is written continuously (news polling, daily bulk syncs of several hundred thousand rows) and SD cards wear out. Mount the SSD and keep the Docker data directory (or the `/data` bind mount) on it.
 - Memory: measured on x86-64, the container idles at roughly 75-100 MiB and peaks near 200 MiB during the largest daily sync (the Debian Security Tracker). The design budget is 512 MB. On a Raspberry Pi 4 the first download of the local NVD copy peaked at 308 MiB (process high-water mark), inside that budget.

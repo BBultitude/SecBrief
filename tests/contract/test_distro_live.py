@@ -34,12 +34,19 @@ async def test_debian_tracker_live_contract() -> None:
     assert {"bookworm", "trixie"} <= {r["release"] for r in rows}
 
 
+GATEWAY_ERRORS = (502, 503, 504)  # the host timed out: not a change to the contract, so skip
+
+
 async def test_ubuntu_live_contract() -> None:
     # Cold Ubuntu responses take 40+ s (see the connector docstring), so no production timeout here.
     async with httpx.AsyncClient(timeout=120) as client:
         resp = await client.get(f"{UBUNTU_API}CVE-2021-44228.json")
+        if resp.status_code in GATEWAY_ERRORS:
+            pytest.skip(f"Ubuntu answered {resp.status_code}")
         assert resp.status_code == 200
         rec = parse_ubuntu(resp.json(), "CVE-2021-44228", datetime.now(UTC))
+        assert rec.found and {f.release for f in rec.findings} >= {"20.04", "22.04"}  # type: ignore[attr-defined]
         missing = await client.get(f"{UBUNTU_API}CVE-2099-0001.json")
-    assert rec.found and {f.release for f in rec.findings} >= {"20.04", "22.04"}  # type: ignore[attr-defined]
+    if missing.status_code in GATEWAY_ERRORS:
+        pytest.skip(f"Ubuntu answered {missing.status_code} to the missing-CVE probe")
     assert missing.status_code == 404

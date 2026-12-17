@@ -480,8 +480,8 @@ def test_migration_0009_down_drops_only_the_mirror_tables(tmp_path: Path) -> Non
         engine.dispose()
 
 
-@pytest.mark.parametrize("value", ["0", "25", "x", "-1"])
-def test_nvd_sync_hours_must_be_1_to_24(value: str) -> None:
+@pytest.mark.parametrize("value", ["0", "1", "25", "x", "-1"])
+def test_nvd_sync_hours_must_be_2_to_24(value: str) -> None:
     with pytest.raises(ValueError, match="SECBRIEF_NVD_SYNC_HOURS"):
         Settings.from_env({"SECBRIEF_NVD_SYNC_HOURS": value})
 
@@ -489,6 +489,7 @@ def test_nvd_sync_hours_must_be_1_to_24(value: str) -> None:
 def test_nvd_sync_hours_default_and_override() -> None:
     assert Settings.from_env({}).nvd_sync_hours == 6
     assert Settings.from_env({"SECBRIEF_NVD_SYNC_HOURS": "24"}).nvd_sync_hours == 24
+    assert Settings.from_env({"SECBRIEF_NVD_SYNC_HOURS": "2"}).nvd_sync_hours == 2
 
 
 # --- the health row -----------------------------------------------------------------------------------------------------
